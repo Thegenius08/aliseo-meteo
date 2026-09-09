@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import pkg from '../package.json';
+
+
 import Navbar from './components/Navbar';
 import SearchBar from './components/SearchBar';
 import WeatherCanvas from './components/WeatherCanvas';
@@ -378,6 +380,7 @@ export default function App() {
           <div className="max-w-7xl mx-auto flex flex-col items-center gap-5">
             <div className="flex flex-col items-center gap-2">
               <span className="text-lg font-black text-white tracking-tight text-contrast">MeteoConsensus</span>
+              <span className="text-xs text-slate-300">Version {version}</span>
               <span className="text-slate-300 text-xs">Motore Statistico su 10 Centri Meteorologici</span>
             </div>
 

@@ -205,7 +205,8 @@ export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
 const ACTIVE_LOCATION_KEY = 'meteo_active_location_v3';
 const RECENT_LOCATIONS_KEY = 'meteo_recent_locations_v3';
 const FAVORITES_STORAGE_KEY = 'meteo_consensus_favorites_v3';
-export const ALERTS_KEY = 'meteo_alerts_enabled_v3';
+const ALERTS_KEY = 'meteo_alerts_enabled_v3';
+const AUTO_GPS_KEY = 'meteo_auto_gps_enabled_v3';
 
 export function isAlertsEnabled() {
   try {
