@@ -391,6 +391,17 @@ export default function App() {
               <span>🇨🇦 CMC</span>
               <span>🇳🇱 KNMI</span>
               <span>🇩🇰 DMI</span>
+              <span>🇬🇧 Met Office</span>
+              <span>🇯🇵 JMA</span>
+              <span>🇦🇺 BOM</span>
+              <span>🇳🇿 NIWA</span>
+              <span>🇨🇭 MeteoSwiss</span>
+              <span>🇦🇷 SMN</span>
+              <span>🇲🇽 SMN</span>
+              <span>🇨🇱 Chile</span>
+              <span>🇭🇺 SMHI</span>
+              <span>🇮🇱 Israel Meteorological Service</span>
+              <span>🇧🇷 INMET</span>
             </div>
 
             <div className="pt-3 border-t border-white/10 w-full flex items-center justify-center">
