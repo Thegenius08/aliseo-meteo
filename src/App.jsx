@@ -19,7 +19,9 @@ import {
   getSavedActiveLocation,
   saveActiveLocation,
   getStoredFavorites,
-  saveStoredFavorites
+  saveStoredFavorites,
+  isAutoGpsEnabled,
+  fetchCurrentGpsLocation
 } from './services/weatherApi';
 import { getWeatherInfo } from './utils/weatherCodes';
 import { AlertCircle, Sparkles } from 'lucide-react';
@@ -100,9 +102,66 @@ export default function App() {
     saveActiveLocation(loc);
   };
 
+  // Caricamento dati meteo ogni volta che cambia la località attiva
   useEffect(() => {
     loadWeatherData(location);
   }, [location, loadWeatherData]);
+
+  // Aggiornamento automatico GPS: una volta concesso il consenso, mantiene sempre aggiornata la posizione
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function syncGpsLocation() {
+      try {
+        let isPermitted = isAutoGpsEnabled();
+
+        // Verifica anche l'API Permissions del browser (se supportata)
+        if (!isPermitted && typeof navigator !== 'undefined' && navigator.permissions?.query) {
+          try {
+            const status = await navigator.permissions.query({ name: 'geolocation' });
+            if (status.state === 'granted') {
+              isPermitted = true;
+            }
+          } catch {
+            // Alcuni browser mobile non supportano query({ name: 'geolocation' })
+          }
+        }
+
+        if (isPermitted) {
+          const freshGpsLoc = await fetchCurrentGpsLocation(true);
+          if (freshGpsLoc && !isCancelled) {
+            setLocation((prev) => {
+              // Se le coordinate differiscono (più di ~1.5km) o non era GPS, aggiorna in modo trasparente
+              const latDiff = Math.abs((prev?.latitude || 0) - freshGpsLoc.latitude);
+              const lonDiff = Math.abs((prev?.longitude || 0) - freshGpsLoc.longitude);
+              if (latDiff > 0.015 || lonDiff > 0.015 || !prev?.isGps) {
+                return freshGpsLoc;
+              }
+              return prev;
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Controllo auto-GPS:', err);
+      }
+    }
+
+    // 1. Controlla e aggiorna all'avvio dell'applicazione
+    syncGpsLocation();
+
+    // 2. Riacquisisce la posizione ogni volta che l'utente torna sull'app dallo sfondo
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncGpsLocation();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      isCancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   // Gestione unità di misura
   const handleToggleUnit = () => {

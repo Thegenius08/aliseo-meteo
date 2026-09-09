@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, MapPin, Navigation, X, Loader2, History } from 'lucide-react';
-import { searchLocations, reverseGeocode, getRecentLocations } from '../services/weatherApi';
+import { Search, MapPin, Navigation, X, Loader2, History, Check } from 'lucide-react';
+import {
+  searchLocations,
+  reverseGeocode,
+  getRecentLocations,
+  fetchCurrentGpsLocation,
+  isAutoGpsEnabled
+} from '../services/weatherApi';
 
 export default function SearchBar({ onSelectLocation, currentLocation }) {
   const [query, setQuery] = useState('');
@@ -50,32 +56,18 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
     setIsOpen(false);
   };
 
-  const handleGpsClick = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocalizzazione non supportata dal tuo browser');
-      return;
-    }
+  const isGpsActive = isAutoGpsEnabled() || currentLocation?.isGps;
 
+  const handleGpsClick = async () => {
     setIsGpsLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const loc = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
-          onSelectLocation(loc);
-          setIsOpen(false);
-        } catch (e) {
-          console.error(e);
-        } finally {
-          setIsGpsLoading(false);
-        }
-      },
-      (err) => {
-        console.warn('Errore GPS:', err);
-        setIsGpsLoading(false);
-        alert('Impossibile accedere alla posizione GPS. Verifica i permessi del browser.');
-      },
-      { timeout: 10000, enableHighAccuracy: true }
-    );
+    const loc = await fetchCurrentGpsLocation(false);
+    setIsGpsLoading(false);
+    if (loc) {
+      onSelectLocation(loc);
+      setIsOpen(false);
+    } else {
+      alert('Impossibile accedere alla posizione GPS. Verifica i permessi di localizzazione nelle impostazioni del tuo browser o telefono.');
+    }
   };
 
   return (
@@ -95,7 +87,7 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
           }}
           onFocus={() => query.length >= 2 && setIsOpen(true)}
           placeholder="Cerca qualsiasi comune o città nel mondo (es. Roma, Milano, Napoli, Parigi)..."
-          className="w-full pl-11 pr-24 py-3.5 liquid-glass hover:bg-white/15 focus:bg-slate-900/90 border border-white/20 focus:border-sky-400 rounded-full text-slate-100 placeholder-slate-300 text-sm md:text-base outline-none shadow-2xl backdrop-blur-3xl transition-all duration-200"
+          className="w-full pl-11 pr-24 py-3 sm:py-3.5 liquid-glass hover:bg-white/15 focus:bg-slate-900/90 border border-white/20 focus:border-sky-400 rounded-full text-slate-100 placeholder-slate-300 text-sm md:text-base outline-none shadow-2xl backdrop-blur-3xl transition-all duration-200"
         />
 
         <div className="absolute right-2 flex items-center space-x-1.5">
@@ -112,15 +104,19 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
           <button
             onClick={handleGpsClick}
             disabled={isGpsLoading}
-            className="flex items-center space-x-1 px-3 py-1.5 bg-gradient-to-r from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 active:scale-95 text-white font-bold text-xs rounded-full shadow-md transition disabled:opacity-50"
-            title="Usa la mia posizione GPS"
+            className={`flex items-center space-x-1 px-3 py-1.5 active:scale-95 text-white font-bold text-xs rounded-full shadow-md transition disabled:opacity-50 touch-manipulation border ${
+              isGpsActive
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-400/60 shadow-emerald-500/25'
+                : 'bg-gradient-to-r from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 border-white/20 shadow-sky-500/25'
+            }`}
+            title={isGpsActive ? 'Posizione GPS Attiva (Auto-aggiornamento memorizzato)' : 'Localizza la mia posizione attuale'}
           >
             {isGpsLoading ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
-              <Navigation size={14} className="text-white" />
+              <Navigation size={13} className={`text-white ${isGpsActive ? 'fill-white' : ''}`} />
             )}
-            <span className="hidden sm:inline">GPS</span>
+            <span className="hidden sm:inline">{isGpsActive ? 'Auto GPS' : 'GPS'}</span>
           </button>
         </div>
       </div>

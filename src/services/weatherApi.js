@@ -188,12 +188,56 @@ export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
 }
 
 // =========================================================================
-// GESTIONE PERSISTENZA: Località Attiva, Zone Recenti e Preferiti
+// GESTIONE PERSISTENZA: Località Attiva, Zone Recenti, Preferiti e Auto-GPS
 // =========================================================================
 
 const ACTIVE_LOCATION_KEY = 'meteo_active_location_v3';
 const RECENT_LOCATIONS_KEY = 'meteo_recent_locations_v3';
 const FAVORITES_STORAGE_KEY = 'meteo_consensus_favorites_v3';
+const AUTO_GPS_KEY = 'meteo_auto_gps_enabled_v3';
+
+export function isAutoGpsEnabled() {
+  try {
+    return localStorage.getItem(AUTO_GPS_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setAutoGpsEnabled(enabled) {
+  try {
+    localStorage.setItem(AUTO_GPS_KEY, enabled ? 'true' : 'false');
+  } catch (e) {
+    console.warn(e);
+  }
+}
+
+export function getCurrentGpsPosition(options = { timeout: 10000, enableHighAccuracy: false, maximumAge: 300000 }) {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      return reject(new Error('Geolocalizzazione non supportata dal dispositivo'));
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
+export async function fetchCurrentGpsLocation(silently = false) {
+  try {
+    const pos = await getCurrentGpsPosition();
+    const loc = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+    loc.isGps = true;
+    setAutoGpsEnabled(true);
+    saveActiveLocation(loc);
+    return loc;
+  } catch (err) {
+    if (!silently) console.warn('Impossibile ottenere la posizione GPS:', err);
+    if (err.code === 1) {
+      // Codice 1 = Permesso negato dall'utente
+      setAutoGpsEnabled(false);
+    }
+    return null;
+  }
+}
 
 export function getSavedActiveLocation() {
   try {
