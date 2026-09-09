@@ -1,0 +1,201 @@
+import React, { useState } from 'react';
+import { Calendar, ChevronDown, ChevronUp, Droplets, Clock, Wind, Sunrise, Sunset } from 'lucide-react';
+import WeatherIcon from './WeatherIcon';
+import { getWeatherInfo } from '../utils/weatherCodes';
+import { formatDayName, formatTemp, formatHour, formatWind } from '../utils/formatters';
+
+export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
+  const [expandedDay, setExpandedDay] = useState(null);
+
+  const allMins = daily.map(d => d.tempMin).filter(v => v !== undefined);
+  const allMaxs = daily.map(d => d.tempMax).filter(v => v !== undefined);
+  const globalMin = allMins.length > 0 ? Math.min(...allMins) : 0;
+  const globalMax = allMaxs.length > 0 ? Math.max(...allMaxs) : 32;
+  const tempRange = Math.max(1, globalMax - globalMin);
+
+  const toggleDay = (idx) => {
+    setExpandedDay(expandedDay === idx ? null : idx);
+  };
+
+  return (
+    <div className="liquid-glass p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 sm:space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast">
+          <Calendar size={16} className="text-indigo-400" />
+          <span>Previsioni a 10 Giorni • Dettaglio Ora per Ora</span>
+        </div>
+        <span className="text-[10px] sm:text-xs text-sky-300 font-bold bg-sky-500/20 px-2 py-0.5 rounded-full border border-sky-400/30">
+          Tocca un giorno
+        </span>
+      </div>
+
+      {/* Daily Rows */}
+      <div className="space-y-1.5 sm:space-y-2">
+        {daily.map((day, idx) => {
+          const isExpanded = expandedDay === idx;
+          const rainProb = day.precipitationProbabilityMax || 0;
+
+          const leftPercent = Math.max(0, Math.min(100, ((day.tempMin - globalMin) / tempRange) * 100));
+          const widthPercent = Math.max(10, Math.min(100 - leftPercent, ((day.tempMax - day.tempMin) / tempRange) * 100));
+
+          // Estrai le 24 ore di questo giorno specifico
+          const dayDateStr = day.time ? day.time.slice(0, 10) : '';
+          const dayHours = hourly.filter(h => h.time && h.time.slice(0, 10) === dayDateStr);
+
+          // Calcolo orari alba e tramonto per giorno
+          const riseHour = day.sunrise ? new Date(day.sunrise).getHours() : 6;
+          const setHour = day.sunset ? new Date(day.sunset).getHours() : 20;
+
+          return (
+            <div
+              key={idx}
+              className={`liquid-glass-card rounded-xl sm:rounded-2xl overflow-hidden transition-all duration-300 ${
+                isExpanded ? 'border-sky-400/60 shadow-lg shadow-sky-500/10' : ''
+              }`}
+            >
+              {/* Row Button */}
+              <button
+                onClick={() => toggleDay(idx)}
+                className="w-full p-2.5 sm:p-3.5 flex items-center justify-between text-left hover:bg-white/10 transition group"
+              >
+                {/* Day name, icon & rain */}
+                <div className="flex items-center space-x-2 sm:space-x-3 w-28 sm:w-40 flex-shrink-0 min-w-0">
+                  <span className="font-extrabold text-xs sm:text-sm text-white truncate group-hover:text-sky-300 transition text-contrast-subtle">
+                    {formatDayName(day.time, idx)}
+                  </span>
+                  <div className="flex-shrink-0">
+                    <WeatherIcon code={day.weatherCode} isDay={true} size={22} animate={false} />
+                  </div>
+                  {rainProb > 15 && (
+                    <span className="text-[10px] sm:text-xs font-black text-sky-300 flex items-center gap-0.5 flex-shrink-0">
+                      <Droplets size={11} className="text-sky-400" />
+                      {rainProb}%
+                    </span>
+                  )}
+                </div>
+
+                {/* iOS Gradient Temperature Bar with High Contrast Numbers */}
+                <div className="flex items-center space-x-1.5 sm:space-x-3 flex-1 min-w-0 mx-2 sm:mx-3">
+                  <span className="text-[11px] sm:text-xs font-black text-sky-300 w-7 sm:w-8 text-right text-contrast-subtle flex-shrink-0">
+                    {formatTemp(day.tempMin, unit)}
+                  </span>
+
+                  <div className="flex-1 h-1.5 sm:h-2 bg-slate-950/80 rounded-full relative overflow-hidden border border-white/10 shadow-inner">
+                    <div
+                      className="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-sky-400 via-emerald-400 via-amber-400 to-rose-500 shadow-sm"
+                      style={{
+                        left: `${leftPercent}%`,
+                        width: `${widthPercent}%`
+                      }}
+                    />
+                  </div>
+
+                  <span className="text-[11px] sm:text-xs font-black text-amber-300 w-7 sm:w-8 text-left text-contrast-subtle flex-shrink-0">
+                    {formatTemp(day.tempMax, unit)}
+                  </span>
+                </div>
+
+                {/* Chevron toggle */}
+                <div className="text-slate-300 pl-1 group-hover:text-white transition flex-shrink-0">
+                  {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </div>
+              </button>
+
+              {/* Expanded Hour-by-Hour Section for This Day */}
+              {isExpanded && (
+                <div className="p-3 sm:p-4 bg-slate-950/85 border-t border-white/15 space-y-2.5 animate-in fade-in duration-200">
+                  {/* Header info for the day */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center space-x-1.5 text-sky-300 font-extrabold">
+                      <Clock size={14} className="text-sky-400" />
+                      <span>Previsioni ora per ora di {formatDayName(day.time, idx)}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-[11px] text-slate-300 font-medium">
+                      {day.sunrise && (
+                        <span className="flex items-center gap-1">
+                          <Sunrise size={12} className="text-amber-400" /> {formatHour(day.sunrise)}
+                        </span>
+                      )}
+                      {day.sunset && (
+                        <span className="flex items-center gap-1">
+                          <Sunset size={12} className="text-rose-400" /> {formatHour(day.sunset)}
+                        </span>
+                      )}
+                      {day.precipitationSum > 0 && (
+                        <span className="text-sky-300 font-bold">
+                          Pioggia: {day.precipitationSum} mm
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 24-Hour Slider for the selected day */}
+                  {dayHours.length > 0 ? (
+                    <div className="flex space-x-2 overflow-x-auto custom-scrollbar pb-2 pt-1">
+                      {dayHours.map((hItem, hIdx) => {
+                        const hourNum = new Date(hItem.time).getHours();
+                        const isDayHour = hourNum >= riseHour && hourNum < setHour;
+                        const wInfo = getWeatherInfo(hItem.weatherCode, isDayHour);
+                        const rProb = hItem.precipitationProbability || 0;
+                        const isRainyHour = rProb >= 25 || (hItem.precipitation || 0) > 0.1;
+
+                        return (
+                          <div
+                            key={hIdx}
+                            className="flex-shrink-0 w-20 sm:w-24 py-2.5 px-1.5 rounded-xl sm:rounded-2xl liquid-glass-card flex flex-col items-center justify-between text-center transition group hover:bg-white/15"
+                          >
+                            {/* Hour label */}
+                            <span className="text-[11px] sm:text-xs font-black text-slate-200 text-contrast-subtle">
+                              {formatHour(hItem.time)}
+                            </span>
+
+                            {/* Weather Icon */}
+                            <div className="my-1.5 group-hover:scale-110 transition-transform">
+                              <WeatherIcon
+                                code={hItem.weatherCode}
+                                isDay={isDayHour}
+                                size={26}
+                                animate={false}
+                              />
+                            </div>
+
+                            {/* Temperature */}
+                            <span className="text-xs sm:text-sm font-black text-white text-contrast">
+                              {formatTemp(hItem.temperature, unit)}
+                            </span>
+
+                            {/* Rain probability */}
+                            <div className="mt-1 w-full pt-1 border-t border-white/10 flex items-center justify-center space-x-0.5 text-[10px]">
+                              <Droplets size={10} className={isRainyHour ? 'text-sky-400' : 'text-slate-400'} />
+                              <span className={`font-bold ${isRainyHour ? 'text-sky-300 font-black' : 'text-slate-300'}`}>
+                                {rProb}%
+                              </span>
+                            </div>
+
+                            {/* Wind speed */}
+                            {hItem.windSpeed !== undefined && (
+                              <div className="text-[9px] text-slate-400 flex items-center gap-0.5 mt-0.5">
+                                <Wind size={9} className="text-teal-400" />
+                                <span>{formatWind(hItem.windSpeed)}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-3 text-center text-xs text-slate-400">
+                      Dati orari dettagliati non disponibili per questa giornata.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

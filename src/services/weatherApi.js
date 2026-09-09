@@ -1,0 +1,267 @@
+import { processMultiModelPayload } from './statisticalEngine';
+
+const GEOCODING_BASE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const WEATHER_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
+const AIR_QUALITY_BASE_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+
+// Modelli effettivi da richiedere all'API Open-Meteo
+const API_MODELS = [
+  'ecmwf_ifs025',
+  'icon_seamless',
+  'icon_eu',
+  'gfs_seamless',
+  'meteofrance_seamless',
+  'gem_seamless',
+  'cma_grapes_global',
+  'knmi_seamless',
+  'dmi_seamless'
+];
+
+// Default fallback cities
+export const DEFAULT_CITIES = [
+  { id: 3169070, name: 'Roma', admin1: 'Lazio', country: 'Italia', country_code: 'IT', latitude: 41.8919, longitude: 12.5113, timezone: 'Europe/Rome' },
+  { id: 3173435, name: 'Milano', admin1: 'Lombardia', country: 'Italia', country_code: 'IT', latitude: 45.4643, longitude: 9.1895, timezone: 'Europe/Rome' },
+  { id: 3172394, name: 'Napoli', admin1: 'Campania', country: 'Italia', country_code: 'IT', latitude: 40.8518, longitude: 14.2681, timezone: 'Europe/Rome' },
+  { id: 3176959, name: 'Firenze', admin1: 'Toscana', country: 'Italia', country_code: 'IT', latitude: 43.7696, longitude: 11.2558, timezone: 'Europe/Rome' },
+  { id: 3164603, name: 'Venezia', admin1: 'Veneto', country: 'Italia', country_code: 'IT', latitude: 45.4408, longitude: 12.3155, timezone: 'Europe/Rome' },
+  { id: 3175395, name: 'Palermo', admin1: 'Sicilia', country: 'Italia', country_code: 'IT', latitude: 38.1157, longitude: 13.3615, timezone: 'Europe/Rome' },
+  { id: 3165524, name: 'Torino', admin1: 'Piemonte', country: 'Italia', country_code: 'IT', latitude: 45.0703, longitude: 7.6869, timezone: 'Europe/Rome' },
+  { id: 3181928, name: 'Bologna', admin1: 'Emilia-Romagna', country: 'Italia', country_code: 'IT', latitude: 44.4949, longitude: 11.3426, timezone: 'Europe/Rome' },
+  { id: 2988507, name: 'Parigi', admin1: 'Île-de-France', country: 'Francia', country_code: 'FR', latitude: 48.8566, longitude: 2.3522, timezone: 'Europe/Paris' },
+  { id: 2643743, name: 'Londra', admin1: 'Inghilterra', country: 'Regno Unito', country_code: 'GB', latitude: 51.5074, longitude: -0.1278, timezone: 'Europe/London' },
+  { id: 5128581, name: 'New York', admin1: 'New York', country: 'Stati Uniti', country_code: 'US', latitude: 40.7128, longitude: -74.0060, timezone: 'America/New_York' },
+  { id: 1850147, name: 'Tokyo', admin1: 'Tokyo', country: 'Giappone', country_code: 'JP', latitude: 35.6762, longitude: 139.6503, timezone: 'Asia/Tokyo' },
+];
+
+/**
+ * Cerca città o località nel mondo
+ */
+export async function searchLocations(query, language = 'it') {
+  if (!query || query.trim().length < 2) return [];
+
+  try {
+    const url = `${GEOCODING_BASE_URL}?name=${encodeURIComponent(query.trim())}&count=8&language=${language}&format=json`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Geocoding error: ${res.statusText}`);
+    
+    const data = await res.json();
+    if (!data.results || data.results.length === 0) return [];
+
+    return data.results.map(item => {
+      const parts = [item.name];
+      if (item.admin1 && item.admin1 !== item.name) parts.push(item.admin1);
+      if (item.country) parts.push(item.country);
+
+      return {
+        id: item.id || `${item.latitude}_${item.longitude}`,
+        name: item.name,
+        admin1: item.admin1 || '',
+        admin2: item.admin2 || '',
+        country: item.country || '',
+        country_code: item.country_code || '',
+        latitude: item.latitude,
+        longitude: item.longitude,
+        elevation: item.elevation,
+        timezone: item.timezone || 'auto',
+        label: parts.join(', ')
+      };
+    });
+  } catch (err) {
+    console.error('Errore durante la ricerca della località:', err);
+    return [];
+  }
+}
+
+/**
+ * Reverse geocoding da coordinate GPS
+ */
+export async function reverseGeocode(latitude, longitude) {
+  try {
+    const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=it`);
+    if (res.ok) {
+      const data = await res.json();
+      const name = data.city || data.locality || data.principalSubdivision || 'Posizione Attuale';
+      return {
+        id: `gps_${latitude}_${longitude}`,
+        name,
+        admin1: data.principalSubdivision || '',
+        country: data.countryName || '',
+        country_code: data.countryCode || '',
+        latitude,
+        longitude,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'auto',
+        label: `${name}, ${data.countryName || ''}`
+      };
+    }
+  } catch (e) {
+    console.warn('Reverse geocoding fallback to coords:', e);
+  }
+
+  return {
+    id: `gps_${latitude}_${longitude}`,
+    name: 'La Mia Posizione',
+    admin1: '',
+    country: '',
+    country_code: '',
+    latitude,
+    longitude,
+    timezone: 'auto',
+    label: `GPS (${latitude.toFixed(2)}°, ${longitude.toFixed(2)}°)`
+  };
+}
+
+/**
+ * Recupera le previsioni multi-modello per le 10 fonti
+ */
+export async function fetchMultiModelForecast(latitude, longitude, timezone = 'auto') {
+  try {
+    const modelsParam = API_MODELS.join(',');
+    const hourlyParams = [
+      'temperature_2m',
+      'relative_humidity_2m',
+      'apparent_temperature',
+      'precipitation_probability',
+      'precipitation',
+      'weather_code',
+      'pressure_msl',
+      'surface_pressure',
+      'cloud_cover',
+      'wind_speed_10m',
+      'wind_direction_10m',
+      'wind_gusts_10m',
+      'uv_index'
+    ].join(',');
+
+    const dailyParams = [
+      'weather_code',
+      'temperature_2m_max',
+      'temperature_2m_min',
+      'precipitation_sum',
+      'precipitation_probability_max',
+      'wind_speed_10m_max',
+      'sunrise',
+      'sunset',
+      'uv_index_max'
+    ].join(',');
+
+    const currentParams = [
+      'temperature_2m',
+      'relative_humidity_2m',
+      'apparent_temperature',
+      'is_day',
+      'precipitation',
+      'weather_code',
+      'pressure_msl',
+      'surface_pressure',
+      'wind_speed_10m',
+      'wind_direction_10m',
+      'wind_gusts_10m'
+    ].join(',');
+
+    const url = `${WEATHER_BASE_URL}?latitude=${latitude}&longitude=${longitude}&models=${modelsParam}&hourly=${hourlyParams}&daily=${dailyParams}&current=${currentParams}&timezone=${encodeURIComponent(timezone)}&forecast_days=10`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Weather API error: ${res.statusText}`);
+
+    const rawData = await res.json();
+    return processMultiModelPayload(rawData);
+  } catch (err) {
+    console.error('Errore durante il recupero delle previsioni multi-modello:', err);
+    throw err;
+  }
+}
+
+/**
+ * Recupera la qualità dell'aria
+ */
+export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
+  try {
+    const url = `${AIR_QUALITY_BASE_URL}?latitude=${latitude}&longitude=${longitude}&current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=${encodeURIComponent(timezone)}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.current || null;
+  } catch (err) {
+    console.warn('Errore recupero qualità aria:', err);
+    return null;
+  }
+}
+
+// =========================================================================
+// GESTIONE PERSISTENZA: Località Attiva, Zone Recenti e Preferiti
+// =========================================================================
+
+const ACTIVE_LOCATION_KEY = 'meteo_active_location_v3';
+const RECENT_LOCATIONS_KEY = 'meteo_recent_locations_v3';
+const FAVORITES_STORAGE_KEY = 'meteo_consensus_favorites_v3';
+
+export function getSavedActiveLocation() {
+  try {
+    const saved = localStorage.getItem(ACTIVE_LOCATION_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {
+    console.warn('Errore lettura active location:', e);
+  }
+  return DEFAULT_CITIES[0]; // Roma default
+}
+
+export function saveActiveLocation(loc) {
+  if (!loc) return;
+  try {
+    localStorage.setItem(ACTIVE_LOCATION_KEY, JSON.stringify(loc));
+    addRecentLocation(loc);
+  } catch (e) {
+    console.warn('Errore salvataggio active location:', e);
+  }
+}
+
+export function getRecentLocations() {
+  try {
+    const stored = localStorage.getItem(RECENT_LOCATIONS_KEY);
+    if (stored) return JSON.parse(stored);
+  } catch (e) {
+    console.warn('Errore lettura recent locations:', e);
+  }
+  return DEFAULT_CITIES.slice(0, 4);
+}
+
+export function addRecentLocation(loc) {
+  if (!loc || !loc.name) return;
+  try {
+    const recents = getRecentLocations();
+    // Filtra duplicati basandosi su coordinate o ID
+    const filtered = recents.filter(
+      r => r.id !== loc.id && !(Math.abs(r.latitude - loc.latitude) < 0.01 && Math.abs(r.longitude - loc.longitude) < 0.01)
+    );
+    const updated = [loc, ...filtered].slice(0, 8);
+    localStorage.setItem(RECENT_LOCATIONS_KEY, JSON.stringify(updated));
+  } catch (e) {
+    console.warn('Errore salvataggio recent location:', e);
+  }
+}
+
+export function clearRecentLocations() {
+  try {
+    localStorage.removeItem(RECENT_LOCATIONS_KEY);
+  } catch (e) {
+    console.warn(e);
+  }
+}
+
+export function getStoredFavorites() {
+  try {
+    const stored = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (stored) return JSON.parse(stored);
+  } catch (e) {
+    console.warn('Errore lettura preferiti:', e);
+  }
+  return DEFAULT_CITIES.slice(0, 4);
+}
+
+export function saveStoredFavorites(favs) {
+  try {
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favs));
+  } catch (e) {
+    console.warn('Errore salvataggio preferiti:', e);
+  }
+}

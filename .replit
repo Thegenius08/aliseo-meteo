@@ -1,0 +1,15 @@
+# Replit configuration file for MeteoConsensus
+# Configura l'avvio automatico e la porta corretta per l'anteprima web su Replit
+
+run = "npm run replit"
+
+[nix]
+channel = "stable-23_11"
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[deployment]
+run = ["npm", "run", "build"]
+entrypoint = "dist/index.html"

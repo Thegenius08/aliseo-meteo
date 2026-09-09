@@ -1,0 +1,84 @@
+import React from 'react';
+import {
+  Sun,
+  SunDim,
+  Moon,
+  Cloud,
+  CloudSun,
+  CloudMoon,
+  CloudRain,
+  CloudRainWind,
+  CloudDrizzle,
+  CloudLightning,
+  CloudSnow,
+  Snowflake,
+  CloudFog,
+  CloudHail,
+  Wind
+} from 'lucide-react';
+import { getWeatherInfo } from '../utils/weatherCodes';
+
+const ICONS = {
+  Sun,
+  SunDim,
+  Moon,
+  Cloud,
+  CloudSun,
+  CloudMoon,
+  CloudRain,
+  CloudRainWind,
+  CloudDrizzle,
+  CloudLightning,
+  CloudSnow,
+  Snowflake,
+  CloudFog,
+  CloudHail,
+  Wind
+};
+
+export default function WeatherIcon({ code = 0, isDay = true, size = 32, className = '', animate = true }) {
+  const info = getWeatherInfo(code, isDay);
+  const IconComponent = ICONS[info.activeIcon] || (isDay ? Sun : Moon);
+
+  // Classi di colore e glow in base al tipo di meteo
+  let colorClass = 'text-amber-400';
+  let animClass = '';
+
+  switch (info.type) {
+    case 'clear':
+      colorClass = isDay ? 'text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]' : 'text-indigo-300 drop-shadow-[0_0_10px_rgba(165,180,252,0.4)]';
+      animClass = animate ? (isDay ? 'animate-spin-slow' : 'animate-pulse-slow') : '';
+      break;
+    case 'partly-cloudy':
+      colorClass = isDay ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)]' : 'text-slate-300';
+      animClass = animate ? 'animate-float' : '';
+      break;
+    case 'cloudy':
+      colorClass = 'text-slate-300 drop-shadow-[0_0_6px_rgba(148,163,184,0.3)]';
+      animClass = animate ? 'animate-float-slow' : '';
+      break;
+    case 'rain':
+      colorClass = 'text-sky-400 drop-shadow-[0_0_10px_rgba(56,189,248,0.4)]';
+      animClass = animate ? 'animate-bounce-subtle' : '';
+      break;
+    case 'storm':
+      colorClass = 'text-purple-400 drop-shadow-[0_0_14px_rgba(168,85,247,0.5)]';
+      animClass = animate ? 'animate-pulse' : '';
+      break;
+    case 'snow':
+      colorClass = 'text-cyan-200 drop-shadow-[0_0_12px_rgba(165,243,252,0.6)]';
+      animClass = animate ? 'animate-float' : '';
+      break;
+    case 'fog':
+      colorClass = 'text-slate-400 drop-shadow-[0_0_8px_rgba(203,213,225,0.3)]';
+      break;
+    default:
+      colorClass = 'text-sky-300';
+  }
+
+  return (
+    <div className={`inline-flex items-center justify-center ${animClass} ${className}`}>
+      <IconComponent size={size} className={colorClass} strokeWidth={1.75} />
+    </div>
+  );
+}

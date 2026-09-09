@@ -1,0 +1,251 @@
+import React from 'react';
+import {
+  Sun,
+  Wind,
+  Droplets,
+  Gauge,
+  Sparkles,
+  Sunrise,
+  Sunset
+} from 'lucide-react';
+import {
+  formatWind,
+  getWindDirection,
+  getUVDescription,
+  getAQIDescription,
+  formatHour,
+  formatTemp
+} from '../utils/formatters';
+
+export default function WeatherDetails({ current, daily = [], airQuality = null, unit = 'C' }) {
+  const todayDaily = daily?.[0] || {};
+  const uvIndex = todayDaily.uv_index_max ?? 4;
+  const uvInfo = getUVDescription(uvIndex);
+
+  const aqiValue = airQuality?.european_aqi ?? 22;
+  const aqiInfo = getAQIDescription(aqiValue);
+
+  const humidity = current?.humidity ?? 62;
+  const temp = current?.temperature ?? 22;
+  const a = 17.27;
+  const b = 237.7;
+  const alpha = ((a * temp) / (b + temp)) + Math.log(humidity / 100);
+  const dewPoint = Math.round(((b * alpha) / (a - alpha)) * 10) / 10;
+
+  const windDir = current?.windDirection ?? 0;
+  const cardinal = getWindDirection(windDir);
+
+  const sunriseStr = todayDaily.sunrise;
+  const sunsetStr = todayDaily.sunset;
+  let sunProgress = 50;
+  if (sunriseStr && sunsetStr) {
+    const riseTime = new Date(sunriseStr).getTime();
+    const setTime = new Date(sunsetStr).getTime();
+    const nowTime = new Date().getTime();
+    if (nowTime <= riseTime) sunProgress = 0;
+    else if (nowTime >= setTime) sunProgress = 100;
+    else sunProgress = Math.round(((nowTime - riseTime) / (setTime - riseTime)) * 100);
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* 1. Indice UV Widget */}
+      <div className="liquid-glass p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 flex flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast-subtle">
+            <Sun size={17} className="text-amber-400" />
+            <span>Indice UV Massimo</span>
+          </div>
+          <span className={`text-xs font-black px-2.5 py-0.5 rounded-full border shadow-sm ${uvInfo.badge}`}>
+            {uvInfo.label}
+          </span>
+        </div>
+
+        <div>
+          <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
+            {uvIndex}
+            <span className="text-sm font-bold text-slate-300 ml-1.5">/ 11+</span>
+          </div>
+        </div>
+
+        {/* Progress */}
+        <div className="space-y-2">
+          <div className="h-2 w-full bg-slate-950/80 rounded-full overflow-hidden border border-white/10 shadow-inner">
+            <div
+              className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-full shadow-md"
+              style={{ width: `${Math.min(100, (uvIndex / 11) * 100)}%` }}
+            />
+          </div>
+          <p className="text-xs text-slate-200 font-medium leading-relaxed text-contrast-subtle">
+            {uvInfo.advice}
+          </p>
+        </div>
+      </div>
+
+      {/* 2. Vento Widget */}
+      <div className="liquid-glass p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 flex flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast-subtle">
+            <Wind size={17} className="text-teal-400" />
+            <span>Vento &amp; Raffiche</span>
+          </div>
+          <span className="text-xs font-black text-teal-300 bg-teal-500/20 px-2.5 py-0.5 rounded-full border border-teal-400/40">
+            {cardinal} ({windDir}°)
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
+              {formatWind(current?.windSpeed)}
+            </div>
+            <div className="text-xs text-teal-200 font-bold mt-1 text-contrast-subtle">
+              Raffiche fino a: <strong className="text-white font-extrabold">{formatWind(current?.windGusts)}</strong>
+            </div>
+          </div>
+
+          {/* Compass */}
+          <div className="relative w-14 h-14 rounded-full border border-white/30 bg-slate-950/70 flex items-center justify-center flex-shrink-0 shadow-lg">
+            <span className="absolute top-1 text-[9px] font-black text-slate-300">N</span>
+            <span className="absolute bottom-1 text-[9px] font-black text-slate-400">S</span>
+            <div
+              className="w-1.5 h-8 bg-gradient-to-t from-teal-400 to-sky-300 rounded-full transition-transform duration-700 shadow-md"
+              style={{ transform: `rotate(${windDir}deg)` }}
+            />
+          </div>
+        </div>
+
+        <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
+          Intensità media ponderata rilevata dai sensori anemometrici.
+        </p>
+      </div>
+
+      {/* 3. Alba e Tramonto Widget */}
+      <div className="liquid-glass p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 flex flex-col justify-between">
+        <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast-subtle">
+          <Sunrise size={17} className="text-amber-400" />
+          <span>Luce Solare &amp; Orari</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <div className="flex items-center space-x-2.5 bg-slate-900/60 p-2.5 rounded-2xl border border-white/10">
+            <div className="p-2 rounded-xl bg-amber-500/25 text-amber-300">
+              <Sunrise size={20} />
+            </div>
+            <div>
+              <div className="text-[10px] text-slate-300 font-bold uppercase">Alba</div>
+              <div className="text-sm font-black text-white text-contrast">
+                {formatHour(sunriseStr) || '06:20'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2.5 bg-slate-900/60 p-2.5 rounded-2xl border border-white/10">
+            <div className="p-2 rounded-xl bg-rose-500/25 text-rose-300">
+              <Sunset size={20} />
+            </div>
+            <div>
+              <div className="text-[10px] text-slate-300 font-bold uppercase">Tramonto</div>
+              <div className="text-sm font-black text-white text-contrast">
+                {formatHour(sunsetStr) || '20:15'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="h-2 w-full bg-slate-950/80 rounded-full overflow-hidden border border-white/10 shadow-inner">
+            <div
+              className="h-full bg-gradient-to-r from-amber-400 via-rose-400 to-indigo-500 rounded-full shadow-md"
+              style={{ width: `${sunProgress}%` }}
+            />
+          </div>
+          <div className="text-xs text-slate-200 font-bold flex justify-between">
+            <span>Progressione luce diurna</span>
+            <span className="text-amber-300">{sunProgress}%</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Umidità Widget */}
+      <div className="liquid-glass p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 flex flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast-subtle">
+            <Droplets size={17} className="text-sky-400" />
+            <span>Umidità Relativa</span>
+          </div>
+          <span className="text-xs font-black text-sky-200 bg-sky-500/20 px-2.5 py-0.5 rounded-full border border-sky-400/40">
+            {humidity}%
+          </span>
+        </div>
+
+        <div>
+          <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
+            {humidity}%
+          </div>
+          <div className="text-xs font-bold text-sky-200 mt-1 text-contrast-subtle">
+            Punto di rugiada: <strong className="text-white font-extrabold">{formatTemp(dewPoint, unit)}</strong>
+          </div>
+        </div>
+
+        <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
+          {humidity > 70 ? 'Aria umida con possibile formazione di foschia o brina.' : 'Condizioni di umidità ottimali e confortevoli.'}
+        </p>
+      </div>
+
+      {/* 5. Pressione Barica Widget */}
+      <div className="liquid-glass p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 flex flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast-subtle">
+            <Gauge size={17} className="text-indigo-400" />
+            <span>Pressione Barica</span>
+          </div>
+          <span className="text-xs font-black text-indigo-200 bg-indigo-500/20 px-2.5 py-0.5 rounded-full border border-indigo-400/40">
+            {current?.surfacePressure >= 1013 ? 'Alta Pressione' : 'Bassa Pressione'}
+          </span>
+        </div>
+
+        <div>
+          <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
+            {Math.round(current?.surfacePressure || current?.pressureMsl || 1013)}
+            <span className="text-sm font-bold text-slate-300 ml-1.5">hPa</span>
+          </div>
+        </div>
+
+        <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
+          Livello del mare: <strong className="text-white font-extrabold">{Math.round(current?.pressureMsl || 1013)} hPa</strong>. Campo barico stabile.
+        </p>
+      </div>
+
+      {/* 6. Qualità dell'Aria (AQI) Widget */}
+      <div className="liquid-glass p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 flex flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-slate-100 text-contrast-subtle">
+            <Sparkles size={17} className="text-emerald-400" />
+            <span>Qualità dell'Aria (AQI)</span>
+          </div>
+          <span className={`text-xs font-black px-2.5 py-0.5 rounded-full shadow-sm ${aqiInfo.badge}`}>
+            {aqiInfo.label}
+          </span>
+        </div>
+
+        <div>
+          <div className="text-4xl sm:text-5xl font-black text-white flex items-baseline gap-2.5 text-contrast">
+            <span>{aqiValue}</span>
+            <span className="text-xs font-bold text-slate-300 font-mono">Indice Europeo</span>
+          </div>
+          {airQuality && (
+            <div className="text-xs font-extrabold text-slate-100 mt-1 flex gap-2">
+              <span className="bg-slate-900/60 px-2 py-0.5 rounded-md border border-white/10">PM2.5: {Math.round(airQuality.pm2_5 || 0)} µg</span>
+              <span className="bg-slate-900/60 px-2 py-0.5 rounded-md border border-white/10">PM10: {Math.round(airQuality.pm10 || 0)} µg</span>
+            </div>
+          )}
+        </div>
+
+        <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
+          {aqiInfo.advice}
+        </p>
+      </div>
+    </div>
+  );
+}

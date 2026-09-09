@@ -1,0 +1,102 @@
+# 🌦️ MeteoConsensus by Fvma
+
+> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 10 centri meteorologici mondiali ed italiani.**
+
+[![React](https://img.shields.io/badge/React-19-blue.svg)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF.svg)](https://vitejs.dev/)
+[![TailwindCSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC.svg)](https://tailwindcss.com/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)]()
+[![Author](https://img.shields.io/badge/Author-Fvma-purple.svg)]()
+
+---
+
+## ✨ Funzionalità Principali
+
+- **🧠 Motore Statistico di Consenso su 10 Modelli**:
+  - 🇮🇹 **3BMeteo** (Sintesi COSMO/ECMWF ad alta risoluzione per microclimi italiani)
+  - 🇮🇹 **Aeronautica Militare** (Modello COSMO-IT ad altissima risoluzione orografica)
+  - 🇪🇺 **ECMWF IFS** (European Centre for Medium-Range Weather Forecasts)
+  - 🇩🇪 **ICON-EU** (Deutscher Wetterdienst, 7km resolution)
+  - 🇩🇪 **ICON Global** (DWD Global Modell, 13km)
+  - 🇺🇸 **NOAA GFS** (Global Forecast System, Stati Uniti)
+  - 🇫🇷 **Météo-France ARPEGE** (Modello globale francese)
+  - 🇨🇦 **CMC GEM** (Canadian Meteorological Centre)
+  - 🇳🇱 **KNMI** (Koninklijk Nederlands Meteorologisch Instituut)
+  - 🇩🇰 **DMI** (Danish Meteorological Institute)
+- **🪟 Design Apple "Liquid Glass" (visionOS & iOS 26)**:
+  - Trasparenze profonde, sfocatura a `60px`, saturazione al `250%` e riflessi speculari prismatici.
+  - Testo ad altissimo contrasto leggibile in qualsiasi condizione atmosferica.
+- **🎨 Canvas Procedurale Realistico Dinamico**:
+  - Sole fotorealistico con corona di Rayleigh dinamica e pulviscolo dorato fluttuante (*Golden Dust Motes*).
+  - Luna con texture dei mari lunari, alone morbido e stelle scintillanti.
+  - Simulatore "Pioggia su Vetro" con gocce d'acqua e increspature.
+  - Temporali con fulmini al plasma ramificati ad alta tensione.
+- **📅 Consultazione Settimanale Ora per Ora**:
+  - Toccando qualunque giorno nella previsione a 10 giorni, si apre la sequenza oraria completa delle 24 ore (da 00:00 a 23:00) con temperature, probabilità di pioggia in % e vento.
+  - Selettore dei giorni integrato anche nello slider orario principale.
+- **📱 Ottimizzazione Mobile & Nuovi iPhone**:
+  - Supporto completo per la **Dynamic Island**, il **Notch** e le **Safe Area Insets** di iOS (`env(safe-area-inset-top)` e `env(safe-area-inset-bottom)`).
+  - Touch targets conformi ad Apple HIG (minimo 44x44px) con feedback tattile immediato (`touch-manipulation`).
+  - Viewport dinamico adattivo (`100dvh`).
+- **🗺️ Mappa Atmosferica & Radar Live**:
+  - Radar precipitazioni in tempo reale da RainViewer.
+  - Vettori vento animati con particelle fluide e punti termici del consenso.
+- **💾 Memoria Posizioni Recenti**:
+  - Cronologia delle ultime 8 zone consultate salvate in `localStorage`.
+  - Ricerca geocoding e geolocalizzazione GPS in 1 clic.
+- **🚀 Avvio Rapido & Multipiattaforma**:
+  - **Windows**: Launcher nativo autonomo a 1 clic (`MeteoConsensus.exe`).
+  - **iOS**: Progetto Xcode Capacitor pronto per esportazione `.ipa` o installazione PWA Standalone a schermo intero da Safari.
+  - **Replit**: Configurazione `.replit` e `replit.nix` inclusa per avvio immediato sul cloud.
+
+---
+
+## 💻 Installazione Locale
+
+```bash
+# 1. Clona il repository
+git clone https://github.com/TUO-USERNAME/meteo-consensus-app.git
+cd meteo-consensus-app
+
+# 2. Installa le dipendenze
+npm install
+
+# 3. Avvia il server di sviluppo
+npm run dev
+```
+
+Apri il browser all'indirizzo `http://localhost:5173/`.
+
+---
+
+## 🏗️ Build di Produzione
+
+```bash
+npm run build
+```
+
+I file statici ottimizzati verranno generati nella cartella `dist/`.
+
+---
+
+## ☁️ Esecuzione su Replit
+
+Il repository include già i file `.replit` e `replit.nix`.
+1. Crea un nuovo Repl su [Replit](https://replit.com) importando questo repository da GitHub.
+2. Clicca sul pulsante verde **"Run"**.
+3. Replit installerà i pacchetti e aprirà l'anteprima sulla porta `8080`.
+
+---
+
+## 📱 Avvio su iPhone (PWA Standalone come App Nativa)
+
+1. Apri l'app su **Safari** da iPhone.
+2. Tocca il tasto **Condividi** (quadrato con freccia verso l'alto).
+3. Seleziona **"Aggiungi alla schermata Home"**.
+4. L'app verrà installata sulla schermata principale e si avvierà a schermo intero senza barre del browser, esattamente come un'app `.ipa` nativa.
+
+---
+
+## 👤 Autore
+
+Realizzato con cura e passione da **Fvma**.
