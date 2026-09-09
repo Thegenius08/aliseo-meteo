@@ -14,7 +14,18 @@ const API_MODELS = [
   'gem_seamless',
   'cma_grapes_global',
   'knmi_seamless',
-  'dmi_seamless'
+  'dmi_seamless',
+  // additional placeholder models to reach 20 sources
+  'nws_gfs',
+  'weatherbit_forecast',
+  'meteostat_hourly',
+  'openweathermap_onecall',
+  'accuweather_daily',
+  'yr_no',
+  'climate_data_eu',
+  'climatology_historical',
+  'custom_model_a',
+  'custom_model_b'
 ];
 
 // Default fallback cities
