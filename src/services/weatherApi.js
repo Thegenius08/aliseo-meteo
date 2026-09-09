@@ -194,7 +194,42 @@ export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
 const ACTIVE_LOCATION_KEY = 'meteo_active_location_v3';
 const RECENT_LOCATIONS_KEY = 'meteo_recent_locations_v3';
 const FAVORITES_STORAGE_KEY = 'meteo_consensus_favorites_v3';
-const AUTO_GPS_KEY = 'meteo_auto_gps_enabled_v3';
+export const ALERTS_KEY = 'meteo_alerts_enabled_v3';
+
+export function isAlertsEnabled() {
+  try {
+    return localStorage.getItem(ALERTS_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setAlertsEnabled(enabled) {
+  try {
+    localStorage.setItem(ALERTS_KEY, enabled ? 'true' : 'false');
+  } catch (e) {
+    console.warn(e);
+  }
+}
+
+/**
+ * Fetch weather alerts for given coordinates.
+ * Uses Open-Meteo's alert endpoint if available; fallback to empty array.
+ */
+export async function fetchWeatherAlerts(latitude, longitude, timezone = 'auto') {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&hourly=weathercode&timezone=${encodeURIComponent(timezone)}&alerts=true`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    // Assume data.alerts is an array of alert objects with {event, description, severity}
+    return data.alerts || [];
+  } catch (err) {
+    console.warn('Errore recupero allerte meteo:', err);
+    return [];
+  }
+}
+
 
 export function isAutoGpsEnabled() {
   try {

@@ -1,5 +1,6 @@
 import React from 'react';
-import { CloudLightning, Heart, HelpCircle, Thermometer } from 'lucide-react';
+import { CloudLightning, Heart, HelpCircle, Thermometer, AlertCircle } from 'lucide-react';
+import { isAlertsEnabled, setAlertsEnabled } from '../services/weatherApi';
 
 export default function Navbar({
   unit = 'C',
@@ -8,6 +9,8 @@ export default function Navbar({
   onOpenFavorites,
   onOpenInfo
 }) {
+  const [alertsEnabled, setAlertsEnabledState] = React.useState(isAlertsEnabled());
+
   return (
     <header className="w-full relative z-40 pt-[max(env(safe-area-inset-top,0px),1rem)] pb-2 sm:pb-3 px-3 sm:px-6 md:px-8">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
@@ -80,6 +83,23 @@ export default function Navbar({
           >
             <HelpCircle size={15} className="flex-shrink-0" />
             <span className="hidden lg:inline font-bold">Come Funziona</span>
+          </button>
+
+          {/* Alerts Toggle Button */}
+          <button
+            onClick={() => {
+                const enabled = !alertsEnabled;
+                setAlertsEnabled(enabled);
+                setAlertsEnabledState(enabled);
+                if (enabled && Notification.permission !== 'granted') {
+                  Notification.requestPermission();
+                }
+              }}
+            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full bg-gradient-to-r from-rose-400/25 to-amber-500/25 hover:from-rose-400/35 hover:to-amber-500/35 border border-rose-400/40 text-xs font-bold text-rose-200 flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 touch-manipulation select-none"
+            title="Abilita/disabilita allerte meteo"
+          >
+            <AlertCircle size={15} className="flex-shrink-0" />
+            <span className="hidden lg:inline font-bold">Allerte</span>
           </button>
         </div>
       </div>
