@@ -24,7 +24,8 @@ export default function WeatherCanvas({
   isDay = true,
   sunrise = null,
   sunset = null,
-  timezone = 'auto'
+  timezone = 'auto',
+  reducedMotion = false
 }) {
   const canvasRef = useRef(null);
 
@@ -683,7 +684,10 @@ export default function WeatherCanvas({
 
       drawTerrainDepth();
 
-      animationFrameId = requestAnimationFrame(render);
+      // Accessibilità: se riduci-animazioni, disegna un solo frame statico
+      if (!reducedMotion) {
+        animationFrameId = requestAnimationFrame(render);
+      }
     }
 
     render();
@@ -692,7 +696,7 @@ export default function WeatherCanvas({
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [weatherType, isDay, sunrise, sunset, timezone, getTimePhase]);
+  }, [weatherType, isDay, sunrise, sunset, timezone, getTimePhase, reducedMotion]);
 
   return (
     <canvas

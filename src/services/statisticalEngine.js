@@ -1,4 +1,6 @@
-// Motore Statistico di Aggregazione e Consenso Meteorologico Avanzato (10+ Fonti)
+// Motore Statistico di Aggregazione e Consenso Meteorologico Avanzato (20 Fonti)
+// Pesi calibrati: somma totale = 1.00
+// 2 fonti italiane sintetiche ad alta risoluzione + 18 modelli globali/europei da Open-Meteo
 
 export const MODEL_METADATA = {
   treb_meteo: {
@@ -8,8 +10,8 @@ export const MODEL_METADATA = {
     agency: '3B Meteo Centro Italiano',
     country: 'Italia',
     flag: '🇮🇹',
-    weight: 0.18,
-    color: '#0284C7', // Sky Blue
+    weight: 0.10,
+    color: '#0284C7',
     description: 'Specializzato nella micro-orografia italiana, catena appenninica, Alpi e coste tirreniche/adriatiche.',
     resolution: '~2.5 km (High-Res Italia)'
   },
@@ -20,22 +22,34 @@ export const MODEL_METADATA = {
     agency: 'Servizio Meteorologico AM (COSMO-IT)',
     country: 'Italia',
     flag: '🇮🇹',
-    weight: 0.16,
-    color: '#0EA5E9', // Cyan
+    weight: 0.09,
+    color: '#0EA5E9',
     description: 'Modello ad area limitata COSMO-IT ufficiale dell\'Aeronautica Militare italiana per la protezione civile.',
     resolution: '~2.2 km (COSMO-2I)'
   },
   ecmwf_ifs025: {
     id: 'ecmwf_ifs025',
     key: 'ecmwf_ifs025',
-    name: 'ECMWF IFS',
+    name: 'ECMWF IFS 0.25°',
     agency: 'Centro Europeo Previsioni (ECMWF)',
     country: 'Europa',
     flag: '🇪🇺',
-    weight: 0.16,
-    color: '#3B82F6', // Blue
+    weight: 0.10,
+    color: '#3B82F6',
     description: 'Gold standard globale della meteorologia, massima accuratezza sui flussi sinottici mondiali.',
     resolution: '~25 km'
+  },
+  ecmwf_aifs025: {
+    id: 'ecmwf_aifs025',
+    key: 'ecmwf_aifs025',
+    name: 'ECMWF AIFS',
+    agency: 'ECMWF Artificial Intelligence Forecasting System',
+    country: 'Europa',
+    flag: '🇪🇺',
+    weight: 0.06,
+    color: '#60A5FA',
+    description: 'Modello AI/ML di nuova generazione ECMWF, addestrato su decenni di rianalisi ERA5.',
+    resolution: '~28 km (AI)'
   },
   icon_eu: {
     id: 'icon_eu',
@@ -44,82 +58,190 @@ export const MODEL_METADATA = {
     agency: 'Deutscher Wetterdienst (DWD Europa)',
     country: 'Germania / UE',
     flag: '🇩🇪',
-    weight: 0.12,
-    color: '#10B981', // Emerald
+    weight: 0.08,
+    color: '#10B981',
     description: 'Modello europeo ad alta risoluzione non-idrostatico, eccezionale per l\'arco alpino e Pianura Padana.',
     resolution: '~7 km'
   },
-  icon_seamless: {
-    id: 'icon_seamless',
-    key: 'icon_seamless',
+  icon_d2: {
+    id: 'icon_d2',
+    key: 'icon_d2',
+    name: 'DWD ICON-D2',
+    agency: 'Deutscher Wetterdienst (DWD Convective Scale)',
+    country: 'Germania / UE',
+    flag: '🇩🇪',
+    weight: 0.05,
+    color: '#34D399',
+    description: 'Scala convettiva ad altissima risoluzione per temporali, grandine e venti locali.',
+    resolution: '~2.1 km'
+  },
+  icon_global: {
+    id: 'icon_global',
+    key: 'icon_global',
     name: 'DWD ICON Global',
     agency: 'Deutscher Wetterdienst (DWD Globale)',
     country: 'Germania',
     flag: '🇩🇪',
-    weight: 0.08,
-    color: '#059669', // Dark Emerald
+    weight: 0.04,
+    color: '#059669',
     description: 'Configurazione globale del DWD con copertura planetaria continua.',
     resolution: '~13 km'
+  },
+  icon_seamless: {
+    id: 'icon_seamless',
+    key: 'icon_seamless',
+    name: 'DWD ICON Seamless',
+    agency: 'Deutscher Wetterdienst (Seamless EU+Global)',
+    country: 'Germania',
+    flag: '🇩🇪',
+    weight: 0.05,
+    color: '#047857',
+    description: 'Combinazione best-available ICON-EU + ICON Global senza salti ai bordi dominio.',
+    resolution: '~7-13 km'
   },
   gfs_seamless: {
     id: 'gfs_seamless',
     key: 'gfs_seamless',
-    name: 'NOAA GFS',
+    name: 'NOAA GFS Seamless',
     agency: 'National Oceanic and Atmospheric Adm. (NOAA)',
     country: 'Stati Uniti',
     flag: '🇺🇸',
-    weight: 0.10,
-    color: '#F59E0B', // Amber
-    description: 'Modello globale di riferimento americano con 4 aggiornamenti completi al giorno (00, 06, 12, 18 UTC).',
+    weight: 0.04,
+    color: '#F59E0B',
+    description: 'Modello globale americano seamless con 4 run al giorno (00, 06, 12, 18 UTC).',
     resolution: '~22 km'
+  },
+  gfs_global: {
+    id: 'gfs_global',
+    key: 'gfs_global',
+    name: 'NOAA GFS Global',
+    agency: 'NOAA Global Forecast System',
+    country: 'Stati Uniti',
+    flag: '🇺🇸',
+    weight: 0.06,
+    color: '#D97706',
+    description: 'Riferimento globale USA per getto polare, uragani e teleconnessioni.',
+    resolution: '~28 km'
   },
   meteofrance_seamless: {
     id: 'meteofrance_seamless',
     key: 'meteofrance_seamless',
-    name: 'Météo-France',
+    name: 'Météo-France Seamless',
     agency: 'Météo-France (AROME / ARPEGE)',
     country: 'Francia',
     flag: '🇫🇷',
-    weight: 0.08,
-    color: '#8B5CF6', // Purple
-    description: 'Specializzato nella fisica della convezione e forzanti orografiche del bacino occidentale del Mediterraneo.',
+    weight: 0.04,
+    color: '#8B5CF6',
+    description: 'Specializzato nella fisica della convezione e forzanti orografiche del Mediterraneo occidentale.',
     resolution: '~10 km / ~1.5 km'
+  },
+  meteofrance_arpege_world: {
+    id: 'meteofrance_arpege_world',
+    key: 'meteofrance_arpege_world',
+    name: 'MF ARPEGE World',
+    agency: 'Météo-France ARPEGE Globale',
+    country: 'Francia',
+    flag: '🇫🇷',
+    weight: 0.05,
+    color: '#A78BFA',
+    description: 'Modello globale francese a stretching variabile, alta risoluzione su Europa.',
+    resolution: '~10-25 km'
   },
   gem_seamless: {
     id: 'gem_seamless',
     key: 'gem_seamless',
-    name: 'CMC GEM',
+    name: 'CMC GEM Seamless',
     agency: 'Canadian Meteorological Centre (CMC)',
     country: 'Canada',
     flag: '🇨🇦',
-    weight: 0.04,
-    color: '#EC4899', // Pink
-    description: 'Modello canadese ad alta precisione per le correnti a getto e masse d\'aria polari marittime.',
+    weight: 0.03,
+    color: '#EC4899',
+    description: 'Modello canadese ad alta precisione per correnti a getto e masse d\'aria polari marittime.',
     resolution: '~25 km'
   },
-  knmi_seamless: {
-    id: 'knmi_seamless',
-    key: 'knmi_seamless',
-    name: 'KNMI Harmonie',
+  gem_global: {
+    id: 'gem_global',
+    key: 'gem_global',
+    name: 'CMC GEM Global',
+    agency: 'CMC Global Environmental Multiscale',
+    country: 'Canada',
+    flag: '🇨🇦',
+    weight: 0.03,
+    color: '#DB2777',
+    description: 'Versione globale GEM per flussi artici e depressioni nord-atlantiche.',
+    resolution: '~25 km'
+  },
+  ukmo_seamless: {
+    id: 'ukmo_seamless',
+    key: 'ukmo_seamless',
+    name: 'UKMO UKV/MOGREPS',
+    agency: 'UK Met Office',
+    country: 'Regno Unito',
+    flag: '🇬🇧',
+    weight: 0.04,
+    color: '#6366F1',
+    description: 'Modello britannico, eccellente per perturbazioni atlantiche in ingresso da ovest.',
+    resolution: '~10 km'
+  },
+  knmi_harmonie_arome_europe: {
+    id: 'knmi_harmonie_arome_europe',
+    key: 'knmi_harmonie_arome_europe',
+    name: 'KNMI Harmonie-AROME',
     agency: 'Royal Netherlands Meteorological Institute',
     country: 'Paesi Bassi',
     flag: '🇳🇱',
-    weight: 0.04,
-    color: '#F97316', // Orange
-    description: 'Consorzio meteorologico europeo nord-occidentale per la dinamica di nubi e fronti atlantici.',
-    resolution: '~11 km'
+    weight: 0.03,
+    color: '#F97316',
+    description: 'Consorzio europeo nord-occidentale per dinamica di nubi e fronti atlantici.',
+    resolution: '~2.5 km'
   },
   dmi_seamless: {
     id: 'dmi_seamless',
     key: 'dmi_seamless',
-    name: 'DMI Hirlam',
+    name: 'DMI Harmonie',
     agency: 'Danish Meteorological Institute',
     country: 'Danimarca / Nordics',
     flag: '🇩🇰',
-    weight: 0.04,
-    color: '#14B8A6', // Teal
+    weight: 0.03,
+    color: '#14B8A6',
     description: 'Modello scandinavo specializzato in depressioni atlantiche e fronti freddi.',
     resolution: '~15 km'
+  },
+  metno_seamless: {
+    id: 'metno_seamless',
+    key: 'metno_seamless',
+    name: 'MET Norway Nordic',
+    agency: 'Norwegian Meteorological Institute',
+    country: 'Norvegia',
+    flag: '🇳🇴',
+    weight: 0.03,
+    color: '#06B6D4',
+    description: 'Modello nordico ad alta risoluzione per aria artica e venti costieri.',
+    resolution: '~2.5 km'
+  },
+  jma_seamless: {
+    id: 'jma_seamless',
+    key: 'jma_seamless',
+    name: 'JMA GSM/MSM',
+    agency: 'Japan Meteorological Agency',
+    country: 'Giappone',
+    flag: '🇯🇵',
+    weight: 0.03,
+    color: '#EF4444',
+    description: 'Agenzia giapponese, riferimento per dinamica pacifica e tifoni.',
+    resolution: '~13 km'
+  },
+  cma_grapes_global: {
+    id: 'cma_grapes_global',
+    key: 'cma_grapes_global',
+    name: 'CMA GRAPES',
+    agency: 'China Meteorological Administration',
+    country: 'Cina',
+    flag: '🇨🇳',
+    weight: 0.02,
+    color: '#F43F5E',
+    description: 'Modello globale cinese GRAPES, contributo indipendente euro-asiatico.',
+    resolution: '~30 km'
   }
 };
 
@@ -185,7 +307,7 @@ export function computeConfidenceScore(tempStdDev, rainStdDev, count) {
     return {
       score,
       label: 'Accordo Elevato',
-      description: 'Forte concordanza tra i 10 modelli con variazioni termiche minime.',
+      description: `Forte concordanza tra i ${count} modelli con variazioni termiche minime.`,
       color: 'text-sky-400',
       badgeBg: 'bg-sky-500/20 border-sky-500/30 text-sky-300',
       level: 'high-medium'

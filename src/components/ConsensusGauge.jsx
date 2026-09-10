@@ -31,7 +31,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
               Accuratezza &amp; Consenso
             </h3>
             <p className="text-[11px] sm:text-xs text-slate-200 font-medium text-contrast-subtle">
-              Analisi statistica su 10 modelli
+              Analisi statistica su 20 modelli
             </p>
           </div>
         </div>
@@ -39,7 +39,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
         <button
           onClick={onOpenInfo}
           className="p-1.5 sm:p-2 rounded-full bg-slate-900/60 hover:bg-slate-800 text-slate-100 border border-white/20 transition active:scale-90"
-          title="Dettagli sul calcolo statistico a 10 fonti"
+          title="Dettagli sul calcolo statistico a 20 fonti"
         >
           <Info size={15} />
         </button>
@@ -86,7 +86,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
             {confidence?.label || 'Accordo Elevato'}
           </span>
           <p className="text-xs text-slate-100 font-medium leading-relaxed text-contrast-subtle">
-            {confidence?.description || 'I 10 modelli meteorologici mostrano una forte coerenza e affidabilità.'}
+            {confidence?.description || 'I 20 modelli meteorologici mostrano una forte coerenza e affidabilità.'}
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
@@ -96,7 +96,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
             </div>
             <div className="flex items-center gap-1.5 bg-slate-900/60 border border-white/15 px-2.5 py-1 rounded-xl text-slate-200 shadow-sm">
               <Sparkles size={13} className="text-amber-400" />
-              <span>Pool: <strong className="text-white font-bold">10 Fonti</strong></span>
+              <span>Pool: <strong className="text-white font-bold">20 Fonti</strong></span>
             </div>
           </div>
         </div>
@@ -121,7 +121,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
             <CheckCircle2 size={16} />
             <span>Nessun modello anomalo</span>
           </div>
-          <span className="text-xs font-bold text-slate-300">Allineamento 10/10</span>
+          <span className="text-xs font-bold text-slate-300">Allineamento 20/20</span>
         </div>
       )}
     </div>

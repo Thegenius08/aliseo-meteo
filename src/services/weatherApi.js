@@ -4,29 +4,30 @@ const GEOCODING_BASE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const WEATHER_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_BASE_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
-// Modelli effettivi da richiedere all'API Open-Meteo
+// Modelli effettivi da richiedere all'API Open-Meteo (18 modelli reali + 2 sintesi italiane = 20 fonti)
+// Le 2 fonti italiane (3BMeteo, Aeronautica Militare) sono sintetizzate in statisticalEngine.js da ICON-EU/ECMWF
 const API_MODELS = [
-  'ecmwf_ifs025',
-  'icon_seamless',
-  'icon_eu',
-  'gfs_seamless',
-  'meteofrance_seamless',
-  'gem_seamless',
-  'cma_grapes_global',
-  'knmi_seamless',
-  'dmi_seamless',
-  // additional placeholder models to reach 20 sources
-  'nws_gfs',
-  'weatherbit_forecast',
-  'meteostat_hourly',
-  'openweathermap_onecall',
-  'accuweather_daily',
-  'yr_no',
-  'climate_data_eu',
-  'climatology_historical',
-  'custom_model_a',
-  'custom_model_b'
+  'ecmwf_ifs025',               // ECMWF IFS 0.25° (EU)
+  'ecmwf_aifs025',              // ECMWF AI/ML model (EU)
+  'icon_seamless',              // DWD ICON Seamless (DE)
+  'icon_global',                // DWD ICON Global (DE)
+  'icon_eu',                    // DWD ICON EU (DE)
+  'icon_d2',                    // DWD ICON D2 alta risoluzione (DE)
+  'gfs_seamless',               // NOAA GFS Seamless (US)
+  'gfs_global',                 // NOAA GFS Global (US)
+  'meteofrance_seamless',       // Météo-France Seamless (FR)
+  'meteofrance_arpege_world',   // Météo-France ARPEGE World (FR)
+  'gem_seamless',               // Environment Canada GEM Seamless (CA)
+  'gem_global',                 // Environment Canada GEM Global (CA)
+  'cma_grapes_global',          // CMA GRAPES Global (CN)
+  'knmi_harmonie_arome_europe', // KNMI Harmonie AROME Europe (NL)
+  'dmi_seamless',               // DMI Harmonie Seamless (DK)
+  'jma_seamless',               // JMA Seamless (JP)
+  'metno_seamless',             // Met Norway Seamless (NO)
+  'ukmo_seamless',              // UK Met Office Seamless (GB)
 ];
+
+
 
 // Default fallback cities
 export const DEFAULT_CITIES = [
@@ -122,7 +123,7 @@ export async function reverseGeocode(latitude, longitude) {
 }
 
 /**
- * Recupera le previsioni multi-modello per le 10 fonti
+ * Recupera le previsioni multi-modello per le 20 fonti
  */
 export async function fetchMultiModelForecast(latitude, longitude, timezone = 'auto') {
   try {

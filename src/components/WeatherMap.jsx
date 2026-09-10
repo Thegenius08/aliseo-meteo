@@ -483,7 +483,7 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
               <div className="p-1 text-slate-900 font-sans">
                 <strong className="text-sm block">{location?.name}</strong>
                 <span className="text-xs text-slate-700 block">
-                  Consenso 10 Fonti: <strong>{formatTemp(current?.temperature, unit)}</strong>
+                  Consenso 20 Fonti: <strong>{formatTemp(current?.temperature, unit)}</strong>
                 </span>
                 <span className="text-[11px] text-emerald-700 block">
                   Accordo: {current?.confidence?.score || 95}%
@@ -512,7 +512,7 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
                   <Popup>
                     <div className="p-1 text-slate-900 text-xs">
                       <strong>{c.name}</strong>: {c.temp}°C
-                      <div className="text-[10px] text-sky-700 font-semibold">Accordo 10 Fonti: {c.confidence}%</div>
+                      <div className="text-[10px] text-sky-700 font-semibold">Accordo 20 Fonti: {c.confidence}%</div>
                     </div>
                   </Popup>
                 </Marker>

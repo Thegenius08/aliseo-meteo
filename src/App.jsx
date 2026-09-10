@@ -1,6 +1,4 @@
-import pkg from '../package.json';
-
-
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Navbar from './components/Navbar';
 import SearchBar from './components/SearchBar';
 import WeatherCanvas from './components/WeatherCanvas';
@@ -14,7 +12,21 @@ import WeatherMap from './components/WeatherMap';
 import WeatherDetails from './components/WeatherDetails';
 import ModelInfoModal from './components/ModelInfoModal';
 import FavoritesModal from './components/FavoritesModal';
-
+import AccessibilityModal from './components/AccessibilityModal';
+import AppIconModal from './components/AppIconModal';
+import {
+  getA11ySettings,
+  saveA11ySettings,
+  resetA11ySettings,
+  applyA11ySettings,
+  isA11yCustomized,
+} from './services/accessibility';
+import {
+  getAppIcon,
+  saveAppIcon,
+  resetAppIcon,
+  applyAppIconFavicon,
+} from './services/appIcon';
 import {
   fetchMultiModelForecast,
   fetchAirQuality,
@@ -23,10 +35,18 @@ import {
   getStoredFavorites,
   saveStoredFavorites,
   isAutoGpsEnabled,
-  fetchCurrentGpsLocation
+  setAutoGpsEnabled,
+  reverseGeocode,
+  isAlertsEnabled,
+  fetchWeatherAlerts
 } from './services/weatherApi';
 import { getWeatherInfo } from './utils/weatherCodes';
 import { AlertCircle, Sparkles } from 'lucide-react';
+
+/* eslint-disable no-undef */
+const version = __APP_VERSION__;
+
+
 
 function getTimePartsForZone(timeZone = 'auto') {
   const safeZone = timeZone && timeZone !== 'auto'
@@ -73,6 +93,38 @@ export default function App() {
 
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
+  const [isA11yOpen, setIsA11yOpen] = useState(false);
+  const [a11y, setA11y] = useState(() => getA11ySettings());
+  const [isIconOpen, setIsIconOpen] = useState(false);
+  const [appIcon, setAppIcon] = useState(() => getAppIcon());
+
+  // Applica icona app (Navbar + favicon) e persistila
+  useEffect(() => {
+    applyAppIconFavicon(appIcon);
+    saveAppIcon(appIcon);
+  }, [appIcon]);
+
+  const handleAppIconChange = useCallback((patch) => {
+    setAppIcon((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleAppIconReset = useCallback(() => {
+    setAppIcon(resetAppIcon());
+  }, []);
+
+  // Applica preferenze accessibilità a <html> e persistile
+  useEffect(() => {
+    applyA11ySettings(a11y);
+    saveA11ySettings(a11y);
+  }, [a11y]);
+
+  const handleA11yChange = useCallback((patch) => {
+    setA11y((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleA11yReset = useCallback(() => {
+    setA11y(resetA11ySettings());
+  }, []);
 
   // Carica i dati meteo per la località attiva
   const loadWeatherData = useCallback(async (loc, refreshOnly = false) => {
@@ -98,8 +150,13 @@ export default function App() {
     }
   }, []);
 
-  // Gestione cambio località con salvataggio persistente in memoria
+  // Gestione cambio località con salvataggio persistente in memoria.
+  // Se l'utente sceglie a mano una città, il follow GPS si mette in pausa
+  // (si riattiva da solo al prossimo tap sul tasto GPS); se è il GPS,
+  // il follow resta attivo per sempre.
   const handleSelectLocation = (loc) => {
+    if (!loc) return;
+    setAutoGpsEnabled(!!loc.isGps);
     setLocation(loc);
     saveActiveLocation(loc);
   };
@@ -109,52 +166,140 @@ export default function App() {
     loadWeatherData(location);
   }, [location, loadWeatherData]);
 
-  // Aggiornamento automatico GPS: una volta concesso il consenso, mantiene sempre aggiornata la posizione
+  // GPS continuo: basta UN solo tap sul tasto GPS (o un permesso già concesso) e da lì
+  // in poi la posizione resta aggiornata da sola, per sempre, senza ricliccare nulla:
+  // - watchPosition segue gli spostamenti in tempo reale mentre l'app è aperta
+  // - una lettura singola scatta a ogni ritorno in foreground (i mobile mettono in pausa il watch)
+  // - gli aggiornamenti sotto ~1km vengono ignorati per non ricaricare il meteo a vuoto
+  // - il reverse-geocoding è limitato (riuso del nome sotto ~5km / 10 min) per i rate-limit
+  // - non parte MAI un popup di permesso all'avvio a chi non ha mai premuto GPS
+  const locationRef = useRef(location);
   useEffect(() => {
+    locationRef.current = location;
+  }, [location]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
     let isCancelled = false;
+    let watchId = null;
+    let permStatus = null;
+    const lastReverse = { lat: null, lon: null, loc: null, at: 0 };
+    const MOVE_DEG = 0.01; // ~1.1 km: sopra → aggiorna località e ricarica meteo
+    const GEOCODE_DEG = 0.045; // ~5 km e 10 min: sotto → riusa il nome senza richiamare il geocoder
 
-    async function syncGpsLocation() {
-      try {
-        let isPermitted = isAutoGpsEnabled();
-
-        // Verifica anche l'API Permissions del browser (se supportata)
-        if (!isPermitted && typeof navigator !== 'undefined' && navigator.permissions?.query) {
-          try {
-            const status = await navigator.permissions.query({ name: 'geolocation' });
-            if (status.state === 'granted') {
-              isPermitted = true;
-            }
-          } catch {
-            // Alcuni browser mobile non supportano query({ name: 'geolocation' })
-          }
+    function stopWatch() {
+      if (watchId !== null) {
+        try {
+          navigator.geolocation.clearWatch(watchId);
+        } catch {
+          // ignora
         }
-
-        if (isPermitted) {
-          const freshGpsLoc = await fetchCurrentGpsLocation(true);
-          if (freshGpsLoc && !isCancelled) {
-            setLocation((prev) => {
-              // Se le coordinate differiscono (più di ~1.5km) o non era GPS, aggiorna in modo trasparente
-              const latDiff = Math.abs((prev?.latitude || 0) - freshGpsLoc.latitude);
-              const lonDiff = Math.abs((prev?.longitude || 0) - freshGpsLoc.longitude);
-              if (latDiff > 0.015 || lonDiff > 0.015 || !prev?.isGps) {
-                return freshGpsLoc;
-              }
-              return prev;
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('Controllo auto-GPS:', err);
+        watchId = null;
       }
     }
 
-    // 1. Controlla e aggiorna all'avvio dell'applicazione
-    syncGpsLocation();
+    async function applyGpsPosition(latitude, longitude) {
+      if (isCancelled || !isAutoGpsEnabled()) return;
+      const prev = locationRef.current;
+      const latDiff = Math.abs((prev?.latitude ?? 999) - latitude);
+      const lonDiff = Math.abs((prev?.longitude ?? 999) - longitude);
+      if (prev?.isGps && latDiff <= MOVE_DEG && lonDiff <= MOVE_DEG) return; // fermo: niente refetch
 
-    // 2. Riacquisisce la posizione ogni volta che l'utente torna sull'app dallo sfondo
+      let loc = null;
+      const geoLatDiff = Math.abs((lastReverse.lat ?? 999) - latitude);
+      const geoLonDiff = Math.abs((lastReverse.lon ?? 999) - longitude);
+      const freshEnough = Date.now() - lastReverse.at < 10 * 60 * 1000;
+      if (lastReverse.loc && geoLatDiff <= GEOCODE_DEG && geoLonDiff <= GEOCODE_DEG && freshEnough) {
+        loc = { ...lastReverse.loc, latitude, longitude, isGps: true };
+      } else {
+        try {
+          loc = await reverseGeocode(latitude, longitude);
+        } catch {
+          return;
+        }
+        if (!loc || isCancelled || !isAutoGpsEnabled()) return;
+        loc.isGps = true;
+        lastReverse.lat = latitude;
+        lastReverse.lon = longitude;
+        lastReverse.loc = loc;
+        lastReverse.at = Date.now();
+      }
+      if (isCancelled || !isAutoGpsEnabled()) return;
+      locationRef.current = loc;
+      setLocation(loc);
+      saveActiveLocation(loc);
+    }
+
+    function onPosition(pos) {
+      // Posizione ricevuta = permesso confermato → il follow resta attivo per sempre
+      setAutoGpsEnabled(true);
+      applyGpsPosition(pos.coords.latitude, pos.coords.longitude);
+    }
+
+    function onError(err) {
+      if (err && err.code === 1) {
+        // Permesso negato dall'utente → smetti di seguire ed evita altri popup
+        setAutoGpsEnabled(false);
+        stopWatch();
+      }
+    }
+
+    function startWatch() {
+      if (watchId !== null || isCancelled) return;
+      try {
+        watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+          enableHighAccuracy: false, // cella/wifi: batteria ok, ~1 km basta per il meteo
+          maximumAge: 60000,
+          timeout: 20000,
+        });
+      } catch {
+        // geolocalizzazione non disponibile
+      }
+    }
+
+    async function ensureStarted() {
+      if (isCancelled) return;
+      // Caso normale: l'utente ha già premuto GPS una volta → riparti subito da solo
+      if (isAutoGpsEnabled()) {
+        startWatch();
+        return;
+      }
+      // Mai chiesto prima: parti da solo SOLO se il permesso risulta già concesso
+      // (così non compare mai il popup a chi non ha mai usato il GPS)
+      try {
+        if (navigator.permissions?.query) {
+          permStatus = await navigator.permissions.query({ name: 'geolocation' });
+          if (isCancelled) return;
+          if (permStatus.state === 'granted') startWatch();
+          permStatus.onchange = () => {
+            if (isCancelled) return;
+            if (permStatus.state === 'granted') startWatch();
+            if (permStatus.state === 'denied') {
+              setAutoGpsEnabled(false);
+              stopWatch();
+            }
+          };
+        }
+      } catch {
+        // query() non supportata (vecchi Safari): si parte solo dopo il primo tap su GPS
+      }
+    }
+
+    function refreshOnce() {
+      if (isCancelled || !isAutoGpsEnabled()) return;
+      navigator.geolocation.getCurrentPosition(onPosition, onError, {
+        enableHighAccuracy: false,
+        maximumAge: 120000,
+        timeout: 15000,
+      });
+    }
+
+    ensureStarted();
+
+    // Ritorna in foreground dallo sfondo → una lettura singola (il watch sui mobile dorme)
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        syncGpsLocation();
+        refreshOnce();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -162,8 +307,34 @@ export default function App() {
     return () => {
       isCancelled = true;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (permStatus) permStatus.onchange = null;
+      stopWatch();
     };
   }, []);
+
+  // Notifiche allerte meteo: controlla ogni 15 minuti se le allerte sono abilitate
+  const shownAlertsRef = useRef(new Set());
+  useEffect(() => {
+    async function checkAlerts() {
+      if (!isAlertsEnabled() || !location) return;
+      if (Notification.permission !== 'granted') return;
+      const alerts = await fetchWeatherAlerts(location.latitude, location.longitude, location.timezone || 'auto');
+      alerts.forEach(alert => {
+        const key = `${alert.event}_${alert.start || ''}_${alert.end || ''}`;
+        if (!shownAlertsRef.current.has(key)) {
+          shownAlertsRef.current.add(key);
+          new Notification(`⚠️ Allerta: ${alert.event}`, {
+            body: alert.description || alert.event,
+            icon: '/vite.svg'
+          });
+        }
+      });
+    }
+
+    checkAlerts();
+    const interval = setInterval(checkAlerts, 15 * 60 * 1000); // ogni 15 minuti
+    return () => clearInterval(interval);
+  }, [location]);
 
   // Gestione unità di misura
   const handleToggleUnit = () => {
@@ -171,6 +342,7 @@ export default function App() {
     setUnit(nextUnit);
     localStorage.setItem('meteo_unit', nextUnit);
   };
+
 
   // Gestione Preferiti
   const isCurrentFavorite = favorites.some(
@@ -241,6 +413,7 @@ export default function App() {
         sunrise={sunrise}
         sunset={sunset}
         timezone={location?.timezone}
+        reducedMotion={a11y.reduceMotion}
       />
 
       {/* Main App Container */}
@@ -252,6 +425,10 @@ export default function App() {
           favoritesCount={favorites.length}
           onOpenFavorites={() => setIsFavoritesOpen(true)}
           onOpenInfo={() => setIsInfoOpen(true)}
+          onOpenAccessibility={() => setIsA11yOpen(true)}
+          a11yActive={isA11yCustomized(a11y)}
+          appIcon={appIcon}
+          onOpenIconSettings={() => setIsIconOpen(true)}
         />
 
         {/* Search Capsule Bar with Recent Zones Memory */}
@@ -275,10 +452,10 @@ export default function App() {
               </div>
               <div className="text-center space-y-1 px-4">
                 <h3 className="font-extrabold text-base sm:text-lg text-white">
-                  Consenso Statistico 10 Fonti in Corso...
+                  Consenso Statistico 20 Fonti in Corso...
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Interrogazione di 3BMeteo, Aeronautica Militare, ECMWF, GFS, ICON, Météo-France...
+                  Interrogazione di 3BMeteo, Aeronautica Militare, ECMWF, ECMWF-AIFS, ICON, GFS, Météo-France, UKMO, KNMI, JMA...
                 </p>
               </div>
             </div>
@@ -325,7 +502,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Row 2: 10-Model Direct Comparison Matrix (Richiudibile e Compatto) */}
+              {/* Row 2: 20-Model Direct Comparison Matrix (Richiudibile e Compatto) */}
               <ModelComparison
                 current={weatherData?.current}
                 unit={unit}
@@ -380,31 +557,36 @@ export default function App() {
           <div className="max-w-7xl mx-auto flex flex-col items-center gap-5">
             <div className="flex flex-col items-center gap-2">
               <span className="text-lg font-black text-white tracking-tight text-contrast">MeteoConsensus</span>
-              <span className="text-xs text-slate-300">Version {version}</span>
-              <span className="text-slate-300 text-xs">Motore Statistico su 10 Centri Meteorologici</span>
+              <span className="flex items-center gap-2 text-xs text-slate-300">
+                Version {version}
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider">
+                  Beta
+                </span>
+              </span>
+              <span className="text-slate-300 text-xs">Motore Statistico su 20 Centri Meteorologici (2 🇮🇹 + 12 🇪🇺 + 6 🌍)</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-400">
-              <span>🇮🇹 3BMeteo</span>
+              <span>🇮🇹 3B Meteo</span>
               <span>🇮🇹 Aeronautica Militare</span>
-              <span>🇪🇺 ECMWF</span>
-              <span>🇩🇪 ICON-EU</span>
-              <span>🇺🇸 NOAA GFS</span>
-              <span>🇫🇷 Météo-France</span>
-              <span>🇨🇦 CMC</span>
-              <span>🇳🇱 KNMI</span>
-              <span>🇩🇰 DMI</span>
-              <span>🇬🇧 Met Office</span>
+              <span>🇪🇺 ECMWF IFS 0.25°</span>
+              <span>🇪🇺 ECMWF AIFS</span>
+              <span>🇩🇪 ICON Seamless</span>
+              <span>🇩🇪 ICON Global</span>
+              <span>🇩🇪 ICON EU</span>
+              <span>🇩🇪 ICON D2</span>
+              <span>🇺🇸 GFS Seamless</span>
+              <span>🇺🇸 GFS Global</span>
+              <span>🇫🇷 Météo-France Seamless</span>
+              <span>🇫🇷 ARPEGE World</span>
+              <span>🇨🇦 GEM Seamless</span>
+              <span>🇨🇦 GEM Global</span>
+              <span>🇬🇧 UK Met Office</span>
+              <span>🇳🇱 KNMI AROME</span>
+              <span>🇩🇰 DMI Harmonie</span>
+              <span>🇳🇴 MET Norway</span>
               <span>🇯🇵 JMA</span>
-              <span>🇦🇺 BOM</span>
-              <span>🇳🇿 NIWA</span>
-              <span>🇨🇭 MeteoSwiss</span>
-              <span>🇦🇷 SMN</span>
-              <span>🇲🇽 SMN</span>
-              <span>🇨🇱 Chile</span>
-              <span>🇭🇺 SMHI</span>
-              <span>🇮🇱 Israel Meteorological Service</span>
-              <span>🇧🇷 INMET</span>
+              <span>🇨🇳 CMA GRAPES</span>
             </div>
 
             <div className="pt-3 border-t border-white/10 w-full flex items-center justify-center">
@@ -431,6 +613,24 @@ export default function App() {
         onRemoveFavorite={handleRemoveFavorite}
         currentLocation={location}
         onAddCurrentToFavorites={handleAddFavorite}
+      />
+
+      {/* Accessibility Modal */}
+      <AccessibilityModal
+        isOpen={isA11yOpen}
+        onClose={() => setIsA11yOpen(false)}
+        settings={a11y}
+        onChange={handleA11yChange}
+        onReset={handleA11yReset}
+      />
+
+      {/* App Icon Modal */}
+      <AppIconModal
+        isOpen={isIconOpen}
+        onClose={() => setIsIconOpen(false)}
+        value={appIcon}
+        onChange={handleAppIconChange}
+        onReset={handleAppIconReset}
       />
     </div>
   );

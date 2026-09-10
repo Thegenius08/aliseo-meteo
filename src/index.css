@@ -377,6 +377,151 @@
     linear-gradient(180deg, #475569 0%, #334155 50%, #0f172a 100%);
 }
 
+/* =========================================================================
+   ACCESSIBILITÀ — preferenze utente (classi a11y-* su <html>)
+   ========================================================================= */
+
+/* Riduci animazioni: ferma shimmer, float, pulse, transizioni */
+html.a11y-reduce-motion *,
+html.a11y-reduce-motion *::before,
+html.a11y-reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html.a11y-reduce-motion {
+  scroll-behavior: auto !important;
+}
+
+/* Testo in grassetto */
+html.a11y-bold-text body {
+  font-weight: 600;
+}
+html.a11y-bold-text strong,
+html.a11y-bold-text b,
+html.a11y-bold-text h1,
+html.a11y-bold-text h2,
+html.a11y-bold-text h3,
+html.a11y-bold-text h4 {
+  font-weight: 800 !important;
+}
+
+/* Spaziatura ampia */
+html.a11y-wide-spacing body {
+  letter-spacing: 0.06em;
+  word-spacing: 0.12em;
+  line-height: 1.8;
+}
+html.a11y-wide-spacing p,
+html.a11y-wide-spacing span,
+html.a11y-wide-spacing li {
+  line-height: 1.8;
+}
+
+/* Font leggibile (Verdana-like, anti-dislessia) */
+html.a11y-readable-font body {
+  font-family: Verdana, Geneva, Tahoma, 'Segoe UI', sans-serif !important;
+  letter-spacing: 0.02em;
+  line-height: 1.7;
+}
+
+/* Riduci trasparenze: vetro -> solido scuro */
+html.a11y-reduce-transparency .liquid-glass,
+html.a11y-reduce-transparency .liquid-glass-card,
+html.a11y-reduce-transparency .liquid-glass-pill,
+html.a11y-reduce-transparency .liquid-glass-glow {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(2, 6, 23, 0.94) !important;
+}
+html.a11y-reduce-transparency .liquid-glass::before,
+html.a11y-reduce-transparency .liquid-glass-card::before {
+  display: none !important;
+}
+
+/* Sottolinea link ed elementi cliccabili */
+html.a11y-underline-links a,
+html.a11y-underline-links button {
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+
+/* Evidenzia focus tastiera */
+html.a11y-highlight-focus :focus-visible {
+  outline: 3px solid #facc15 !important;
+  outline-offset: 3px !important;
+  border-radius: 8px;
+}
+
+/* Contrasto ALTO: testi bianchi pieni, card scure solide, bordi visibili */
+html.a11y-high-contrast body {
+  background: #000 !important;
+  color: #fff !important;
+}
+html.a11y-high-contrast .liquid-glass,
+html.a11y-high-contrast .liquid-glass-card,
+html.a11y-high-contrast .liquid-glass-pill {
+  background: rgba(0, 0, 0, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.7) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.a11y-high-contrast .liquid-glass::before,
+html.a11y-high-contrast .liquid-glass-card::before {
+  display: none !important;
+}
+html.a11y-high-contrast .text-slate-300,
+html.a11y-high-contrast .text-slate-200,
+html.a11y-high-contrast .text-slate-400 {
+  color: #fff !important;
+}
+html.a11y-high-contrast .text-contrast,
+html.a11y-high-contrast .text-contrast-subtle {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 1) !important;
+}
+
+/* Contrasto ALTISSIMO: nero/giallo, zero trasparenze */
+html.a11y-ultra-contrast body {
+  background: #000 !important;
+  color: #fefce8 !important;
+}
+html.a11y-ultra-contrast .liquid-glass,
+html.a11y-ultra-contrast .liquid-glass-card,
+html.a11y-ultra-contrast .liquid-glass-pill,
+html.a11y-ultra-contrast .liquid-glass-glow {
+  background: #000 !important;
+  border: 2px solid #facc15 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html.a11y-ultra-contrast .liquid-glass::before,
+html.a11y-ultra-contrast .liquid-glass-card::before,
+html.a11y-ultra-contrast .liquid-glass::after {
+  display: none !important;
+}
+html.a11y-ultra-contrast p,
+html.a11y-ultra-contrast span,
+html.a11y-ultra-contrast li,
+html.a11y-ultra-contrast h1,
+html.a11y-ultra-contrast h2,
+html.a11y-ultra-contrast h3,
+html.a11y-ultra-contrast h4 {
+  color: #fefce8 !important;
+  text-shadow: none !important;
+}
+html.a11y-ultra-contrast button {
+  border-color: #facc15 !important;
+}
+html.a11y-ultra-contrast canvas {
+  opacity: 0.25 !important;
+}
+
+/* Range slider più grande per touch + tastiera */
+input[type='range'] {
+  min-height: 32px;
+}
+
 /* Leaflet Container customization */
 .leaflet-container {
   font-family: inherit !important;

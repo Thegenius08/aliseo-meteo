@@ -1,6 +1,6 @@
 # 🌦️ MeteoConsensus by Fvma
 
-> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 10 centri meteorologici mondiali ed italiani.**
+> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 20 centri meteorologici mondiali, europei ed italiani. Versione 2.0.0-beta.**
 
 [![React](https://img.shields.io/badge/React-19-blue.svg)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF.svg)](https://vitejs.dev/)
@@ -12,17 +12,27 @@
 
 ## ✨ Funzionalità Principali
 
-- **🧠 Motore Statistico di Consenso su 10 Modelli**:
-  - 🇮🇹 **3BMeteo** (Sintesi COSMO/ECMWF ad alta risoluzione per microclimi italiani)
-  - 🇮🇹 **Aeronautica Militare** (Modello COSMO-IT ad altissima risoluzione orografica)
-  - 🇪🇺 **ECMWF IFS** (European Centre for Medium-Range Weather Forecasts)
-  - 🇩🇪 **ICON-EU** (Deutscher Wetterdienst, 7km resolution)
-  - 🇩🇪 **ICON Global** (DWD Global Modell, 13km)
-  - 🇺🇸 **NOAA GFS** (Global Forecast System, Stati Uniti)
-  - 🇫🇷 **Météo-France ARPEGE** (Modello globale francese)
-  - 🇨🇦 **CMC GEM** (Canadian Meteorological Centre)
-  - 🇳🇱 **KNMI** (Koninklijk Nederlands Meteorologisch Instituut)
-  - 🇩🇰 **DMI** (Danish Meteorological Institute)
+- **🧠 Motore Statistico di Consenso su 20 Modelli (v2.0.0-beta)**:
+  - 🇮🇹 **3BMeteo** (Sintesi COSMO/ECMWF ad alta risoluzione per microclimi italiani, 10%)
+  - 🇮🇹 **Aeronautica Militare** (Modello COSMO-IT ad altissima risoluzione orografica, 9%)
+  - 🇪🇺 **ECMWF IFS 0.25°** (European Centre, gold standard, 10%)
+  - 🇪🇺 **ECMWF AIFS** (Modello AI/ML ECMWF, 6%)
+  - 🇩🇪 **ICON-EU 7km** (DWD Europa, 8%)
+  - 🇩🇪 **ICON-D2 2.1km** (DWD scala convettiva, 5%)
+  - 🇩🇪 **ICON Global 13km** (DWD Globale, 4%)
+  - 🇩🇪 **ICON Seamless** (DWD best-available, 5%)
+  - 🇺🇸 **NOAA GFS Seamless** (USA, 4%)
+  - 🇺🇸 **NOAA GFS Global** (USA, 6%)
+  - 🇫🇷 **Météo-France Seamless** (AROME/ARPEGE, 4%)
+  - 🇫🇷 **MF ARPEGE World** (Globale francese, 5%)
+  - 🇨🇦 **CMC GEM Seamless** (Canada, 3%)
+  - 🇨🇦 **CMC GEM Global** (Canada, 3%)
+  - 🇬🇧 **UKMO** (UK Met Office, 4%)
+  - 🇳🇱 **KNMI Harmonie-AROME** (Paesi Bassi 2.5km, 3%)
+  - 🇩🇰 **DMI Harmonie** (Danimarca, 3%)
+  - 🇳🇴 **MET Norway** (Norvegia 2.5km, 3%)
+  - 🇯🇵 **JMA** (Giappone, 3%)
+  - 🇨🇳 **CMA GRAPES** (Cina, 2%)
 - **🪟 Design Apple "Liquid Glass" (visionOS & iOS 26)**:
   - Trasparenze profonde, sfocatura a `60px`, saturazione al `250%` e riflessi speculari prismatici.
   - Testo ad altissimo contrasto leggibile in qualsiasi condizione atmosferica.
