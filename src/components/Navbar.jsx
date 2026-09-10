@@ -52,7 +52,7 @@ export default function Navbar({
     'w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left transition active:scale-[0.98] hover:bg-white/10 min-h-[48px] touch-manipulation';
 
   return (
-    <header className="w-full relative z-40 pt-[max(env(safe-area-inset-top,0px),1rem)] pb-2 sm:pb-3 px-3 sm:px-6 md:px-8">
+    <header className="w-full relative z-[45] pt-[max(env(safe-area-inset-top,0px),1rem)] pb-2 sm:pb-3 px-3 sm:px-6 md:px-8">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
         {/* Brand Logo in iOS style — icona personalizzabile */}
         <div
@@ -201,9 +201,13 @@ export default function Navbar({
               onClick={() => setMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              aria-label="Apri menu azioni"
+              aria-label={menuOpen ? 'Chiudi menu azioni' : 'Apri menu azioni'}
               title="Altre azioni"
-              className="h-11 min-w-[44px] px-3 rounded-full liquid-glass-card text-slate-100 flex items-center justify-center shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
+              className={`h-11 min-w-[44px] px-3 rounded-full text-slate-100 flex items-center justify-center shadow-md transition active:scale-90 touch-manipulation border select-none ${
+                menuOpen
+                  ? 'bg-sky-500/40 border-sky-300/60'
+                  : 'liquid-glass-card hover:bg-white/15 border-white/20'
+              }`}
             >
               <Menu size={18} className="flex-shrink-0" />
             </button>
@@ -212,7 +216,7 @@ export default function Navbar({
               <div
                 role="menu"
                 aria-label="Azioni app"
-                className="absolute right-0 max-w-[78vw] liquid-glass rounded-2xl border border-white/20 shadow-2xl p-2 space-y-1 z-50"
+                className="absolute right-0 max-w-[78vw] rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1"
                 style={{ top: '3.25rem', width: '17rem' }}
               >
                 <button

@@ -1,7 +1,7 @@
 // MeteoConsensus Service Worker — v2 (percorsi relativi, fallback navigazione SPA)
 // NOTA: attivo solo su HTTPS o localhost. Su HTTP da IP di rete il browser lo ignora.
 
-const CACHE_NAME = 'meteo-consensus-v2';
+const CACHE_NAME = 'meteo-consensus-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -74,5 +74,52 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
     )
+  );
+});
+
+// --- Web Push: allerte anche a web app chiusa (serve il push-server attivo) ---
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: 'MeteoConsensus', body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || '⚠️ Allerta meteo';
+  const options = {
+    body: payload.body || 'Nuova allerta per la tua posizione.',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-120.png',
+    tag: payload.tag || `alert-${Date.now()}`,
+    renotify: true,
+    data: { url: payload.url || './' },
+    actions: [{ action: 'open', title: 'Apri MeteoConsensus' }],
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil(
+    (async () => {
+      const allClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of allClients) {
+        if ('focus' in client) {
+          await client.focus();
+          if ('navigate' in client) {
+            try {
+              await client.navigate(targetUrl);
+            } catch {
+              // navigazione non riuscita: resta la finestra attiva
+            }
+          }
+          return;
+        }
+      }
+      if (clients.openWindow) {
+        await clients.openWindow(targetUrl);
+      }
+    })()
   );
 });

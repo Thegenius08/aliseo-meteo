@@ -1,0 +1,14 @@
+{
+  "name": "meteoconsensus-push-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Mini server Web Push per le allerte MeteoConsensus (funziona anche a web app chiusa).",
+  "scripts": {
+    "start": "node server.mjs",
+    "gen-vapid": "node -e \"import('web-push').then(m => console.log(JSON.stringify(m.generateVAPIDKeys(), null, 2)))\""
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

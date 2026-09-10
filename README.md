@@ -107,6 +107,34 @@ Il repository include già i file `.replit` e `replit.nix`.
 
 ---
 
+## 🔔 Allerte anche a web app chiusa (Web Push)
+
+Senza backend, il browser non può svegliare una web app chiusa: per questo le
+allerte gravi (temporali, vento forte, caldo estremo, gelo, neve) viaggiano
+anche via **Web Push**, grazie al mini server in `push-server/`:
+
+```bash
+# 1. Installa e configura (solo la prima volta)
+cd push-server
+npm install
+npm run gen-vapid   # genera una coppia di chiavi TUA...
+
+# 2. Metti le chiavi in push-server/.env (vedi .env.example):
+#    VAPID_PUBLIC_KEY=... (la stessa va anche in src/services/pushClient.js)
+#    VAPID_PRIVATE_KEY=...
+
+# 3. Avvia il server (PC/server sempre acceso con internet)
+npm start           # http://localhost:4174
+```
+
+Poi nell'app basta un tap sul tasto **Allerte**: il dispositivo si iscrive da
+solo e il server ricontrolla Open-Meteo ogni 30 minuti per le zone iscritte,
+seguendo anche gli spostamenti GPS. Requisiti: sito su **HTTPS** (o localhost)
+e, su iPhone, app installata da Home con iOS 16.4+. Senza server attivo,
+restano comunque banner in-app e notifiche ad app aperta.
+
+---
+
 ## 👤 Autore
 
 Realizzato con cura e passione da **Fvma**.

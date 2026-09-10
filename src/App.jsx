@@ -22,6 +22,11 @@ import {
   alertNotifyKey,
 } from './services/weatherAlerts';
 import {
+  ensurePushSubscription,
+  updatePushLocation,
+  disablePush,
+} from './services/pushClient';
+import {
   getA11ySettings,
   saveA11ySettings,
   resetA11ySettings,
@@ -141,12 +146,15 @@ export default function App() {
   // Allerte derivate dal consenso già scaricato (segue il GPS da solo)
   const activeAlerts = useMemo(() => deriveAlerts(weatherData), [weatherData]);
 
-  // Un solo gesto: alla prima attivazione chiede il permesso, poi resta tutto da solo
+  // Un solo gesto: alla prima attivazione chiede il permesso, poi resta tutto da solo.
+  // In più iscrive il dispositivo al Web Push (se push-server raggiungibile e HTTPS):
+  // da lì gli avvisi gravi arrivano anche a web app chiusa.
   const handleToggleAlerts = useCallback(async () => {
     if (alertsEnabled) {
       setAlertsEnabled(false);
       setAlertsEnabledState(false);
       setAlertsBlocked(false);
+      disablePush();
       return;
     }
     const perm = await requestNotificationPermission();
@@ -155,12 +163,14 @@ export default function App() {
       setAlertsEnabled(true);
       setAlertsEnabledState(true);
       setAlertsBlocked(false);
+      ensurePushSubscription(locationRef.current);
     } else {
       // Permesso negato o finestra chiusa: resta spento e spiega come sbloccarlo
       setAlertsEnabled(false);
       setAlertsEnabledState(false);
       setAlertsBlocked(true);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertsEnabled]);
 
   // Carica i dati meteo per la località attiva
@@ -374,6 +384,18 @@ export default function App() {
         }
       });
   }, [activeAlerts, alertsEnabled, location]);
+
+  // Il push-server segue gli spostamenti: a ogni cambio zona aggiorna in silenzio
+  // la posizione legata alla sottoscrizione, così gli avvisi a web app chiusa
+  // arrivano sempre per dove sei davvero (non per dove eri ieri)
+  const lastPushLocRef = useRef('');
+  useEffect(() => {
+    if (!alertsEnabled || !location?.latitude) return;
+    const key = `${Number(location.latitude).toFixed(1)}_${Number(location.longitude).toFixed(1)}`;
+    if (lastPushLocRef.current === key) return;
+    lastPushLocRef.current = key;
+    updatePushLocation(location);
+  }, [alertsEnabled, location]);
 
   // Se l'utente cambia il permesso dalle impostazioni del browser mentre è via,
   // al ritorno lo rileggiamo senza rifare controlli inutili

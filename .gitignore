@@ -12,6 +12,9 @@ node_modules
 dist
 dist-ssr
 *.local
+# Chiavi VAPID private del push-server (vedi push-server/.env.example)
+push-server/.env
+push-server/subscriptions.json
 
 # Capacitor / iOS build artifacts
 ios/App/Pods

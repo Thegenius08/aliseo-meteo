@@ -1,7 +1,7 @@
 {
   "name": "meteo-consensus-app",
   "private": true,
-  "version": "2.3.3-beta",
+  "version": "2.4.0-beta",
   "type": "module",
   "scripts": {
     "dev": "vite",
