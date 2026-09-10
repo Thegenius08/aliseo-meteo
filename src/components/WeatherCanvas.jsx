@@ -10,14 +10,14 @@ function getSolarMinutes(value, fallback) {
 }
 
 /**
- * Motore Canvas Atmosferico Cinematografico & Fotorealistico con Animazioni Avanzate:
- * - Pulviscolo solare dorato fluttuante (Golden Dust Motes) durante giorno, alba e tramonto
- * - Sole fotorealistico con corona di Rayleigh dinamica e raggi rotanti
- * - Luna realistica con texture dei mari lunari, alone morbido e stelle scintillanti
- * - Simulatore "Pioggia su Vetro" con gocce riflettenti, scie d'acqua e increspature dinamiche
- * - Temporali con lampi a plasma ramificati ad alta tensione
- * - Neve 3D con effetto Bokeh e turbolenza naturale del vento
- * - Nuvole volumetriche con sfumature fluide organiche
+ * Motore Canvas Atmosferico Cinematografico HD con Animazioni Avanzate:
+ * - Rendering HiDPI a DevicePixelRatio (max 2x): nitido su display Retina
+ * - Sole HDR con doppia corona, raggi volumetrici in dissolvenza e nucleo pulsante
+ * - Luna 3D con terminatore, mari ombreggiati e stelle con diffraction spikes
+ * - Nuvole bicolore (luce sopra / ombra sotto) con deriva fluida
+ * - Pioggia in doppia passata motion-blur, fulmini con alone al plasma
+ * - Neve Bokeh con alone sui fiocchi vicini, nebbia a doppio strato in parallasse
+ * - Creste con foschia atmosferica e filo di luce, vignettatura cinematografica
  */
 export default function WeatherCanvas({
   weatherType = 'clear',
@@ -69,14 +69,28 @@ export default function WeatherCanvas({
     const ctx = canvas.getContext('2d');
     let animationFrameId;
 
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    // Alta definizione: rendering a DevicePixelRatio (max 2x) così su Retina
+    // non si vede più la sfocatura da upscaling. La logica resta in pixel CSS.
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    function fitCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * DPR);
+      canvas.height = Math.round(height * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    fitCanvas();
+
+    // Fattore qualità adattivo: più particelle su schermi grandi, meno sui piccoli
+    const qualityScale = () => Math.min(1.35, Math.max(0.65, (width * height) / (1440 * 900)));
 
     const timePhase = getTimePhase();
 
     const handleResize = () => {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      fitCanvas();
       initAtmosphere();
     };
 
@@ -140,7 +154,8 @@ export default function WeatherCanvas({
 
       // 1. Pioggia & Gocce d'acqua fotorealistiche
       if (weatherType === 'rain' || weatherType === 'storm') {
-        const dropCount = weatherType === 'storm' ? 280 : 170;
+        const Q = qualityScale();
+        const dropCount = Math.round((weatherType === 'storm' ? 300 : 185) * Q);
         for (let i = 0; i < dropCount; i++) {
           rainDrops.push({
             x: Math.random() * (width + 250) - 100,
@@ -177,7 +192,7 @@ export default function WeatherCanvas({
 
       // 2. Neve 3D Bokeh
       if (weatherType === 'snow') {
-        const flakeCount = 150;
+        const flakeCount = Math.round(165 * qualityScale());
         for (let i = 0; i < flakeCount; i++) {
           const depth = Math.random();
           snowBokeh.push({
@@ -200,9 +215,13 @@ export default function WeatherCanvas({
           const puffCount = Math.floor(Math.random() * 6 + 6);
           for (let p = 0; p < puffCount; p++) {
             puffs.push({
-              dx: (Math.random() - 0.5) * 180,
-              dy: (Math.random() - 0.5) * 70,
-              rad: Math.random() * 60 + 45
+              dx: (Math.random() - 0.5) * 190,
+              dy: (Math.random() - 0.5) * 75,
+              rad: Math.random() * 65 + 48,
+              // Ombreggiatura: scuro in basso, illuminato in alto
+              shade: Math.random() * 0.5 + 0.25,
+              bobPhase: Math.random() * Math.PI * 2,
+              bobAmp: Math.random() * 5 + 2
             });
           }
           cloudClusters.push({
@@ -210,14 +229,14 @@ export default function WeatherCanvas({
             y: Math.random() * (height * 0.4) + 20,
             speed: Math.random() * 0.22 + 0.08,
             puffs,
-            alpha: weatherType === 'storm' ? 0.4 : 0.22
+            alpha: weatherType === 'storm' ? 0.42 : 0.24
           });
         }
       }
 
       // 4. Pulviscolo Solare Dorato (Golden Light Motes)
       if (timePhase === 'day' || timePhase === 'sunrise' || timePhase === 'sunset') {
-        const moteCount = 45;
+        const moteCount = Math.round(55 * qualityScale());
         for (let i = 0; i < moteCount; i++) {
           goldenDustMotes.push({
             x: Math.random() * width,
@@ -231,11 +250,12 @@ export default function WeatherCanvas({
           });
         }
 
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 12; i++) {
           volumetricRays.push({
-            angle: (i * Math.PI) / 4,
-            length: Math.random() * 340 + 240,
-            opacity: Math.random() * 0.14 + 0.05,
+            angle: (i * Math.PI) / 6,
+            length: Math.random() * 380 + 260,
+            opacity: Math.random() * 0.13 + 0.04,
+            width: Math.random() * 22 + 14,
             rotSpeed: (Math.random() * 0.0012 + 0.0005) * (i % 2 === 0 ? 1 : -1)
           });
         }
@@ -243,21 +263,24 @@ export default function WeatherCanvas({
 
       // 5. Starfield Notturno
       if (timePhase === 'night' || timePhase === 'dusk' || !isDay) {
-        const starCount = timePhase === 'dusk' ? 70 : 190;
+        const starCount = Math.round((timePhase === 'dusk' ? 80 : 210) * qualityScale());
         for (let i = 0; i < starCount; i++) {
           const type = Math.random();
           let col = 'rgba(255, 255, 255,';
           if (type > 0.85) col = 'rgba(186, 230, 253,';
           else if (type > 0.7) col = 'rgba(254, 240, 138,';
 
+          const starR = Math.random();
           starfield.push({
             x: Math.random() * width,
             y: Math.random() * (height * 0.75),
-            radius: Math.random() * 1.8 + 0.4,
+            radius: starR > 0.93 ? Math.random() * 1.4 + 2.2 : Math.random() * 1.8 + 0.4,
             alpha: Math.random() * 0.85 + 0.15,
             twinkleSpeed: Math.random() * 0.03 + 0.008,
             twinkleDir: Math.random() > 0.5 ? 1 : -1,
-            color: col
+            color: col,
+            // Le più luminose hanno bagliore a croce (diffraction spike)
+            cross: starR > 0.93
           });
         }
       }
@@ -336,6 +359,12 @@ export default function WeatherCanvas({
     }
 
     function drawTerrainDepth() {
+      // Creste lontane azzurrate per foschia atmosferica, vicine quasi nere
+      const ridgePalette = [
+        { top: 'rgba(51, 65, 85, 0.30)', bottom: 'rgba(15, 23, 42, 0.42)', edge: 'rgba(148, 184, 220, 0.35)' },
+        { top: 'rgba(30, 41, 59, 0.42)', bottom: 'rgba(8, 13, 26, 0.55)', edge: 'rgba(125, 180, 220, 0.22)' },
+        { top: 'rgba(15, 23, 42, 0.62)', bottom: 'rgba(2, 6, 23, 0.78)', edge: 'rgba(186, 220, 240, 0.14)' }
+      ];
       terrainLayers.forEach((layer, index) => {
         ctx.save();
         ctx.translate(Math.sin(frame * 0.001 + index) * 5, 0);
@@ -352,8 +381,27 @@ export default function WeatherCanvas({
         });
         ctx.lineTo(width + 80, height + 40);
         ctx.closePath();
-        ctx.fillStyle = layer.color;
+        const pal = ridgePalette[index] || ridgePalette[2];
+        const topY = Math.min(...layer.points.map(p => p.y));
+        const terrGrad = ctx.createLinearGradient(0, topY, 0, height + 40);
+        terrGrad.addColorStop(0, pal.top);
+        terrGrad.addColorStop(1, pal.bottom);
+        ctx.fillStyle = terrGrad;
         ctx.fill();
+        // Filo di luce sul crinale (controluce lunare/solare)
+        ctx.strokeStyle = pal.edge;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        layer.points.forEach((point, pointIndex) => {
+          if (pointIndex === 0) ctx.moveTo(point.x, point.y);
+          else {
+            const prev = layer.points[pointIndex - 1];
+            const cx = (prev.x + point.x) / 2;
+            const cy = (prev.y + point.y) / 2;
+            ctx.quadraticCurveTo(prev.x, prev.y, cx, cy);
+          }
+        });
+        ctx.stroke();
         ctx.restore();
       });
     }
@@ -385,42 +433,69 @@ export default function WeatherCanvas({
           haloColor2 = 'rgba(192, 38, 211, 0.2)';
         }
 
-        // Corona Atmosferica
-        const corona = ctx.createRadialGradient(sunX, sunY, 15, sunX, sunY, coronaRadius);
+        // Luci additive: i bagliori si sommano invece di coprirsi (effetto HDR)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Corona esterna ampia (alone atmosferico)
+        const outerHalo = ctx.createRadialGradient(sunX, sunY, coronaRadius * 0.3, sunX, sunY, coronaRadius * 1.7);
+        outerHalo.addColorStop(0, haloColor2);
+        outerHalo.addColorStop(0.55, 'rgba(251, 191, 36, 0.07)');
+        outerHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = outerHalo;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, coronaRadius * 1.7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Corona Atmosferica interna a più strati
+        const corona = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, coronaRadius);
         corona.addColorStop(0, haloColor1);
-        corona.addColorStop(0.3, haloColor2);
-        corona.addColorStop(0.7, 'rgba(251, 191, 36, 0.05)');
+        corona.addColorStop(0.25, haloColor2);
+        corona.addColorStop(0.55, 'rgba(251, 191, 36, 0.10)');
+        corona.addColorStop(0.8, 'rgba(251, 191, 36, 0.03)');
         corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = corona;
         ctx.beginPath();
         ctx.arc(sunX, sunY, coronaRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        // Nucleo Solare
-        const coreGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 34);
-        coreGlow.addColorStop(0, '#FFFFFF');
-        coreGlow.addColorStop(0.6, coreColor);
-        coreGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
-        ctx.fillStyle = coreGlow;
-        ctx.beginPath();
-        ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Raggi Solari
+        // Raggi volumetrici con dissolvenza lungo la lunghezza
         volumetricRays.forEach(ray => {
           ray.angle += ray.rotSpeed;
           ctx.save();
           ctx.translate(sunX, sunY);
           ctx.rotate(ray.angle);
+          const w = ray.width || 30;
+          const rayGrad = ctx.createLinearGradient(0, 0, 0, ray.length);
+          rayGrad.addColorStop(0, `rgba(254, 240, 138, ${ray.opacity})`);
+          rayGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+          ctx.fillStyle = rayGrad;
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.lineTo(-30, ray.length);
-          ctx.lineTo(30, ray.length);
+          ctx.lineTo(-w, ray.length);
+          ctx.lineTo(w, ray.length);
           ctx.closePath();
-          ctx.fillStyle = `rgba(253, 224, 71, ${ray.opacity})`;
           ctx.fill();
           ctx.restore();
         });
+        ctx.restore();
+
+        // Nucleo Solare ad alta definizione: disco netto + alone pulsante
+        const pulse = 1 + Math.sin(frame * 0.02) * 0.03;
+        const coreGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 40 * pulse);
+        coreGlow.addColorStop(0, '#FFFFFF');
+        coreGlow.addColorStop(0.45, coreColor);
+        coreGlow.addColorStop(0.75, haloColor1);
+        coreGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = coreGlow;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 40 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        // Disco fotosferico con bordo definito
+        ctx.fillStyle = '#FFFDF5';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 21, 0, Math.PI * 2);
+        ctx.fill();
 
         // Pulviscolo dorato fluttuante
         goldenDustMotes.forEach(mote => {
@@ -446,31 +521,69 @@ export default function WeatherCanvas({
         const moonX = width * 0.85;
         const moonY = height * 0.18;
 
-        const moonCorona = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 190);
-        moonCorona.addColorStop(0, 'rgba(224, 242, 254, 0.35)');
-        moonCorona.addColorStop(0.4, 'rgba(147, 197, 253, 0.15)');
+        // Alone lunare a doppio strato in luce additiva
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const moonCorona = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 230);
+        moonCorona.addColorStop(0, 'rgba(224, 242, 254, 0.38)');
+        moonCorona.addColorStop(0.3, 'rgba(147, 197, 253, 0.16)');
+        moonCorona.addColorStop(0.65, 'rgba(147, 197, 253, 0.05)');
         moonCorona.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = moonCorona;
         ctx.beginPath();
-        ctx.arc(moonX, moonY, 190, 0, Math.PI * 2);
+        ctx.arc(moonX, moonY, 230, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
-        ctx.fillStyle = '#F8FAFC';
+        // Disco lunare con terminatore 3D (ombra crescente a destra)
+        const moonGrad = ctx.createRadialGradient(moonX - 9, moonY - 9, 4, moonX, moonY, 30);
+        moonGrad.addColorStop(0, '#FFFFFF');
+        moonGrad.addColorStop(0.7, '#E2E8F0');
+        moonGrad.addColorStop(1, '#94A3B8');
+        ctx.fillStyle = moonGrad;
         ctx.beginPath();
         ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.3)';
-        ctx.beginPath();
-        ctx.arc(moonX - 7, moonY - 6, 8, 0, Math.PI * 2);
-        ctx.arc(moonX + 6, moonY + 4, 11, 0, Math.PI * 2);
-        ctx.arc(moonX - 5, moonY + 10, 6, 0, Math.PI * 2);
-        ctx.fill();
+        // Mari lunari con bordo d'ombra per profondità
+        const maria = [
+          { x: -7, y: -6, r: 8 }, { x: 6, y: 4, r: 11 }, { x: -5, y: 10, r: 6 },
+          { x: 9, y: -9, r: 4.5 }, { x: -12, y: 3, r: 3.5 }
+        ];
+        maria.forEach(m => {
+          ctx.fillStyle = 'rgba(100, 116, 139, 0.35)';
+          ctx.beginPath();
+          ctx.arc(moonX + m.x, moonY + m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.beginPath();
+          ctx.arc(moonX + m.x - m.r * 0.25, moonY + m.y - m.r * 0.25, m.r * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        });
 
         starfield.forEach(s => {
           s.alpha += s.twinkleSpeed * s.twinkleDir;
           if (s.alpha > 0.95) { s.alpha = 0.95; s.twinkleDir = -1; }
           else if (s.alpha < 0.15) { s.alpha = 0.15; s.twinkleDir = 1; }
+
+          // Alone morbido dietro le stelle luminose
+          if (s.cross) {
+            const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.radius * 4);
+            glow.addColorStop(0, `${s.color} ${Math.min(0.8, s.alpha)})`);
+            glow.addColorStop(1, `${s.color} 0)`);
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.radius * 4, 0, Math.PI * 2);
+            ctx.fill();
+            // Bagliore a croce (diffraction spike)
+            ctx.strokeStyle = `${s.color} ${s.alpha * 0.7})`;
+            ctx.lineWidth = 1;
+            const L = s.radius * 5;
+            ctx.beginPath();
+            ctx.moveTo(s.x - L, s.y); ctx.lineTo(s.x + L, s.y);
+            ctx.moveTo(s.x, s.y - L); ctx.lineTo(s.x, s.y + L);
+            ctx.stroke();
+          }
 
           ctx.fillStyle = `${s.color} ${s.alpha})`;
           ctx.beginPath();
@@ -501,7 +614,8 @@ export default function WeatherCanvas({
         }
       }
 
-      // C. NUVOLE VOLUMETRICHE
+      // C. NUVOLE VOLUMETRICHE con luce/ombra (illuminate sopra, scure sotto)
+      const stormy = weatherType === 'storm';
       cloudClusters.forEach(c => {
         c.x += c.speed;
         if (c.x > width + 250) c.x = -250;
@@ -510,19 +624,34 @@ export default function WeatherCanvas({
         ctx.translate(c.x, c.y);
 
         c.puffs.forEach(p => {
-          const grad = ctx.createRadialGradient(p.dx, p.dy, 0, p.dx, p.dy, p.rad);
-          if (weatherType === 'storm') {
-            grad.addColorStop(0, `rgba(30, 41, 59, ${c.alpha})`);
-            grad.addColorStop(0.8, `rgba(15, 23, 42, ${c.alpha * 0.6})`);
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
+          const bobY = p.dy + Math.sin(frame * 0.008 + (p.bobPhase || 0)) * (p.bobAmp || 3);
+          // Lobo d'ombra inferiore
+          const shade = ctx.createRadialGradient(p.dx, bobY + p.rad * 0.25, 0, p.dx, bobY + p.rad * 0.25, p.rad);
+          if (stormy) {
+            shade.addColorStop(0, `rgba(15, 23, 42, ${c.alpha * (p.shade || 0.4)})`);
+            shade.addColorStop(1, 'rgba(0,0,0,0)');
           } else {
-            grad.addColorStop(0, `rgba(255, 255, 255, ${c.alpha})`);
-            grad.addColorStop(0.7, `rgba(241, 245, 249, ${c.alpha * 0.5})`);
-            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            shade.addColorStop(0, `rgba(100, 116, 139, ${c.alpha * (p.shade || 0.4) * 0.55})`);
+            shade.addColorStop(1, 'rgba(100, 116, 139, 0)');
           }
-          ctx.fillStyle = grad;
+          ctx.fillStyle = shade;
           ctx.beginPath();
-          ctx.arc(p.dx, p.dy, p.rad, 0, Math.PI * 2);
+          ctx.arc(p.dx, bobY + p.rad * 0.25, p.rad, 0, Math.PI * 2);
+          ctx.fill();
+          // Lobo illuminato superiore
+          const lit = ctx.createRadialGradient(p.dx, bobY - p.rad * 0.2, 0, p.dx, bobY - p.rad * 0.2, p.rad * 0.95);
+          if (stormy) {
+            lit.addColorStop(0, `rgba(51, 65, 85, ${c.alpha})`);
+            lit.addColorStop(0.75, `rgba(30, 41, 59, ${c.alpha * 0.55})`);
+            lit.addColorStop(1, 'rgba(0,0,0,0)');
+          } else {
+            lit.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.85, c.alpha + 0.28)})`);
+            lit.addColorStop(0.65, `rgba(241, 245, 249, ${c.alpha * 0.6})`);
+            lit.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          }
+          ctx.fillStyle = lit;
+          ctx.beginPath();
+          ctx.arc(p.dx, bobY - p.rad * 0.2, p.rad * 0.95, 0, Math.PI * 2);
           ctx.fill();
         });
 
@@ -541,21 +670,37 @@ export default function WeatherCanvas({
           }
 
           if (lightningBolt.active) {
-            ctx.fillStyle = `rgba(224, 231, 255, ${lightningBolt.flashAlpha * 0.45})`;
+            // Doppio lampo: pre-flash tenue + flash principale
+            const flash = lightningBolt.flashAlpha;
+            ctx.fillStyle = `rgba(224, 231, 255, ${flash * 0.4})`;
             ctx.fillRect(0, 0, width, height);
 
-            ctx.strokeStyle = `rgba(186, 230, 253, ${lightningBolt.flashAlpha})`;
-            ctx.lineWidth = 5.5;
+            ctx.save();
+            ctx.shadowColor = `rgba(125, 211, 252, ${flash})`;
+            ctx.shadowBlur = 28;
+            ctx.strokeStyle = `rgba(186, 230, 253, ${flash})`;
+            ctx.lineWidth = 6;
             ctx.beginPath();
             lightningBolt.branches.forEach(b => {
               ctx.moveTo(b.x1, b.y1);
               ctx.lineTo(b.x2, b.y2);
             });
             ctx.stroke();
+            ctx.restore();
 
-            ctx.strokeStyle = `rgba(255, 255, 255, ${lightningBolt.flashAlpha})`;
-            ctx.lineWidth = 2.4;
+            // Nucleo incandescente
+            ctx.save();
+            ctx.shadowColor = `rgba(255, 255, 255, ${flash})`;
+            ctx.shadowBlur = 12;
+            ctx.strokeStyle = `rgba(255, 255, 255, ${flash})`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            lightningBolt.branches.forEach(b => {
+              ctx.moveTo(b.x1, b.y1);
+              ctx.lineTo(b.x2, b.y2);
+            });
             ctx.stroke();
+            ctx.restore();
 
             lightningBolt.timer--;
             lightningBolt.flashAlpha -= 0.09;
@@ -563,9 +708,20 @@ export default function WeatherCanvas({
           }
         }
 
-        ctx.strokeStyle = weatherType === 'storm' ? 'rgba(186, 230, 253, 0.65)' : 'rgba(56, 189, 248, 0.5)';
+        // Pioggia in doppia passata: scia tenue larga + nucleo luminoso (motion blur)
         ctx.lineCap = 'round';
+        const rainTint = weatherType === 'storm' ? '186, 230, 253' : '125, 211, 252';
 
+        ctx.strokeStyle = `rgba(${rainTint}, 0.22)`;
+        rainDrops.forEach(r => {
+          ctx.lineWidth = r.thickness + 2.2;
+          ctx.beginPath();
+          ctx.moveTo(r.x, r.y - r.len * 0.4);
+          ctx.lineTo(r.x + r.slant, r.y + r.len);
+          ctx.stroke();
+        });
+
+        ctx.strokeStyle = `rgba(${rainTint}, 0.75)`;
         rainDrops.forEach(r => {
           ctx.lineWidth = r.thickness;
           ctx.beginPath();
@@ -654,12 +810,26 @@ export default function WeatherCanvas({
         }
       }
 
-      // E. NEVE BOKEH
+      // E. NEVE BOKEH con anello luminoso sui fiocchi vicini
       if (weatherType === 'snow') {
         snowBokeh.forEach(sn => {
+          const near = sn.radius > 3;
+          if (near) {
+            // Alone bokeh sfocato
+            const halo = ctx.createRadialGradient(sn.x, sn.y, 0, sn.x, sn.y, sn.radius * 2.6);
+            halo.addColorStop(0, `rgba(224, 242, 254, ${sn.alpha * 0.5})`);
+            halo.addColorStop(1, 'rgba(224, 242, 254, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(sn.x, sn.y, sn.radius * 2.6, 0, Math.PI * 2);
+            ctx.fill();
+            // Nucleo cristallino con mini-bagliore
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, sn.alpha + 0.25)})`;
+          } else {
+            ctx.fillStyle = `rgba(240, 249, 255, ${sn.alpha})`;
+          }
           ctx.beginPath();
           ctx.arc(sn.x, sn.y, sn.radius, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(240, 249, 255, ${sn.alpha})`;
           ctx.fill();
 
           sn.y += sn.speed;
@@ -672,17 +842,34 @@ export default function WeatherCanvas({
         });
       }
 
-      // F. NEBBIA
+      // F. NEBBIA a doppio strato in deriva opposta (parallasse)
       if (weatherType === 'fog') {
-        const fogGrad = ctx.createLinearGradient(0, height * 0.2, 0, height);
-        fogGrad.addColorStop(0, 'rgba(203, 213, 225, 0)');
-        fogGrad.addColorStop(0.4, 'rgba(203, 213, 225, 0.25)');
-        fogGrad.addColorStop(1, 'rgba(148, 163, 184, 0.5)');
-        ctx.fillStyle = fogGrad;
-        ctx.fillRect(0, 0, width, height);
+        const fogLayers = [
+          { y0: 0.15, y1: 0.75, peak: 0.22, drift: 0.35, tone: '203, 213, 225' },
+          { y0: 0.45, y1: 1.0, peak: 0.38, drift: -0.22, tone: '148, 163, 184' }
+        ];
+        fogLayers.forEach((L, li) => {
+          const off = Math.sin(frame * 0.0016 * (li + 1) + li * 2.1) * width * 0.06 * Math.sign(L.drift);
+          const fogGrad = ctx.createLinearGradient(0, height * L.y0, 0, height * L.y1);
+          fogGrad.addColorStop(0, `rgba(${L.tone}, 0)`);
+          fogGrad.addColorStop(0.55, `rgba(${L.tone}, ${L.peak})`);
+          fogGrad.addColorStop(1, `rgba(${L.tone}, ${L.peak * 1.4})`);
+          ctx.fillStyle = fogGrad;
+          ctx.fillRect(off - 60, height * L.y0, width + 120, height * (L.y1 - L.y0));
+        });
       }
 
       drawTerrainDepth();
+
+      // Vignettatura cinematografica finale: bordi scuri, centro luminoso
+      const vignette = ctx.createRadialGradient(
+        width / 2, height * 0.42, Math.min(width, height) * 0.35,
+        width / 2, height * 0.5, Math.max(width, height) * 0.75
+      );
+      vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vignette.addColorStop(1, 'rgba(2, 6, 23, 0.42)');
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
 
       // Accessibilità: se riduci-animazioni, disegna un solo frame statico
       if (!reducedMotion) {

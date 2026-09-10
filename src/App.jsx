@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Navbar from './components/Navbar';
 import SearchBar from './components/SearchBar';
 import WeatherCanvas from './components/WeatherCanvas';
@@ -14,6 +14,13 @@ import ModelInfoModal from './components/ModelInfoModal';
 import FavoritesModal from './components/FavoritesModal';
 import AccessibilityModal from './components/AccessibilityModal';
 import AppIconModal from './components/AppIconModal';
+import AlertsBanner from './components/AlertsBanner';
+import {
+  deriveAlerts,
+  getNotificationPermission,
+  requestNotificationPermission,
+  alertNotifyKey,
+} from './services/weatherAlerts';
 import {
   getA11ySettings,
   saveA11ySettings,
@@ -38,7 +45,7 @@ import {
   setAutoGpsEnabled,
   reverseGeocode,
   isAlertsEnabled,
-  fetchWeatherAlerts
+  setAlertsEnabled
 } from './services/weatherApi';
 import { getWeatherInfo } from './utils/weatherCodes';
 import { AlertCircle, Sparkles } from 'lucide-react';
@@ -125,6 +132,36 @@ export default function App() {
   const handleA11yReset = useCallback(() => {
     setA11y(resetA11ySettings());
   }, []);
+
+  // --- Avvisi allerta meteo sulla posizione attuale ---
+  const [alertsEnabled, setAlertsEnabledState] = useState(() => isAlertsEnabled());
+  const [notifPermission, setNotifPermission] = useState(() => getNotificationPermission());
+  const [alertsBlocked, setAlertsBlocked] = useState(false);
+
+  // Allerte derivate dal consenso già scaricato (segue il GPS da solo)
+  const activeAlerts = useMemo(() => deriveAlerts(weatherData), [weatherData]);
+
+  // Un solo gesto: alla prima attivazione chiede il permesso, poi resta tutto da solo
+  const handleToggleAlerts = useCallback(async () => {
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      setAlertsEnabledState(false);
+      setAlertsBlocked(false);
+      return;
+    }
+    const perm = await requestNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      setAlertsEnabled(true);
+      setAlertsEnabledState(true);
+      setAlertsBlocked(false);
+    } else {
+      // Permesso negato o finestra chiusa: resta spento e spiega come sbloccarlo
+      setAlertsEnabled(false);
+      setAlertsEnabledState(false);
+      setAlertsBlocked(true);
+    }
+  }, [alertsEnabled]);
 
   // Carica i dati meteo per la località attiva
   const loadWeatherData = useCallback(async (loc, refreshOnly = false) => {
@@ -312,29 +349,43 @@ export default function App() {
     };
   }, []);
 
-  // Notifiche allerte meteo: controlla ogni 15 minuti se le allerte sono abilitate
+  // Notifiche allerte meteo sulla posizione attuale: banner in-app sempre visibile
+  // + notifica di sistema (solo livelli alta/estrema) una sola volta per zona.
+  // Si attivano da sole a ogni nuovo consenso (cambio GPS, ricerca, refresh).
   const shownAlertsRef = useRef(new Set());
   useEffect(() => {
-    async function checkAlerts() {
-      if (!isAlertsEnabled() || !location) return;
-      if (Notification.permission !== 'granted') return;
-      const alerts = await fetchWeatherAlerts(location.latitude, location.longitude, location.timezone || 'auto');
-      alerts.forEach(alert => {
-        const key = `${alert.event}_${alert.start || ''}_${alert.end || ''}`;
-        if (!shownAlertsRef.current.has(key)) {
-          shownAlertsRef.current.add(key);
-          new Notification(`⚠️ Allerta: ${alert.event}`, {
-            body: alert.description || alert.event,
-            icon: '/vite.svg'
+    if (!alertsEnabled || !location || activeAlerts.length === 0) return;
+    if (getNotificationPermission() !== 'granted') return;
+    activeAlerts
+      .filter((a) => a.severity !== 'moderata')
+      .slice(0, 3)
+      .forEach((alert) => {
+        const key = alertNotifyKey(alert, location);
+        if (shownAlertsRef.current.has(key)) return;
+        shownAlertsRef.current.add(key);
+        try {
+          new Notification(`⚠️ ${alert.title}`, {
+            body: alert.description,
+            icon: './icons/icon-192.png',
+            tag: key,
           });
+        } catch {
+          // Safari nega le Notification fuori dalle web-app installate: resta il banner
         }
       });
-    }
+  }, [activeAlerts, alertsEnabled, location]);
 
-    checkAlerts();
-    const interval = setInterval(checkAlerts, 15 * 60 * 1000); // ogni 15 minuti
-    return () => clearInterval(interval);
-  }, [location]);
+  // Se l'utente cambia il permesso dalle impostazioni del browser mentre è via,
+  // al ritorno lo rileggiamo senza rifare controlli inutili
+  useEffect(() => {
+    const syncPerm = () => setNotifPermission(getNotificationPermission());
+    const handlePermVisibility = () => {
+      if (document.visibilityState === 'visible') syncPerm();
+    };
+    document.addEventListener('visibilitychange', handlePermVisibility);
+    syncPerm();
+    return () => document.removeEventListener('visibilitychange', handlePermVisibility);
+  }, []);
 
   // Gestione unità di misura
   const handleToggleUnit = () => {
@@ -415,6 +466,8 @@ export default function App() {
         timezone={location?.timezone}
         reducedMotion={a11y.reduceMotion}
       />
+      {/* Grana filmica sopra lo sfondo (sotto i contenuti), effetto cinema */}
+      <div className="film-grain" aria-hidden="true" />
 
       {/* Main App Container */}
       <div className="relative z-10 flex flex-col min-h-[100dvh]">
@@ -429,6 +482,10 @@ export default function App() {
           a11yActive={isA11yCustomized(a11y)}
           appIcon={appIcon}
           onOpenIconSettings={() => setIsIconOpen(true)}
+          alertsEnabled={alertsEnabled}
+          alertsCount={activeAlerts.length}
+          alertsPermission={notifPermission}
+          onToggleAlerts={handleToggleAlerts}
         />
 
         {/* Search Capsule Bar with Recent Zones Memory */}
@@ -477,6 +534,36 @@ export default function App() {
           ) : (
             /* Dashboard */
             <>
+              {/* Avviso se le notifiche risultano bloccate dal browser */}
+              {alertsBlocked && (
+                <div
+                  role="alert"
+                  className="liquid-glass p-3.5 sm:p-4 rounded-2xl border-amber-400/50 bg-amber-500/10 flex items-start gap-2.5 text-xs text-amber-100"
+                >
+                  <AlertCircle size={17} className="text-amber-300 flex-shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <strong className="text-amber-200">Notifiche bloccate dal browser.</strong>{' '}
+                    Gli avvisi restano visibili qui dentro, ma per riceverli anche a schermo spento
+                    consenti le notifiche nelle impostazioni del sito e ritocca il tasto Allerte.
+                  </div>
+                  <button
+                    onClick={() => setAlertsBlocked(false)}
+                    aria-label="Nascondi avviso notifiche bloccate"
+                    className="px-3 py-1.5 rounded-xl bg-slate-900/60 border border-white/20 text-slate-100 font-bold hover:bg-slate-800 transition min-h-[36px]"
+                  >
+                    OK
+                  </button>
+                </div>
+              )}
+
+              {/* Row 0: Allerte meteo sulla posizione attuale (segue il GPS da sola) */}
+              {activeAlerts.length > 0 && (
+                <AlertsBanner
+                  alerts={activeAlerts}
+                  locationName={location?.label || location?.name || ''}
+                />
+              )}
+
               {/* Row 1: Apple iOS Weather Hero & Accuracy Gauge */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
                 <div className="lg:col-span-8">
@@ -514,6 +601,7 @@ export default function App() {
                 hourly={weatherData?.hourly}
                 daily={weatherData?.daily}
                 unit={unit}
+                timezone={location?.timezone}
               />
 
               {/* Row 4: Multi-Model Interactive Chart */}

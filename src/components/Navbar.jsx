@@ -1,6 +1,5 @@
 import React from 'react';
 import { Heart, HelpCircle, Thermometer, AlertCircle, Accessibility, Pencil } from 'lucide-react';
-import { isAlertsEnabled, setAlertsEnabled } from '../services/weatherApi';
 import { getAppIconDef, getAppIconTheme } from '../services/appIcon';
 
 export default function Navbar({
@@ -12,12 +11,21 @@ export default function Navbar({
   onOpenAccessibility,
   a11yActive = false,
   appIcon = { icon: 'storm', theme: 'sky' },
-  onOpenIconSettings
+  onOpenIconSettings,
+  alertsEnabled = false,
+  alertsCount = 0,
+  alertsPermission = 'default',
+  onToggleAlerts
 }) {
   const iconDef = getAppIconDef(appIcon?.icon);
   const iconTheme = getAppIconTheme(appIcon?.theme);
   const BrandIcon = iconDef.Icon;
-  const [alertsEnabled, setAlertsEnabledState] = React.useState(isAlertsEnabled());
+  const alertsBlocked = alertsPermission === 'denied';
+  const alertsTitle = alertsBlocked
+    ? 'Notifiche bloccate dal browser: sbloccale nelle impostazioni del sito'
+    : alertsEnabled
+      ? `Avvisi allerta meteo attivi${alertsCount > 0 ? ` (${alertsCount} in corso)` : ''} — tocca per disattivare`
+      : 'Attiva gli avvisi di allerta meteo per la tua posizione';
 
   return (
     <header className="w-full relative z-40 pt-[max(env(safe-area-inset-top,0px),1rem)] pb-2 sm:pb-3 px-3 sm:px-6 md:px-8">
@@ -131,21 +139,30 @@ export default function Navbar({
             <span className="hidden xl:inline text-[11px] font-black text-white/90">Icona</span>
           </button>
 
-          {/* Alerts Toggle Button */}
+          {/* Alerts Toggle Button — avvisi sulla posizione attuale */}
           <button
-            onClick={() => {
-                const enabled = !alertsEnabled;
-                setAlertsEnabled(enabled);
-                setAlertsEnabledState(enabled);
-                if (enabled && Notification.permission !== 'granted') {
-                  Notification.requestPermission();
-                }
-              }}
-            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full bg-gradient-to-r from-rose-400/25 to-amber-500/25 hover:from-rose-400/35 hover:to-amber-500/35 border border-rose-400/40 text-xs font-bold text-rose-200 flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 touch-manipulation select-none"
-            title="Abilita/disabilita allerte meteo"
+            onClick={onToggleAlerts}
+            aria-pressed={alertsEnabled}
+            aria-label={alertsTitle}
+            title={alertsTitle}
+            className={`relative h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full border text-xs font-bold flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 touch-manipulation select-none ${
+              alertsEnabled
+                ? 'bg-gradient-to-r from-rose-500/40 to-amber-500/40 border-rose-300/60 text-white'
+                : 'bg-gradient-to-r from-rose-400/25 to-amber-500/25 hover:from-rose-400/35 hover:to-amber-500/35 border-rose-400/40 text-rose-200'
+            }`}
           >
             <AlertCircle size={15} className="flex-shrink-0" />
             <span className="hidden lg:inline font-bold">Allerte</span>
+            {alertsEnabled && alertsCount > 0 && (
+              <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-rose-500 text-white font-black">
+                {alertsCount}
+              </span>
+            )}
+            {alertsBlocked && (
+              <span className="absolute -top-1 -right-1 flex h-3 w-3" aria-hidden="true">
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-slate-400 border border-white/60"></span>
+              </span>
+            )}
           </button>
         </div>
       </div>
