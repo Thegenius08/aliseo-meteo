@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, HelpCircle, Thermometer, AlertCircle, Accessibility, Pencil } from 'lucide-react';
+import { Heart, HelpCircle, Thermometer, AlertCircle, Accessibility, Pencil, Menu } from 'lucide-react';
 import { getAppIconDef, getAppIconTheme } from '../services/appIcon';
 
 export default function Navbar({
@@ -26,6 +26,30 @@ export default function Navbar({
     : alertsEnabled
       ? `Avvisi allerta meteo attivi${alertsCount > 0 ? ` (${alertsCount} in corso)` : ''} — tocca per disattivare`
       : 'Attiva gli avvisi di allerta meteo per la tua posizione';
+
+  // Menu compatto da telefono: le azioni secondarie stanno nel pannello,
+  // restano fuori solo unità + preferiti per non schiacciare tutto
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const menuRef = React.useRef(null);
+  React.useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+  const closeMenu = () => setMenuOpen(false);
+
+  const menuRowClass =
+    'w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left transition active:scale-[0.98] hover:bg-white/10 min-h-[48px] touch-manipulation';
 
   return (
     <header className="w-full relative z-40 pt-[max(env(safe-area-inset-top,0px),1rem)] pb-2 sm:pb-3 px-3 sm:px-6 md:px-8">
@@ -56,7 +80,7 @@ export default function Navbar({
               <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">
                 Meteo<span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-teal-200 to-amber-200">Consensus</span>
               </span>
-              <span className="inline-flex items-center px-1.5 sm:px-2 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-200 border border-sky-400/30 flex-shrink-0">
+              <span className="hidden min-[400px]:inline-flex items-center px-1.5 sm:px-2 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-200 border border-sky-400/30 flex-shrink-0">
                 20 Fonti • Beta
               </span>
             </div>
@@ -66,8 +90,10 @@ export default function Navbar({
           </button>
         </div>
 
-        {/* Right Action Pills - Ergonomic touch targets for iPhone & mobile (min 44px) */}
-        <div className="flex items-center space-x-1.5 sm:space-x-2.5 flex-shrink-0">
+        {/* Right Action Pills - Ergonomic touch targets for iPhone & mobile (min 44px).
+            Su telefono restano fuori solo unità + preferiti + menu: le altre
+            azioni vivono nel pannello a scomparsa per non schiacciarsi. */}
+        <div className="flex items-center space-x-1.5 sm:space-x-2 flex-shrink-0">
           {/* Unit Toggle °C / °F */}
           <button
             onClick={onToggleUnit}
@@ -94,6 +120,9 @@ export default function Navbar({
               </span>
             )}
           </button>
+
+          {/* Azioni secondarie inline solo da tablet/desktop in su */}
+          <div className="hidden md:flex items-center space-x-2">
 
           {/* Model Info Guide Button */}
           <button
@@ -164,6 +193,97 @@ export default function Navbar({
               </span>
             )}
           </button>
+          </div>
+
+          {/* Menu compatto solo su telefono */}
+          <div className="relative md:hidden" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="Apri menu azioni"
+              title="Altre azioni"
+              className="h-11 min-w-[44px] px-3 rounded-full liquid-glass-card text-slate-100 flex items-center justify-center shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
+            >
+              <Menu size={18} className="flex-shrink-0" />
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label="Azioni app"
+                className="absolute right-0 max-w-[78vw] liquid-glass rounded-2xl border border-white/20 shadow-2xl p-2 space-y-1 z-50"
+                style={{ top: '3.25rem', width: '17rem' }}
+              >
+                <button
+                  role="menuitem"
+                  onClick={() => { onOpenInfo(); closeMenu(); }}
+                  className={menuRowClass}
+                >
+                  <span className="p-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 flex-shrink-0">
+                    <HelpCircle size={16} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">Come funziona</span>
+                    <span className="block text-[11px] text-slate-300">Statistica su 20 fonti</span>
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => { onOpenAccessibility(); closeMenu(); }}
+                  className={menuRowClass}
+                >
+                  <span className="p-2 rounded-xl bg-teal-500/20 text-teal-300 border border-teal-400/40 flex-shrink-0">
+                    <Accessibility size={16} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">Accessibilità</span>
+                    <span className="block text-[11px] text-slate-300">Testo, contrasto, animazioni</span>
+                  </span>
+                  {a11yActive && (
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-400 flex-shrink-0" aria-label="Attiva" />
+                  )}
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => { onOpenIconSettings(); closeMenu(); }}
+                  className={menuRowClass}
+                >
+                  <span className={`p-1.5 rounded-xl bg-gradient-to-tr ${iconTheme.gradient} border border-white/30 flex-shrink-0`}>
+                    <BrandIcon size={18} className="text-white" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">Icona app</span>
+                    <span className="block text-[11px] text-slate-300 truncate">{iconDef.label} • {iconTheme.label}</span>
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  aria-pressed={alertsEnabled}
+                  onClick={() => { onToggleAlerts(); closeMenu(); }}
+                  className={menuRowClass}
+                >
+                  <span className="p-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-400/40 flex-shrink-0">
+                    <AlertCircle size={16} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">Allerte meteo</span>
+                    <span className="block text-[11px] text-slate-300">
+                      {alertsBlocked ? 'Bloccate dal browser' : alertsEnabled ? 'Attive sulla tua posizione' : 'Spente — tocca per attivarle'}
+                    </span>
+                  </span>
+                  {alertsEnabled && alertsCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-rose-500 text-white font-black flex-shrink-0">
+                      {alertsCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
