@@ -28,11 +28,29 @@ export default function Navbar({
       : 'Attiva gli avvisi di allerta meteo per la tua posizione';
 
   // Menu compatto da telefono: le azioni secondarie stanno nel pannello,
-  // restano fuori solo unità + preferiti per non schiacciare tutto
+  // restano fuori solo unità + preferiti per non schiacciare tutto.
+  // Il pannello è fixed con z-48 dedicato: esce dallo stacking dell'header e
+  // niente (barra ricerca, schede) può più coprirlo o tagliarlo.
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [menuPos, setMenuPos] = React.useState({ top: 80, right: 12 });
   const menuRef = React.useRef(null);
+  const menuBtnRef = React.useRef(null);
   React.useEffect(() => {
     if (!menuOpen) return undefined;
+    const place = () => {
+      const r = menuBtnRef.current?.getBoundingClientRect();
+      if (r) {
+        setMenuPos({
+          top: Math.round(r.bottom + 8),
+          right: Math.max(8, Math.round(window.innerWidth - r.right)),
+        });
+      }
+    };
+    place();
+    window.addEventListener('resize', place);
+    // L'header scorre via con la pagina: a quel punto il pannello si chiude
+    const onScroll = () => setMenuOpen(false);
+    window.addEventListener('scroll', onScroll, { passive: true });
     const onPointerDown = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
     };
@@ -42,6 +60,8 @@ export default function Navbar({
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKey);
     return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', onScroll);
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKey);
     };
@@ -196,8 +216,9 @@ export default function Navbar({
           </div>
 
           {/* Menu compatto solo su telefono */}
-          <div className="relative md:hidden" ref={menuRef}>
+          <div className="md:hidden" ref={menuRef}>
             <button
+              ref={menuBtnRef}
               onClick={() => setMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
@@ -216,8 +237,8 @@ export default function Navbar({
               <div
                 role="menu"
                 aria-label="Azioni app"
-                className="absolute right-0 max-w-[78vw] rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1"
-                style={{ top: '3.25rem', width: '17rem' }}
+                className="fixed max-w-[78vw] max-h-[70dvh] overflow-y-auto custom-scrollbar rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1 z-[48]"
+                style={{ top: menuPos.top, right: menuPos.right, width: '17rem' }}
               >
                 <button
                   role="menuitem"
