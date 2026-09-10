@@ -32,7 +32,10 @@ const BENCHMARK_CITIES = [
   { name: 'Tokyo', lat: 35.6762, lon: 139.6503, temp: 28, confidence: 90 },
 ];
 
-const WEATHER_TILE_LIMITS = {
+// Zoom NATIVI massimi dei provider: oltre, Leaflet deve ingrandire le tile
+// esistenti (maxNativeZoom), MAI chiedere z inesistenti al server — quelle
+// risposte d'errore sono il testo "zoom level not supported" dipinto in mappa.
+const WEATHER_TILE_NATIVES = {
   clouds: 6,
   radar: 11
 };
@@ -67,16 +70,16 @@ function SafeMapController({ targetLat, targetLon, targetZoom, triggerId }) {
   return null;
 }
 
-function MapEventsController({ isExpanded, onZoomChange, onBusyChange }) {
+function MapEventsController({ isExpanded, onZoomChange = null, onBusyChange = null }) {
   const map = useMap();
 
   useEffect(() => {
     if (!map) return;
 
-    const syncZoom = () => onZoomChange(map.getZoom());
-    const beginBusy = () => onBusyChange(true);
+    const syncZoom = () => onZoomChange?.(map.getZoom());
+    const beginBusy = () => onBusyChange?.(true);
     const endBusy = () => {
-      onBusyChange(false);
+      onBusyChange?.(false);
       syncZoom();
       map.invalidateSize({ animate: false, pan: false });
     };
@@ -194,6 +197,56 @@ function WindCanvasOverlay({ windSpeed = 14, windDirection = 220, active = true 
   );
 }
 
+/**
+ * Layer radar imperativo: creato una volta sola, a ogni frame cambia solo
+ * l'URL via setUrl() (niente smonta/rimonta ogni 700ms: niente sfarfallii
+ * né richieste duplicate al tile server).
+ */
+function RadarTileLayer({ path }) {
+  const map = useMap();
+  const layerRef = useRef(null);
+
+  useEffect(() => {
+    if (!map || !path) return undefined;
+    const url = `https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`;
+    if (!layerRef.current) {
+      layerRef.current = L.tileLayer(url, {
+        opacity: 0.75,
+        zIndex: 400,
+        minZoom: 1,
+        maxNativeZoom: WEATHER_TILE_NATIVES.radar,
+        maxZoom: 19,
+        tileSize: 256,
+        keepBuffer: 1,
+        updateWhenIdle: true,
+        updateWhenZooming: false,
+        noWrap: true,
+        errorTileUrl: TRANSPARENT_TILE,
+      }).addTo(map);
+    } else {
+      layerRef.current.setUrl(url);
+    }
+    return undefined;
+  }, [map, path]);
+
+  // Rimozione solo allo smontaggio (cambio agente o della mappa)
+  useEffect(() => {
+    const mapRef = map;
+    return () => {
+      if (layerRef.current) {
+        try {
+          mapRef?.removeLayer(layerRef.current);
+        } catch {
+          // già rimossa
+        }
+        layerRef.current = null;
+      }
+    };
+  }, [map]);
+
+  return null;
+}
+
 export default function WeatherMap({ location, current, unit = 'C' }) {
   const lat = location?.latitude || 41.89;
   const lon = location?.longitude || 12.51;
@@ -205,8 +258,6 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
   const [viewScope, setViewScope] = useState('local');
-  const [mapZoom, setMapZoom] = useState(8);
-  const [isMapBusy, setIsMapBusy] = useState(false);
 
   // Aggiorna posizione programmaticamente solo al cambio località
   useEffect(() => {
@@ -261,8 +312,10 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
   };
 
   const activeRadarPath = radarFrames[frameIndex]?.path;
-  const showCloudLayer = (activeLayer === 'all' || activeLayer === 'clouds') && mapZoom <= WEATHER_TILE_LIMITS.clouds && !isMapBusy;
-  const showRadarLayer = (activeLayer === 'all' || activeLayer === 'radar') && activeRadarPath && mapZoom <= WEATHER_TILE_LIMITS.radar && !isMapBusy;
+  // I layer restano sempre montati: con maxNativeZoom Leaflet ingrandisce le tile
+  // esistenti invece di sparire o di chiedere zoom inesistenti al server.
+  const showCloudLayer = activeLayer === 'all' || activeLayer === 'clouds';
+  const showRadarLayer = (activeLayer === 'all' || activeLayer === 'radar') && !!activeRadarPath;
 
   // Icona Pin Principale
   const userPinIcon = L.divIcon({
@@ -427,11 +480,7 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
             targetZoom={targetCoords.zoom}
             triggerId={targetCoords.triggerId}
           />
-          <MapEventsController
-            isExpanded={isExpanded}
-            onZoomChange={setMapZoom}
-            onBusyChange={setIsMapBusy}
-          />
+          <MapEventsController isExpanded={isExpanded} />
 
           {/* CartoDB Voyager Tile Layer */}
           <TileLayer
@@ -443,7 +492,7 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
             updateWhenZooming={false}
           />
 
-          {/* Satellite Cloud Layer (maxNativeZoom: 6 previene l'errore 'zoom level not supported') */}
+          {/* Nubi satellitari: maxNativeZoom 6, oltre Leaflet ingrandisce le tile esistenti */}
           {showCloudLayer && (
             <TileLayer
               key="rainviewer-clouds-safe"
@@ -451,7 +500,9 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
               opacity={0.55}
               zIndex={300}
               minZoom={1}
-              maxZoom={WEATHER_TILE_LIMITS.clouds}
+              maxNativeZoom={WEATHER_TILE_NATIVES.clouds}
+              maxZoom={19}
+              tileSize={256}
               keepBuffer={1}
               updateWhenIdle={true}
               updateWhenZooming={false}
@@ -460,22 +511,8 @@ export default function WeatherMap({ location, current, unit = 'C' }) {
             />
           )}
 
-          {/* Live Radar Precipitation Layer (maxNativeZoom: 11 previene l'errore 'zoom level not supported') */}
-          {showRadarLayer && (
-            <TileLayer
-              key={activeRadarPath}
-              url={`https://tilecache.rainviewer.com${activeRadarPath}/256/{z}/{x}/{y}/2/1_1.png`}
-              opacity={0.75}
-              zIndex={400}
-              minZoom={1}
-              maxZoom={WEATHER_TILE_LIMITS.radar}
-              keepBuffer={1}
-              updateWhenIdle={true}
-              updateWhenZooming={false}
-              noWrap={true}
-              errorTileUrl={TRANSPARENT_TILE}
-            />
-          )}
+          {/* Radar precipitazioni live: URL aggiornato via setUrl senza rimontare */}
+          {showRadarLayer && <RadarTileLayer path={activeRadarPath} />}
 
           {/* Main User Pin */}
           <Marker position={[lat, lon]} icon={userPinIcon}>

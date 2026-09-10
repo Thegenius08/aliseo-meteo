@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, Heart, MapPin, Trash2, Plus } from 'lucide-react';
+import useLockBodyScroll from '../hooks/useLockBodyScroll';
 
 export default function FavoritesModal({
   isOpen,
@@ -10,6 +11,7 @@ export default function FavoritesModal({
   currentLocation,
   onAddCurrentToFavorites
 }) {
+  useLockBodyScroll(isOpen);
   if (!isOpen) return null;
 
   const isCurrentInFavs = favorites.some(
@@ -17,8 +19,8 @@ export default function FavoritesModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-2xl animate-in fade-in duration-200">
-      <div className="liquid-glass border border-white/20 rounded-[2.5rem] max-w-md w-full shadow-2xl p-6 md:p-7 space-y-5 bg-slate-900/90">
+    <div className="modal-backdrop bg-slate-950/85 backdrop-blur-2xl animate-in fade-in duration-200">
+      <div className="liquid-glass modal-panel border border-white/20 rounded-[2.5rem] max-w-md w-full custom-scrollbar shadow-2xl p-6 md:p-7 space-y-5 bg-slate-900/90">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-white/10">
           <div className="flex items-center space-x-2.5">
@@ -33,7 +35,8 @@ export default function FavoritesModal({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-white/10 text-slate-300 hover:text-white hover:bg-white/20 transition"
+            aria-label="Chiudi preferiti"
+            className="p-2 rounded-full bg-white/10 text-slate-300 hover:text-white hover:bg-white/20 transition min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <X size={18} />
           </button>

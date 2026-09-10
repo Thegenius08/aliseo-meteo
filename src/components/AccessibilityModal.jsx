@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import useLockBodyScroll from '../hooks/useLockBodyScroll';
 import {
   X,
   Accessibility,
@@ -67,6 +68,7 @@ function Toggle({ checked, onChange, label, description, icon: Icon, ariaLabel }
 }
 
 export default function AccessibilityModal({ isOpen, onClose, settings, onChange, onReset }) {
+  useLockBodyScroll(isOpen);
   const closeRef = useRef(null);
   const activeCount = countActiveA11y(settings);
 
@@ -100,7 +102,7 @@ export default function AccessibilityModal({ isOpen, onClose, settings, onChange
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-2xl"
+      className="modal-backdrop bg-slate-950/85 backdrop-blur-2xl"
       role="presentation"
       onClick={onClose}
     >
@@ -109,7 +111,7 @@ export default function AccessibilityModal({ isOpen, onClose, settings, onChange
         aria-modal="true"
         aria-labelledby="a11y-title"
         aria-describedby="a11y-desc"
-        className="liquid-glass border border-white/20 rounded-[2rem] max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scrollbar shadow-2xl p-5 md:p-7 space-y-5 bg-slate-900/90"
+        className="liquid-glass modal-panel border border-white/20 rounded-[2rem] max-w-2xl w-full custom-scrollbar shadow-2xl p-5 md:p-7 space-y-5 bg-slate-900/90"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

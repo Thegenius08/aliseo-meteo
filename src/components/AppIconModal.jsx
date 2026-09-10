@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
+import useLockBodyScroll from '../hooks/useLockBodyScroll';
 import { X, Palette, RotateCcw, Check } from 'lucide-react';
 import { APP_ICON_OPTIONS, APP_ICON_THEMES, getAppIconDef, getAppIconTheme } from '../services/appIcon';
 
 export default function AppIconModal({ isOpen, onClose, value, onChange, onReset }) {
+  useLockBodyScroll(isOpen);
   const closeRef = useRef(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export default function AppIconModal({ isOpen, onClose, value, onChange, onReset
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-2xl"
+      className="modal-backdrop bg-slate-950/85 backdrop-blur-2xl"
       role="presentation"
       onClick={onClose}
     >
@@ -37,7 +39,7 @@ export default function AppIconModal({ isOpen, onClose, value, onChange, onReset
         aria-modal="true"
         aria-labelledby="appicon-title"
         aria-describedby="appicon-desc"
-        className="liquid-glass border border-white/20 rounded-[2rem] max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scrollbar shadow-2xl p-5 md:p-7 space-y-5 bg-slate-900/90"
+        className="liquid-glass modal-panel border border-white/20 rounded-[2rem] max-w-2xl w-full custom-scrollbar shadow-2xl p-5 md:p-7 space-y-5 bg-slate-900/90"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
