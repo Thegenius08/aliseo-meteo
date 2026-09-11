@@ -12,7 +12,7 @@
     "legacy:build": "vite build",
     "legacy:sync": "node scripts/sync-www-legacy.cjs",
     "legacy:prepare": "cordova prepare ios",
-    "legacy:platform": "cordova platform add ios@5.1.1 --save",
+    "legacy:platform": "cordova platform add cordova-ios@5.1.1 --save",
     "legacy:build-ios": "cordova build ios",
     "legacy:full": "npm run legacy:build && npm run legacy:sync && npm run legacy:prepare"
   },
@@ -33,7 +33,7 @@
     "@vitejs/plugin-react": "~2.2.0",
     "autoprefixer": "~10.4.16",
     "cordova": "~8.1.2",
-    "cordova-ios": "~5.1.1",
+    "cordova-ios": "5.1.1",
     "postcss": "~8.4.32",
     "sharp": "~0.30.7",
     "tailwindcss": "~3.3.6",
