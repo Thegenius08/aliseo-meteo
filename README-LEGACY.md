@@ -37,3 +37,7 @@ npm run legacy:build-ios
 - Service Worker e Web Push disabilitati dentro Cordova (iOS 12 WKWebView non li supporta): restano banner in-app e notifiche ad app aperta.
 - Geolocalizzazione via `cordova-plugin-geolocation`.
 - `ios/` di Capacitor ignorato in questa branch.
+- Esegui `legacy:platform` e `legacy:prepare` SOLO sull'iMac (Node 14/npm 6):
+  Cordova 8 passa `--production` a npm e gli npm moderni (7+) lo leggono come
+  `--omit=dev`, cancellando i devDependencies. Se la cartella contiene già un
+  `node_modules` della `main`, cancellalo prima o parti da un clone fresco.
