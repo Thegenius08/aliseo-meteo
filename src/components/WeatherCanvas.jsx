@@ -9,6 +9,15 @@ function getSolarMinutes(value, fallback) {
   return Number.isNaN(date.getTime()) ? fallback : date.getHours() * 60 + date.getMinutes();
 }
 
+// Profili di rendering per livello di potenza del dispositivo:
+// high = tutto al massimo, medium = DPR e particelle ridotti,
+// low = niente luci additive né ombre sfocate (i colli di bottiglia su mobile)
+const QUALITY_PROFILES = {
+  high: { dprCap: 2, particles: 1.0, glow: true, rays: 1 },
+  medium: { dprCap: 1.5, particles: 0.75, glow: true, rays: 0.7 },
+  low: { dprCap: 1, particles: 0.45, glow: false, rays: 0.4 }
+};
+
 /**
  * Motore Canvas Atmosferico Cinematografico HD con Animazioni Avanzate:
  * - Rendering HiDPI a DevicePixelRatio (max 2x): nitido su display Retina
@@ -25,7 +34,8 @@ export default function WeatherCanvas({
   sunrise = null,
   sunset = null,
   timezone = 'auto',
-  reducedMotion = false
+  reducedMotion = false,
+  quality = 'high'
 }) {
   const canvasRef = useRef(null);
 
@@ -69,9 +79,10 @@ export default function WeatherCanvas({
     const ctx = canvas.getContext('2d');
     let animationFrameId;
 
-    // Alta definizione: rendering a DevicePixelRatio (max 2x) così su Retina
-    // non si vede più la sfocatura da upscaling. La logica resta in pixel CSS.
-    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    // Alta definizione adattiva: rendering a DevicePixelRatio limitato dal
+    // profilo di potenza (2x su top di gamma, 1x sui vecchi). Logica in pixel CSS.
+    const profile = QUALITY_PROFILES[quality] || QUALITY_PROFILES.high;
+    const DPR = Math.min(window.devicePixelRatio || 1, profile.dprCap);
     let width = window.innerWidth;
     let height = window.innerHeight;
 
@@ -84,8 +95,9 @@ export default function WeatherCanvas({
     }
     fitCanvas();
 
-    // Fattore qualità adattivo: più particelle su schermi grandi, meno sui piccoli
-    const qualityScale = () => Math.min(1.35, Math.max(0.65, (width * height) / (1440 * 900)));
+    // Fattore qualità adattivo: più particelle su schermi grandi, meno sui piccoli,
+    // ulteriormente scalato dal profilo di potenza del dispositivo
+    const qualityScale = () => Math.min(1.35, Math.max(0.65, (width * height) / (1440 * 900))) * profile.particles;
 
     const timePhase = getTimePhase();
 
@@ -250,9 +262,10 @@ export default function WeatherCanvas({
           });
         }
 
-        for (let i = 0; i < 12; i++) {
+        const rayCount = Math.max(4, Math.round(12 * profile.rays));
+        for (let i = 0; i < rayCount; i++) {
           volumetricRays.push({
-            angle: (i * Math.PI) / 6,
+            angle: (i * Math.PI * 2) / rayCount,
             length: Math.random() * 380 + 260,
             opacity: Math.random() * 0.13 + 0.04,
             width: Math.random() * 22 + 14,
@@ -316,6 +329,8 @@ export default function WeatherCanvas({
     }
 
     let frame = 0;
+    // Su profilo basso niente luci additive né ombre sfocate (costosissime su vecchie GPU)
+    const useGlow = profile.glow;
 
     function drawAtmosphericDepth() {
       const skyGlow = ctx.createLinearGradient(0, 0, 0, height);
