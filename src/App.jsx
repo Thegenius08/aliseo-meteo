@@ -29,6 +29,7 @@ import {
   updatePushLocation,
   disablePush,
 } from './services/pushClient';
+import { notificationCapability } from './services/iosSupport';
 import {
   resolveQuality,
   applyPerfClass,
@@ -162,6 +163,8 @@ export default function App() {
   const [alertsEnabled, setAlertsEnabledState] = useState(() => isAlertsEnabled());
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermission());
   const [alertsBlocked, setAlertsBlocked] = useState(false);
+  // Guida iOS: 'ios-too-old' | 'ios-needs-install' | 'unsupported' | null
+  const [alertsNotice, setAlertsNotice] = useState(null);
 
   // Allerte derivate dal consenso già scaricato (segue il GPS da solo)
   const activeAlerts = useMemo(() => deriveAlerts(weatherData), [weatherData]);
@@ -169,12 +172,23 @@ export default function App() {
   // Un solo gesto: alla prima attivazione chiede il permesso, poi resta tutto da solo.
   // In più iscrive il dispositivo al Web Push (se push-server raggiungibile e HTTPS):
   // da lì gli avvisi gravi arrivano anche a web app chiusa.
+  // Su iOS senza notifiche di sistema (15.x o non installata) attiva comunque
+  // il banner in-app — che funziona sempre — e spiega come sbloccare il resto.
   const handleToggleAlerts = useCallback(async () => {
     if (alertsEnabled) {
       setAlertsEnabled(false);
       setAlertsEnabledState(false);
       setAlertsBlocked(false);
+      setAlertsNotice(null);
       disablePush();
+      return;
+    }
+    const cap = notificationCapability();
+    if (cap.level !== 'full') {
+      setAlertsEnabled(true);
+      setAlertsEnabledState(true);
+      setAlertsBlocked(false);
+      setAlertsNotice(cap.reason);
       return;
     }
     const perm = await requestNotificationPermission();
@@ -183,6 +197,7 @@ export default function App() {
       setAlertsEnabled(true);
       setAlertsEnabledState(true);
       setAlertsBlocked(false);
+      setAlertsNotice(null);
       ensurePushSubscription(locationRef.current);
     } else {
       // Permesso negato o finestra chiusa: resta spento e spiega come sbloccarlo
@@ -421,9 +436,17 @@ export default function App() {
   }, [alertsEnabled, location]);
 
   // Se l'utente cambia il permesso dalle impostazioni del browser mentre è via,
-  // al ritorno lo rileggiamo senza rifare controlli inutili
+  // al ritorno lo rileggiamo senza rifare controlli inutili. Se nel frattempo
+  // le notifiche risultano concesse, gli avvisi guida non servono più.
   useEffect(() => {
-    const syncPerm = () => setNotifPermission(getNotificationPermission());
+    const syncPerm = () => {
+      const perm = getNotificationPermission();
+      setNotifPermission(perm);
+      if (perm === 'granted') {
+        setAlertsBlocked(false);
+        setAlertsNotice(null);
+      }
+    };
     const handlePermVisibility = () => {
       if (document.visibilityState === 'visible') syncPerm();
     };
@@ -595,6 +618,35 @@ export default function App() {
                   <button
                     onClick={() => setAlertsBlocked(false)}
                     aria-label="Nascondi avviso notifiche bloccate"
+                    className="px-3 py-1.5 rounded-xl bg-slate-900/60 border border-white/20 text-slate-100 font-bold hover:bg-slate-800 transition min-h-[36px]"
+                  >
+                    OK
+                  </button>
+                </div>
+              )}
+
+              {/* Guida iOS: niente notifiche di sistema qui, ma banner sempre attivi */}
+              {alertsNotice && !alertsBlocked && (
+                <div
+                  role="status"
+                  className="liquid-glass p-3.5 sm:p-4 rounded-2xl border-sky-400/50 bg-sky-500/10 flex items-start gap-2.5 text-xs text-sky-100"
+                >
+                  <AlertCircle size={17} className="text-sky-300 flex-shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <strong className="text-sky-200">Allerte attive qui nell&apos;app.</strong>{' '}
+                    {alertsNotice === 'ios-too-old' && (
+                      <>Su iOS 15 e precedenti le notifiche di sistema non esistono per nessuno: aggiorna a iOS 16.4+ per riceverle a schermo spento.</>
+                    )}
+                    {alertsNotice === 'ios-needs-install' && (
+                      <>Per riceverle a schermo spento: Safari → Condividi → Aggiungi alla schermata Home, riapri l&apos;app da lì e ritocca Allerte.</>
+                    )}
+                    {alertsNotice === 'unsupported' && (
+                      <>Questo browser non supporta le notifiche di sistema: gli avvisi restano visibili qui dentro.</>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setAlertsNotice(null)}
+                    aria-label="Nascondi avviso"
                     className="px-3 py-1.5 rounded-xl bg-slate-900/60 border border-white/20 text-slate-100 font-bold hover:bg-slate-800 transition min-h-[36px]"
                   >
                     OK

@@ -5,8 +5,10 @@ import {
   reverseGeocode,
   getRecentLocations,
   fetchCurrentGpsLocation,
+  getLastGpsError,
   isAutoGpsEnabled
 } from '../services/weatherApi';
+import { gpsErrorGuidance } from '../services/iosSupport';
 
 export default function SearchBar({ onSelectLocation, currentLocation }) {
   const [query, setQuery] = useState('');
@@ -66,7 +68,7 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
       onSelectLocation(loc);
       setIsOpen(false);
     } else {
-      alert('Impossibile accedere alla posizione GPS. Verifica i permessi di localizzazione nelle impostazioni del tuo browser o telefono.');
+      alert(gpsErrorGuidance(getLastGpsError()));
     }
   };
 

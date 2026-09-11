@@ -103,10 +103,14 @@ Il repository include già i file `.replit` e `replit.nix`.
 
 ## 📱 Avvio su iPhone (PWA Standalone come App Nativa)
 
-1. Apri l'app su **Safari** da iPhone.
+1. Apri l'app su **Safari** da iPhone (**HTTPS obbligatorio**: su `http://` GPS e notifiche sono bloccati da Apple).
 2. Tocca il tasto **Condividi** (quadrato con freccia verso l'alto).
 3. Seleziona **"Aggiungi alla schermata Home"**.
 4. L'app verrà installata sulla schermata principale e si avvierà a schermo intero senza barre del browser, esattamente come un'app `.ipa` nativa.
+
+**Posizione su iPhone**: Impostazioni → Privacy e sicurezza → Localizzazione (attiva) → Safari → consenti. Al primo fix all'aperto con rete attiva, con retry automatico se è lento.
+
+**Notifiche su iPhone**: funzionano solo da **iOS 16.4+** e solo nell'app **installata da Home** (limite Apple, vale per tutti i siti). Su iOS 15 e precedenti le notifiche di sistema non esistono: l'app attiva comunque gli avvisi visibili dentro le pagine e ti guida da sola in base al tuo caso.
 
 ---
 

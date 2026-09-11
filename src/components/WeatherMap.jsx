@@ -227,7 +227,7 @@ function WindCanvasOverlay({ windSpeed = 14, windDirection = 220, active = true 
   );
 }
 
-const GRID_SIDE = 7; // 7x7 = 49 celle in UNA sola chiamata multi-coordinate
+const GRID_SIDE = 8; // 8x8 = 64 celle in UNA sola chiamata multi-coordinate
 
 function gridNowWall(timezone) {
   try {
@@ -343,8 +343,9 @@ function CloudGridController({ timezone, onGrid }) {
 }
 
 /**
- * Canvas nubi: sbuffi bianchi (alpha = copertura %) + cuore azzurro dove
- * piove davvero. Sempre dati veri, mai tile d'errore: è la prima cosa visibile.
+ * Canvas nubi su base CHIARA: sbuffi grigio-ardesia (alpha = copertura %)
+ * con nucleo denso sopra il 70%, + cuore blu intenso dove piove davvero.
+ * Sempre dati veri, mai tile d'errore: è la prima cosa visibile.
  */
 function CloudGridCanvas({ grid }) {
   const canvasRef = useRef(null);
@@ -361,30 +362,48 @@ function CloudGridCanvas({ grid }) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    const cellR = Math.max(20, (w / GRID_SIDE) * 0.9);
+    const cellR = Math.max(20, (w / GRID_SIDE) * 1.0);
     grid.cells.forEach((c) => {
       const p = grid.map.latLngToContainerPoint([c.lat, c.lon]);
       if (p.x < -cellR || p.y < -cellR || p.x > w + cellR || p.y > h + cellR) return;
 
-      const cloudA = Math.min(0.6, ((c.cloud || 0) / 100) * 0.6);
-      if (cloudA > 0.03) {
+      const cover = c.cloud || 0;
+      const cloudA = Math.min(0.62, (cover / 100) * 0.62);
+      if (cloudA > 0.02) {
+        // Sbuffo principale grigio-ardesia ben visibile sul chiaro
         const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cellR);
-        g.addColorStop(0, `rgba(255, 255, 255, ${cloudA})`);
-        g.addColorStop(0.7, `rgba(226, 232, 240, ${cloudA * 0.5})`);
-        g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        g.addColorStop(0, `rgba(100, 116, 139, ${cloudA})`);
+        g.addColorStop(0.65, `rgba(100, 116, 139, ${cloudA * 0.55})`);
+        g.addColorStop(1, 'rgba(100, 116, 139, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(p.x, p.y, cellR, 0, Math.PI * 2);
         ctx.fill();
+        // Nucleo denso per cieli molto coperti
+        if (cover >= 70) {
+          const core = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cellR * 0.55);
+          core.addColorStop(0, 'rgba(51, 65, 85, 0.5)');
+          core.addColorStop(1, 'rgba(51, 65, 85, 0)');
+          ctx.fillStyle = core;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, cellR * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Filo chiaro sul bordo per staccare dallo sfondo
+        ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.5, cloudA)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, cellR * 0.82, 0, Math.PI * 2);
+        ctx.stroke();
       }
-      if ((c.precip || 0) > 0.1) {
-        const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cellR * 0.75);
-        g2.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
-        g2.addColorStop(0.6, 'rgba(59, 130, 246, 0.25)');
-        g2.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      if ((c.precip || 0) > 0.05) {
+        const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cellR * 0.7);
+        g2.addColorStop(0, 'rgba(37, 99, 235, 0.7)');
+        g2.addColorStop(0.6, 'rgba(59, 130, 246, 0.35)');
+        g2.addColorStop(1, 'rgba(59, 130, 246, 0)');
         ctx.fillStyle = g2;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, cellR * 0.75, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, cellR * 0.7, 0, Math.PI * 2);
         ctx.fill();
       }
     });

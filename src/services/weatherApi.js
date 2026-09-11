@@ -302,16 +302,36 @@ export function setAutoGpsEnabled(enabled) {
   }
 }
 
-export function getCurrentGpsPosition(options = { timeout: 10000, enableHighAccuracy: false, maximumAge: 300000 }) {
+function getCurrentGpsPositionOnce(options) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      return reject(new Error('Geolocalizzazione non supportata dal dispositivo'));
+      const err = new Error('Geolocalizzazione non supportata dal dispositivo');
+      err.code = 0;
+      return reject(err);
     }
     navigator.geolocation.getCurrentPosition(resolve, reject, options);
   });
 }
 
+export async function getCurrentGpsPosition(options = { timeout: 12000, enableHighAccuracy: false, maximumAge: 300000 }) {
+  try {
+    return await getCurrentGpsPositionOnce(options);
+  } catch (err) {
+    // Timeout al primo fix (classico su iOS): un solo retry più lungo prima di mollare
+    if (err && err.code === 3) {
+      return getCurrentGpsPositionOnce({ ...options, timeout: 25000, maximumAge: 600000 });
+    }
+    throw err;
+  }
+}
+
+let lastGpsError = null;
+export function getLastGpsError() {
+  return lastGpsError;
+}
+
 export async function fetchCurrentGpsLocation(silently = false) {
+  lastGpsError = null;
   try {
     const pos = await getCurrentGpsPosition();
     const loc = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
@@ -320,6 +340,7 @@ export async function fetchCurrentGpsLocation(silently = false) {
     saveActiveLocation(loc);
     return loc;
   } catch (err) {
+    lastGpsError = err;
     if (!silently) console.warn('Impossibile ottenere la posizione GPS:', err);
     if (err.code === 1) {
       // Codice 1 = Permesso negato dall'utente
