@@ -1,6 +1,6 @@
 # 🌦️ MeteoConsensus by Fvma
 
-> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 20 centri meteorologici mondiali, europei ed italiani. Versione 2.0.0-beta.**
+> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 21 centri meteorologici mondiali, europei ed italiani, con pesi per-skill e probabilità ensemble calibrata.**
 
 [![React](https://img.shields.io/badge/React-19-blue.svg)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF.svg)](https://vitejs.dev/)
@@ -12,27 +12,30 @@
 
 ## ✨ Funzionalità Principali
 
-- **🧠 Motore Statistico di Consenso su 20 Modelli (v2.0.0-beta)**:
-  - 🇮🇹 **3BMeteo** (Sintesi COSMO/ECMWF ad alta risoluzione per microclimi italiani, 10%)
-  - 🇮🇹 **Aeronautica Militare** (Modello COSMO-IT ad altissima risoluzione orografica, 9%)
-  - 🇪🇺 **ECMWF IFS 0.25°** (European Centre, gold standard, 10%)
-  - 🇪🇺 **ECMWF AIFS** (Modello AI/ML ECMWF, 6%)
+- **🧠 Motore Statistico di Consenso su 21 Modelli con pesi per-skill**:
+  - 🇮🇹 **3BMeteo** (Sintesi COSMO/ECMWF ad alta risoluzione per microclimi italiani, 9%)
+  - 🇮🇹 **Aeronautica Militare** (Modello COSMO-IT ad altissima risoluzione orografica, 8%)
+  - 🇮🇹 **ItaliaMeteo ARPAE ICON 2I** (Modello operativo italiano 2km, solo Italia 3 giorni, 7%)
+  - 🇪🇺 **ECMWF IFS 0.25°** (European Centre, gold standard, 9%)
+  - 🇪🇺 **ECMWF AIFS** (Modello AI/ML ECMWF, 5%)
   - 🇩🇪 **ICON-EU 7km** (DWD Europa, 8%)
   - 🇩🇪 **ICON-D2 2.1km** (DWD scala convettiva, 5%)
   - 🇩🇪 **ICON Global 13km** (DWD Globale, 4%)
   - 🇩🇪 **ICON Seamless** (DWD best-available, 5%)
   - 🇺🇸 **NOAA GFS Seamless** (USA, 4%)
-  - 🇺🇸 **NOAA GFS Global** (USA, 6%)
+  - 🇺🇸 **NOAA GFS Global** (USA, 5%)
   - 🇫🇷 **Météo-France Seamless** (AROME/ARPEGE, 4%)
-  - 🇫🇷 **MF ARPEGE World** (Globale francese, 5%)
+  - 🇫🇷 **MF ARPEGE World** (Globale francese, 4%)
   - 🇨🇦 **CMC GEM Seamless** (Canada, 3%)
   - 🇨🇦 **CMC GEM Global** (Canada, 3%)
-  - 🇬🇧 **UKMO** (UK Met Office, 4%)
+  - 🇬🇧 **UKMO** (UK Met Office, 3%)
   - 🇳🇱 **KNMI Harmonie-AROME** (Paesi Bassi 2.5km, 3%)
   - 🇩🇰 **DMI Harmonie** (Danimarca, 3%)
   - 🇳🇴 **MET Norway** (Norvegia 2.5km, 3%)
   - 🇯🇵 **JMA** (Giappone, 3%)
   - 🇨🇳 **CMA GRAPES** (Cina, 2%)
+- **⏱️ Nowcast precipitazioni al quarto d'ora**: serie a 15 minuti (ICON-D2/AROME/HRRR) + consenso 21 modelli per sapere esattamente quando inizia e finisce pioggia, grandine o neve — conto alla rovescia live, intensità, mm totali, cm di neve, quota neve, CAPE e % di modelli d'accordo.
+- **🎯 Precisione maniacale**: pioggia/rovesci/neve separati, CAPE convettivo, quota dello zero termico, visibilità per la nebbia, pesi per-skill (convettivi ×1.7 sulla pioggia, ECMWF ×1.3 sulle temperature), probabilità calibrata sulla frazione di modelli bagnati e allerte in scala Protezione Civile (🟡/🟠/🔴).
 - **🪟 Design Apple "Liquid Glass" (visionOS & iOS 26)**:
   - Trasparenze profonde, sfocatura a `60px`, saturazione al `250%` e riflessi speculari prismatici.
   - Testo ad altissimo contrasto leggibile in qualsiasi condizione atmosferica.
@@ -132,6 +135,26 @@ solo e il server ricontrolla Open-Meteo ogni 30 minuti per le zone iscritte,
 seguendo anche gli spostamenti GPS. Requisiti: sito su **HTTPS** (o localhost)
 e, su iPhone, app installata da Home con iOS 16.4+. Senza server attivo,
 restano comunque banner in-app e notifiche ad app aperta.
+
+---
+
+## 🔒 Privacy
+
+Nessun account, nessun tracciamento, niente analytics o pubblicità. La
+posizione resta nel browser (localStorage) e viene trasmessa solo ai fornitori
+necessari al servizio: Open-Meteo (previsioni), BigDataCloud (nome località
+dal GPS). Le iscrizioni push vivono solo sul tuo push-server e si cancellano
+disattivando le Allerte. Dettagli completi nel pannello "Privacy e dati"
+nel footer dell'app.
+
+## ⚖️ Licenze e attribuzioni
+
+App in licenza MIT (vedi `LICENSE`). Dati meteo © Open-Meteo.com (CC BY 4.0,
+solo uso non commerciale — se monetizzi l'app serve il piano commerciale
+Open-Meteo); radar © RainViewer (gratuito non commerciale con attribuzione);
+mappe chiare © Esri (uso gratuito con attribuzione); font Plus Jakarta Sans (OFL). Tutte le dipendenze npm sono
+a licenza permissiva (MIT/BSD/ISC/Apache-2.0/MPL-2.0; react-leaflet adotta
+la licenza etica Hippocratic-2.1, compatibile con quest'uso personale).
 
 ---
 

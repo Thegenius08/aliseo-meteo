@@ -25,10 +25,10 @@ export default function ModelComparison({ current, unit = 'C', onOpenInfo }) {
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <h3 className="font-black text-white text-xs sm:text-sm md:text-base tracking-tight text-contrast">
-                  Confronto 20 Fonti Meteo
+                  Confronto 21 Fonti Meteo
                 </h3>
                 <span className="text-[10px] px-2 py-0.2 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/50 uppercase font-black shadow-sm">
-                  20 Centri
+                  21 Centri
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-300 font-medium text-contrast-subtle line-clamp-1">
@@ -52,7 +52,7 @@ export default function ModelComparison({ current, unit = 'C', onOpenInfo }) {
         <button
           onClick={onOpenInfo}
           className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/60 hover:bg-sky-600/30 border border-white/15 text-slate-300 hover:text-white transition text-xs font-bold flex-shrink-0"
-          title="Guida ai 20 modelli"
+          title="Guida ai 21 modelli"
         >
           <HelpCircle size={15} />
         </button>
@@ -196,7 +196,7 @@ export default function ModelComparison({ current, unit = 'C', onOpenInfo }) {
               className="text-xs font-bold text-slate-300 hover:text-white px-3 py-1 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-white/15 transition flex items-center gap-1"
             >
               <ChevronUp size={14} />
-              <span>Nascondi dettaglio 20 modelli</span>
+              <span>Nascondi dettaglio 21 modelli</span>
             </button>
           </div>
         </div>

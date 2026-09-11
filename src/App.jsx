@@ -14,7 +14,10 @@ import ModelInfoModal from './components/ModelInfoModal';
 import FavoritesModal from './components/FavoritesModal';
 import AccessibilityModal from './components/AccessibilityModal';
 import AppIconModal from './components/AppIconModal';
+import PrivacyModal from './components/PrivacyModal';
 import AlertsBanner from './components/AlertsBanner';
+import PrecipNowcast from './components/PrecipNowcast';
+import { processMinutely15Consensus } from './services/statisticalEngine';
 import {
   deriveAlerts,
   getNotificationPermission,
@@ -26,6 +29,11 @@ import {
   updatePushLocation,
   disablePush,
 } from './services/pushClient';
+import {
+  resolveQuality,
+  applyPerfClass,
+  detectDeviceTier,
+} from './services/perfQuality';
 import {
   getA11ySettings,
   saveA11ySettings,
@@ -41,6 +49,7 @@ import {
 } from './services/appIcon';
 import {
   fetchMultiModelForecast,
+  fetchMinutely15,
   fetchAirQuality,
   getSavedActiveLocation,
   saveActiveLocation,
@@ -108,6 +117,7 @@ export default function App() {
   const [isA11yOpen, setIsA11yOpen] = useState(false);
   const [a11y, setA11y] = useState(() => getA11ySettings());
   const [isIconOpen, setIsIconOpen] = useState(false);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [appIcon, setAppIcon] = useState(() => getAppIcon());
 
   // Applica icona app (Navbar + favicon) e persistila
@@ -137,6 +147,16 @@ export default function App() {
   const handleA11yReset = useCallback(() => {
     setA11y(resetA11ySettings());
   }, []);
+
+  // Qualità grafica adattiva: rilevata una volta dal dispositivo, poi l'utente
+  // può forzarla da Accessibilità (a11y.quality). Canvas e CSS seguono da soli.
+  const deviceTier = useMemo(() => detectDeviceTier(), []);
+  const [gfxTier, setGfxTier] = useState('high');
+  useEffect(() => {
+    const tier = resolveQuality(a11y.quality);
+    setGfxTier(tier);
+    applyPerfClass(tier);
+  }, [a11y.quality]);
 
   // --- Avvisi allerta meteo sulla posizione attuale ---
   const [alertsEnabled, setAlertsEnabledState] = useState(() => isAlertsEnabled());
@@ -181,11 +201,14 @@ export default function App() {
     setError(null);
 
     try {
-      const [forecast, aqi] = await Promise.all([
+      const [forecast, aqi, minutelyRaw] = await Promise.all([
         fetchMultiModelForecast(loc.latitude, loc.longitude, loc.timezone || 'auto'),
-        fetchAirQuality(loc.latitude, loc.longitude, loc.timezone || 'auto')
+        fetchAirQuality(loc.latitude, loc.longitude, loc.timezone || 'auto'),
+        // Serie 15-min per il nowcast: mai bloccante (null = precisione oraria)
+        fetchMinutely15(loc.latitude, loc.longitude, loc.timezone || 'auto')
       ]);
 
+      forecast.minutely15 = processMinutely15Consensus(minutelyRaw);
       setWeatherData(forecast);
       setAirQuality(aqi);
     } catch (err) {
@@ -487,6 +510,7 @@ export default function App() {
         sunset={sunset}
         timezone={location?.timezone}
         reducedMotion={a11y.reduceMotion}
+        quality={gfxTier}
       />
       {/* Grana filmica sopra lo sfondo (sotto i contenuti), effetto cinema */}
       <div className="film-grain" aria-hidden="true" />
@@ -531,10 +555,10 @@ export default function App() {
               </div>
               <div className="text-center space-y-1 px-4">
                 <h3 className="font-extrabold text-base sm:text-lg text-white">
-                  Consenso Statistico 20 Fonti in Corso...
+                  Consenso Statistico 21 Fonti in Corso...
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Interrogazione di 3BMeteo, Aeronautica Militare, ECMWF, ECMWF-AIFS, ICON, GFS, Météo-France, UKMO, KNMI, JMA...
+                  Interrogazione di 3BMeteo, Aeronautica Militare, ItaliaMeteo 2km, ECMWF, ICON, GFS, Météo-France, UKMO, KNMI, JMA...
                 </p>
               </div>
             </div>
@@ -611,7 +635,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Row 2: 20-Model Direct Comparison Matrix (Richiudibile e Compatto) */}
+              {/* Row 2: 21-Model Direct Comparison Matrix (Richiudibile e Compatto) */}
               <ModelComparison
                 current={weatherData?.current}
                 unit={unit}
@@ -624,6 +648,14 @@ export default function App() {
                 daily={weatherData?.daily}
                 unit={unit}
                 timezone={location?.timezone}
+              />
+
+              {/* Row 3b: Nowcast precipitazioni al quarto d'ora (pioggia/grandine/neve) */}
+              <PrecipNowcast
+                hourly={weatherData?.hourly}
+                minutely15={weatherData?.minutely15}
+                timezone={location?.timezone}
+                locationName={location?.label || location?.name || ''}
               />
 
               {/* Row 4: Multi-Model Interactive Chart */}
@@ -647,6 +679,11 @@ export default function App() {
                     location={location}
                     current={weatherData?.current}
                     unit={unit}
+                    timezone={location?.timezone}
+                    hasPrecip={
+                      (weatherData?.current?.precipitationProbability || 0) >= 40 ||
+                      (weatherData?.current?.precipitation || 0) > 0.2
+                    }
                   />
                 </div>
               </div>
@@ -673,12 +710,13 @@ export default function App() {
                   Beta
                 </span>
               </span>
-              <span className="text-slate-300 text-xs">Motore Statistico su 20 Centri Meteorologici (2 🇮🇹 + 12 🇪🇺 + 6 🌍)</span>
+              <span className="text-slate-300 text-xs">Motore Statistico su 21 Centri Meteorologici (3 🇮🇹 + 12 🇪🇺 + 6 🌍)</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-400">
               <span>🇮🇹 3B Meteo</span>
               <span>🇮🇹 Aeronautica Militare</span>
+              <span>🇮🇹 ItaliaMeteo ARPAE 2km</span>
               <span>🇪🇺 ECMWF IFS 0.25°</span>
               <span>🇪🇺 ECMWF AIFS</span>
               <span>🇩🇪 ICON Seamless</span>
@@ -699,10 +737,24 @@ export default function App() {
               <span>🇨🇳 CMA GRAPES</span>
             </div>
 
-            <div className="pt-3 border-t border-white/10 w-full flex items-center justify-center">
-              <span className="text-sm font-black bg-gradient-to-r from-sky-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent tracking-widest uppercase animate-pulse-slow">
-                by Fvma
-              </span>
+            <div className="pt-3 border-t border-white/10 w-full flex flex-col items-center gap-2">
+              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                Dati meteo: <a className="underline underline-offset-2 hover:text-sky-300" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
+                {' '}• Radar: <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer">RainViewer</a>
+                {' '}• Mappe: <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a>
+                {' '}• Geocoding: BigDataCloud
+              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setIsPrivacyOpen(true)}
+                  className="text-[11px] font-bold text-slate-300 underline underline-offset-2 hover:text-white transition min-h-[32px] px-2"
+                >
+                  Privacy e dati
+                </button>
+                <span className="text-sm font-black bg-gradient-to-r from-sky-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent tracking-widest uppercase animate-pulse-slow">
+                  by Fvma
+                </span>
+              </div>
             </div>
           </div>
         </footer>
@@ -732,6 +784,7 @@ export default function App() {
         settings={a11y}
         onChange={handleA11yChange}
         onReset={handleA11yReset}
+        detectedQuality={deviceTier}
       />
 
       {/* App Icon Modal */}
@@ -741,6 +794,12 @@ export default function App() {
         value={appIcon}
         onChange={handleAppIconChange}
         onReset={handleAppIconReset}
+      />
+
+      {/* Privacy Modal */}
+      <PrivacyModal
+        isOpen={isPrivacyOpen}
+        onClose={() => setIsPrivacyOpen(false)}
       />
     </div>
   );

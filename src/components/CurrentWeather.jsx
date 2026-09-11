@@ -110,7 +110,7 @@ export default function CurrentWeather({
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
           </span>
           <span className="font-bold text-slate-100 text-contrast-subtle text-[11px] sm:text-xs">
-            Consenso 20 Fonti (3BMeteo, Aeronautica, ECMWF...)
+            Consenso 21 Fonti (3BMeteo, Aeronautica, ECMWF...)
           </span>
         </div>
 

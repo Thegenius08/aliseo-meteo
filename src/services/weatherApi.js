@@ -4,8 +4,9 @@ const GEOCODING_BASE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const WEATHER_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_BASE_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
-// Modelli effettivi da richiedere all'API Open-Meteo (18 modelli reali + 2 sintesi italiane = 20 fonti)
-// Le 2 fonti italiane (3BMeteo, Aeronautica Militare) sono sintetizzate in statisticalEngine.js da ICON-EU/ECMWF
+// Modelli effettivi da richiedere all'API Open-Meteo (19 modelli reali + 2 sintesi italiane = 21 fonti)
+// Le 2 fonti italiane (3BMeteo, Aeronautica Militare) sono sintetizzate in statisticalEngine.js da ICON-EU/ECMWF.
+// ItaliaMeteo ARPAE copre solo l'Italia: altrove le sue chiavi mancano e il motore lo ignora da solo.
 const API_MODELS = [
   'ecmwf_ifs025',               // ECMWF IFS 0.25° (EU)
   'ecmwf_aifs025',              // ECMWF AI/ML model (EU)
@@ -13,6 +14,7 @@ const API_MODELS = [
   'icon_global',                // DWD ICON Global (DE)
   'icon_eu',                    // DWD ICON EU (DE)
   'icon_d2',                    // DWD ICON D2 alta risoluzione (DE)
+  'italia_meteo_arpae_icon_2i', // ItaliaMeteo ARPAE ICON 2I 2km (IT, solo Italia)
   'gfs_seamless',               // NOAA GFS Seamless (US)
   'gfs_global',                 // NOAA GFS Global (US)
   'meteofrance_seamless',       // Météo-France Seamless (FR)
@@ -134,6 +136,9 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
       'apparent_temperature',
       'precipitation_probability',
       'precipitation',
+      'rain',
+      'showers',
+      'snowfall',
       'weather_code',
       'pressure_msl',
       'surface_pressure',
@@ -141,7 +146,10 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
       'wind_speed_10m',
       'wind_direction_10m',
       'wind_gusts_10m',
-      'uv_index'
+      'uv_index',
+      'cape',
+      'freezing_level_height',
+      'visibility'
     ].join(',');
 
     const dailyParams = [
@@ -149,6 +157,9 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
       'temperature_2m_max',
       'temperature_2m_min',
       'precipitation_sum',
+      'rain_sum',
+      'showers_sum',
+      'snowfall_sum',
       'precipitation_probability_max',
       'wind_speed_10m_max',
       'sunrise',
@@ -181,6 +192,37 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
     console.error('Errore durante il recupero delle previsioni multi-modello:', err);
     throw err;
   }
+}
+
+const MINUTELY_VARS = ['temperature_2m', 'precipitation', 'weather_code'].join(',');
+
+/**
+ * Serie a 15 minuti per il nowcast di precisione (quando piove/nevica al minuto).
+ * Nativa su ICON-D2/AROME in Europa e HRRR in Nord America, interpolata altrove.
+ * Richiesta SEPARATA dal forecast principale: se fallisce (modello non supportato),
+ * torna null e l'app usa la precisione oraria — mai un errore bloccante.
+ */
+export async function fetchMinutely15(latitude, longitude, timezone = 'auto') {
+  const base = `${WEATHER_BASE_URL}?latitude=${latitude}&longitude=${longitude}` +
+    `&minutely_15=${MINUTELY_VARS}&forecast_minutely_15=96&past_minutely_15=4` +
+    `&timezone=${encodeURIComponent(timezone)}&forecast_days=3`;
+
+  // 1. Tentativo multi-modello (stesse 18 fonti del consenso)
+  try {
+    const res = await fetch(`${base}&models=${API_MODELS.join(',')}`);
+    if (res.ok) return await res.json();
+  } catch (e) {
+    console.warn('Minutely15 multi-modello non riuscito, provo best-match:', e?.message || e);
+  }
+
+  // 2. Fallback best-match (serie singola di consenso automatico)
+  try {
+    const res = await fetch(base);
+    if (res.ok) return await res.json();
+  } catch (e) {
+    console.warn('Minutely15 non disponibile:', e?.message || e);
+  }
+  return null;
 }
 
 /**

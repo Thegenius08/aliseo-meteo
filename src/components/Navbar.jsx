@@ -101,7 +101,7 @@ export default function Navbar({
                 Meteo<span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-teal-200 to-amber-200">Consensus</span>
               </span>
               <span className="hidden min-[400px]:inline-flex items-center px-1.5 sm:px-2 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-200 border border-sky-400/30 flex-shrink-0">
-                20 Fonti • Beta
+                21 Fonti • Beta
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-slate-300 font-medium hidden sm:block truncate">
@@ -148,7 +148,7 @@ export default function Navbar({
           <button
             onClick={onOpenInfo}
             className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full bg-gradient-to-r from-sky-400/25 to-indigo-500/25 hover:from-sky-400/35 hover:to-indigo-500/35 border border-sky-400/40 text-xs font-bold text-sky-200 flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 touch-manipulation select-none"
-            title="Come calcoliamo la statistica su 20 fonti"
+            title="Come calcoliamo la statistica su 21 fonti"
             aria-label="Guida algoritmo"
           >
             <HelpCircle size={15} className="flex-shrink-0" />
@@ -250,7 +250,7 @@ export default function Navbar({
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-white">Come funziona</span>
-                    <span className="block text-[11px] text-slate-300">Statistica su 20 fonti</span>
+                    <span className="block text-[11px] text-slate-300">Statistica su 21 fonti</span>
                   </span>
                 </button>
 

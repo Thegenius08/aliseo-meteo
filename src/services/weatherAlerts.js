@@ -136,7 +136,7 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
     });
   }
 
-  // 6. Nebbia (12h)
+  // 6. Nebbia (12h): da codici oppure da visibilità misurata < 1000 m
   const fog = next12.find((h) => FOG_CODES.includes(h.weatherCode));
   if (fog) {
     alerts.push({
@@ -147,6 +147,16 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       description: `Visibilità ridotta verso le ${hourLabel(fog.time)} (${dayLabel(fog.time)}). Usa i fendinebbia.`,
       code: fog.weatherCode,
       when: `${dayLabel(fog.time)} ${hourLabel(fog.time)}`.trim(),
+    });
+  } else if (current.visibility !== null && current.visibility !== undefined && current.visibility < 1000) {
+    alerts.push({
+      id: `fog_vis_${new Date().toISOString().slice(0, 10)}`,
+      type: 'fog',
+      severity: 'moderata',
+      title: 'Banchi di nebbia',
+      description: `Visibilità di ${Math.round(current.visibility)} m in questo momento. Guida con prudenza.`,
+      code: 45,
+      when: 'ora',
     });
   }
 

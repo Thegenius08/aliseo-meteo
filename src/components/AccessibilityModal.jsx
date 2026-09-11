@@ -15,8 +15,10 @@ import {
   Droplets,
   Underline,
   Focus,
+  Cpu,
 } from 'lucide-react';
 import { countActiveA11y } from '../services/accessibility';
+import { TIER_LABELS } from '../services/perfQuality';
 
 function Toggle({ checked, onChange, label, description, icon: Icon, ariaLabel }) {
   return (
@@ -67,7 +69,7 @@ function Toggle({ checked, onChange, label, description, icon: Icon, ariaLabel }
   );
 }
 
-export default function AccessibilityModal({ isOpen, onClose, settings, onChange, onReset }) {
+export default function AccessibilityModal({ isOpen, onClose, settings, onChange, onReset, detectedQuality = 'high' }) {
   useLockBodyScroll(isOpen);
   const closeRef = useRef(null);
   const activeCount = countActiveA11y(settings);
@@ -98,6 +100,14 @@ export default function AccessibilityModal({ isOpen, onClose, settings, onChange
     { id: 'normal', label: 'Normale', desc: 'Design Liquid Glass originale' },
     { id: 'high', label: 'Alto', desc: 'Testi bianchi, sfondi scuri solidi' },
     { id: 'ultra', label: 'Altissimo', desc: 'Nero/giallo, zero trasparenze' },
+  ];
+
+  const quality = settings?.quality ?? 'auto';
+  const qualityOptions = [
+    { id: 'auto', label: 'Automatica', desc: `Il telefono decide da solo (rilevato: ${TIER_LABELS[detectedQuality] || detectedQuality})` },
+    { id: 'high', label: 'Alta', desc: 'Tutti gli effetti al massimo' },
+    { id: 'medium', label: 'Media', desc: 'Meno particelle e sfocature' },
+    { id: 'low', label: 'Bassa', desc: 'Massimo risparmio batteria' },
   ];
 
   return (
@@ -248,6 +258,36 @@ export default function AccessibilityModal({ isOpen, onClose, settings, onChange
             description="Ferma canvas atmosferico, shimmer e transizioni. Rispetta anche l'impostazione di sistema."
             icon={ZapOff}
           />
+        </section>
+
+        {/* Sezione Qualità grafica */}
+        <section aria-labelledby="a11y-quality-heading" className="space-y-3">
+          <h3 id="a11y-quality-heading" className="text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
+            <Cpu size={15} className="text-teal-400" />
+            Qualità grafica
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Qualità grafica effetti">
+            {qualityOptions.map((o) => {
+              const selected = quality === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onChange({ quality: o.id })}
+                  className={`p-3 rounded-2xl border text-left transition active:scale-[0.98] min-h-[64px] ${
+                    selected
+                      ? 'bg-teal-500/20 border-teal-400/60 shadow-md'
+                      : 'bg-slate-900/60 border-white/15 hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="block font-bold text-xs sm:text-sm text-white">{o.label}</span>
+                  <span className="block text-[11px] text-slate-300 mt-0.5 leading-snug">{o.desc}</span>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         {/* Sezione Leggibilità */}

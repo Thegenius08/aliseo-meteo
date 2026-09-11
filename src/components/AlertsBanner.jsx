@@ -2,21 +2,25 @@ import React from 'react';
 import { AlertTriangle, Wind, Thermometer, MapPin } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 
+// Livelli in scala Protezione Civile: gialla / arancione / rossa
 const SEVERITY_STYLE = {
   estrema: {
-    box: 'border-rose-500/60 bg-rose-500/15',
-    pill: 'bg-rose-500 text-white border-rose-400',
-    text: 'text-rose-200',
+    box: 'border-red-500/60 bg-red-500/15',
+    pill: 'bg-red-600 text-white border-red-400',
+    text: 'text-red-200',
+    civil: '🔴 Rossa',
   },
   alta: {
-    box: 'border-amber-400/50 bg-amber-500/10',
-    pill: 'bg-amber-500 text-slate-950 border-amber-300',
-    text: 'text-amber-200',
+    box: 'border-orange-400/50 bg-orange-500/10',
+    pill: 'bg-orange-500 text-white border-orange-300',
+    text: 'text-orange-200',
+    civil: '🟠 Arancione',
   },
   moderata: {
-    box: 'border-sky-400/40 bg-sky-500/10',
-    pill: 'bg-sky-500/30 text-sky-100 border-sky-400/50',
-    text: 'text-sky-200',
+    box: 'border-yellow-400/40 bg-yellow-500/10',
+    pill: 'bg-yellow-400 text-slate-950 border-yellow-300',
+    text: 'text-yellow-200',
+    civil: '🟡 Gialla',
   },
 };
 
@@ -76,9 +80,10 @@ export default function AlertsBanner({ alerts = [], locationName = '' }) {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <strong className="text-xs sm:text-sm text-white">{alert.title}</strong>
                   <span
-                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${style.pill}`}
+                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border whitespace-nowrap ${style.pill}`}
+                    title={`Livello ${alert.severity}`}
                   >
-                    {alert.severity}
+                    {style.civil || alert.severity}
                   </span>
                   {alert.when ? (
                     <span className={`text-[11px] font-bold ${style.text}`}>{alert.when}</span>

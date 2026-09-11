@@ -1,6 +1,7 @@
-// Motore Statistico di Aggregazione e Consenso Meteorologico Avanzato (20 Fonti)
+// Motore Statistico di Aggregazione e Consenso Meteorologico Avanzato (21 Fonti)
 // Pesi calibrati: somma totale = 1.00
-// 2 fonti italiane sintetiche ad alta risoluzione + 18 modelli globali/europei da Open-Meteo
+// 3 fonti italiane (2 sintetiche + ItaliaMeteo ARPAE 2km reale) + 18 modelli globali/europei
+// Pesi differenziati per skill: TEMP_SKILL / PRECIP_SKILL / WIND_SKILL / CLOUD_SKILL
 
 export const MODEL_METADATA = {
   treb_meteo: {
@@ -10,7 +11,7 @@ export const MODEL_METADATA = {
     agency: '3B Meteo Centro Italiano',
     country: 'Italia',
     flag: '🇮🇹',
-    weight: 0.10,
+    weight: 0.09,
     color: '#0284C7',
     description: 'Specializzato nella micro-orografia italiana, catena appenninica, Alpi e coste tirreniche/adriatiche.',
     resolution: '~2.5 km (High-Res Italia)'
@@ -22,7 +23,7 @@ export const MODEL_METADATA = {
     agency: 'Servizio Meteorologico AM (COSMO-IT)',
     country: 'Italia',
     flag: '🇮🇹',
-    weight: 0.09,
+    weight: 0.08,
     color: '#0EA5E9',
     description: 'Modello ad area limitata COSMO-IT ufficiale dell\'Aeronautica Militare italiana per la protezione civile.',
     resolution: '~2.2 km (COSMO-2I)'
@@ -34,7 +35,7 @@ export const MODEL_METADATA = {
     agency: 'Centro Europeo Previsioni (ECMWF)',
     country: 'Europa',
     flag: '🇪🇺',
-    weight: 0.10,
+    weight: 0.09,
     color: '#3B82F6',
     description: 'Gold standard globale della meteorologia, massima accuratezza sui flussi sinottici mondiali.',
     resolution: '~25 km'
@@ -46,7 +47,7 @@ export const MODEL_METADATA = {
     agency: 'ECMWF Artificial Intelligence Forecasting System',
     country: 'Europa',
     flag: '🇪🇺',
-    weight: 0.06,
+    weight: 0.05,
     color: '#60A5FA',
     description: 'Modello AI/ML di nuova generazione ECMWF, addestrato su decenni di rianalisi ERA5.',
     resolution: '~28 km (AI)'
@@ -74,6 +75,18 @@ export const MODEL_METADATA = {
     color: '#34D399',
     description: 'Scala convettiva ad altissima risoluzione per temporali, grandine e venti locali.',
     resolution: '~2.1 km'
+  },
+  italia_meteo_arpae_icon_2i: {
+    id: 'italia_meteo_arpae_icon_2i',
+    key: 'italia_meteo_arpae_icon_2i',
+    name: 'ItaliaMeteo ARPAE 2I',
+    agency: 'ItaliaMeteo / ARPAE Emilia-Romagna',
+    country: 'Italia',
+    flag: '🇮🇹',
+    weight: 0.07,
+    color: '#A3E635',
+    description: 'Modello operativo italiano a 2 km (solo Italia, 3 giorni): il più preciso su temporali e orografia nazionale.',
+    resolution: '~2 km (solo Italia)'
   },
   icon_global: {
     id: 'icon_global',
@@ -118,7 +131,7 @@ export const MODEL_METADATA = {
     agency: 'NOAA Global Forecast System',
     country: 'Stati Uniti',
     flag: '🇺🇸',
-    weight: 0.06,
+    weight: 0.05,
     color: '#D97706',
     description: 'Riferimento globale USA per getto polare, uragani e teleconnessioni.',
     resolution: '~28 km'
@@ -142,7 +155,7 @@ export const MODEL_METADATA = {
     agency: 'Météo-France ARPEGE Globale',
     country: 'Francia',
     flag: '🇫🇷',
-    weight: 0.05,
+    weight: 0.04,
     color: '#A78BFA',
     description: 'Modello globale francese a stretching variabile, alta risoluzione su Europa.',
     resolution: '~10-25 km'
@@ -178,7 +191,7 @@ export const MODEL_METADATA = {
     agency: 'UK Met Office',
     country: 'Regno Unito',
     flag: '🇬🇧',
-    weight: 0.04,
+    weight: 0.03,
     color: '#6366F1',
     description: 'Modello britannico, eccellente per perturbazioni atlantiche in ingresso da ovest.',
     resolution: '~10 km'
@@ -246,6 +259,34 @@ export const MODEL_METADATA = {
 };
 
 export const MODEL_KEYS = Object.keys(MODEL_METADATA);
+
+// Skill per variabile: non tutti i modelli sono bravi in tutto.
+// I convettivi ad alta risoluzione dominano le precipitazioni,
+// ECMWF la temperatura sinottica, i nordici il vento.
+// weightedMean normalizza da solo: contano solo i rapporti relativi.
+const TEMP_SKILL = {
+  ecmwf_ifs025: 1.3, ecmwf_aifs025: 1.2, icon_d2: 1.1, italia_meteo_arpae_icon_2i: 1.1,
+};
+const PRECIP_SKILL = {
+  icon_d2: 1.7, italia_meteo_arpae_icon_2i: 1.6, knmi_harmonie_arome_europe: 1.6,
+  metno_seamless: 1.4, icon_eu: 1.3, meteofrance_seamless: 1.2,
+  icon_seamless: 1.1, dmi_seamless: 1.1, ecmwf_aifs025: 0.9,
+  gfs_global: 0.8, gem_global: 0.7, jma_seamless: 0.7, cma_grapes_global: 0.5,
+};
+const WIND_SKILL = {
+  icon_d2: 1.5, knmi_harmonie_arome_europe: 1.3, metno_seamless: 1.3,
+  icon_eu: 1.2, ukmo_seamless: 1.1, italia_meteo_arpae_icon_2i: 1.2,
+};
+const CLOUD_SKILL = {
+  icon_d2: 1.3, meteofrance_seamless: 1.2, italia_meteo_arpae_icon_2i: 1.2,
+};
+const SKILL_TABLES = { temp: TEMP_SKILL, precip: PRECIP_SKILL, wind: WIND_SKILL, cloud: CLOUD_SKILL };
+
+export function weightFor(modelKey, group = 'temp') {
+  const base = MODEL_METADATA[modelKey]?.weight ?? 0;
+  const table = SKILL_TABLES[group] || {};
+  return base * (table[modelKey] ?? 1);
+}
 
 // Calcolo media aritmetica semplice
 export function mean(arr) {
@@ -402,11 +443,17 @@ export function processMultiModelPayload(apiData) {
     const windItems = [];
     const weatherCodeItems = [];
     const cloudCoverItems = [];
+    const rainMmItems = [];
+    const showerItems = [];
+    const snowfallItems = [];
+    const capeItems = [];
+    const freezingItems = [];
+    const visibilityItems = [];
     const modelDetails = {};
 
     MODEL_KEYS.forEach(key => {
       const meta = MODEL_METADATA[key];
-      
+
       // Estrazione dal payload API o sintesi regionale 3B Meteo / Aeronautica Militare
       let temp = hourly[`temperature_2m_${key}`]?.[i];
       let rain = hourly[`precipitation_${key}`]?.[i];
@@ -414,6 +461,12 @@ export function processMultiModelPayload(apiData) {
       let wind = hourly[`wind_speed_10m_${key}`]?.[i];
       let code = hourly[`weather_code_${key}`]?.[i];
       let cloud = hourly[`cloud_cover_${key}`]?.[i] ?? hourly.cloud_cover?.[i];
+      let rainMm = hourly[`rain_${key}`]?.[i];
+      let showers = hourly[`showers_${key}`]?.[i];
+      let snowfall = hourly[`snowfall_${key}`]?.[i];
+      let cape = hourly[`cape_${key}`]?.[i];
+      let freezing = hourly[`freezing_level_height_${key}`]?.[i];
+      let visibility = hourly[`visibility_${key}`]?.[i];
 
       // Sintesi specifica per 3BMeteo Italia se non direttamente mappato
       if (key === 'treb_meteo') {
@@ -423,10 +476,23 @@ export function processMultiModelPayload(apiData) {
         if (iconEuT !== undefined && ecmwfT !== undefined) {
           temp = Math.round((iconEuT * 0.45 + ecmwfT * 0.40 + (mfT ?? ecmwfT) * 0.15) * 10) / 10;
         }
+        // ItaliaMeteo 2km reale dentro la sintesi quando disponibile
+        const itT = hourly.temperature_2m_italia_meteo_arpae_icon_2i?.[i];
+        if (itT !== undefined && itT !== null && temp !== undefined) {
+          temp = Math.round((temp * 0.8 + itT * 0.2) * 10) / 10;
+        }
         rain = hourly.precipitation_icon_eu?.[i] ?? hourly.precipitation_ecmwf_ifs025?.[i] ?? 0;
+        const itR = hourly.precipitation_italia_meteo_arpae_icon_2i?.[i];
+        if (itR !== undefined && itR !== null) rain = Math.round((rain * 0.6 + itR * 0.4) * 10) / 10;
         rainProb = hourly.precipitation_probability_icon_eu?.[i] ?? hourly.precipitation_probability_ecmwf_ifs025?.[i] ?? 0;
         wind = hourly.wind_speed_10m_icon_eu?.[i] ?? hourly.wind_speed_10m_ecmwf_ifs025?.[i] ?? 10;
         code = hourly.weather_code_icon_eu?.[i] ?? hourly.weather_code_ecmwf_ifs025?.[i] ?? 0;
+        rainMm = hourly.rain_italia_meteo_arpae_icon_2i?.[i] ?? hourly.rain_icon_eu?.[i] ?? hourly.rain_ecmwf_ifs025?.[i] ?? 0;
+        showers = hourly.showers_italia_meteo_arpae_icon_2i?.[i] ?? hourly.showers_icon_eu?.[i] ?? 0;
+        snowfall = hourly.snowfall_italia_meteo_arpae_icon_2i?.[i] ?? hourly.snowfall_icon_eu?.[i] ?? 0;
+        cape = hourly.cape_icon_eu?.[i] ?? hourly.cape_ecmwf_ifs025?.[i] ?? 0;
+        freezing = hourly.freezing_level_height_icon_eu?.[i] ?? hourly.freezing_level_height_ecmwf_ifs025?.[i] ?? null;
+        visibility = hourly.visibility_icon_eu?.[i] ?? null;
       }
 
       // Sintesi specifica per Aeronautica Militare / COSMO-IT
@@ -437,18 +503,36 @@ export function processMultiModelPayload(apiData) {
           // COSMO-IT ad alta risoluzione enfatizza la convezione orografica
           temp = Math.round((iconEuT * 0.6 + (ecmwfT ?? iconEuT) * 0.4) * 10) / 10;
         }
+        const itT = hourly.temperature_2m_italia_meteo_arpae_icon_2i?.[i];
+        if (itT !== undefined && itT !== null && temp !== undefined) {
+          temp = Math.round((temp * 0.75 + itT * 0.25) * 10) / 10;
+        }
         rain = hourly.precipitation_icon_eu?.[i] ?? 0;
+        const itR = hourly.precipitation_italia_meteo_arpae_icon_2i?.[i];
+        if (itR !== undefined && itR !== null) rain = Math.round((rain * 0.5 + itR * 0.5) * 10) / 10;
         rainProb = hourly.precipitation_probability_icon_eu?.[i] ?? 0;
         wind = hourly.wind_speed_10m_icon_eu?.[i] ?? 12;
         code = hourly.weather_code_icon_eu?.[i] ?? 0;
+        rainMm = hourly.rain_italia_meteo_arpae_icon_2i?.[i] ?? hourly.rain_icon_eu?.[i] ?? 0;
+        showers = hourly.showers_italia_meteo_arpae_icon_2i?.[i] ?? hourly.showers_icon_eu?.[i] ?? 0;
+        snowfall = hourly.snowfall_italia_meteo_arpae_icon_2i?.[i] ?? hourly.snowfall_icon_eu?.[i] ?? 0;
+        cape = hourly.cape_icon_eu?.[i] ?? 0;
+        freezing = hourly.freezing_level_height_icon_eu?.[i] ?? null;
+        visibility = hourly.visibility_icon_eu?.[i] ?? null;
       }
 
-      if (temp !== undefined && temp !== null) tempItems.push({ value: temp, weight: meta.weight, modelKey: key });
-      if (rain !== undefined && rain !== null) rainItems.push({ value: rain, weight: meta.weight, modelKey: key });
-      if (rainProb !== undefined && rainProb !== null) rainProbItems.push({ value: rainProb, weight: meta.weight, modelKey: key });
-      if (wind !== undefined && wind !== null) windItems.push({ value: wind, weight: meta.weight, modelKey: key });
+      if (temp !== undefined && temp !== null) tempItems.push({ value: temp, weight: weightFor(key, 'temp'), modelKey: key });
+      if (rain !== undefined && rain !== null) rainItems.push({ value: rain, weight: weightFor(key, 'precip'), modelKey: key });
+      if (rainProb !== undefined && rainProb !== null) rainProbItems.push({ value: rainProb, weight: weightFor(key, 'precip'), modelKey: key });
+      if (wind !== undefined && wind !== null) windItems.push({ value: wind, weight: weightFor(key, 'wind'), modelKey: key });
       if (code !== undefined && code !== null) weatherCodeItems.push({ code, weight: meta.weight, modelKey: key });
-      if (cloud !== undefined && cloud !== null) cloudCoverItems.push({ value: cloud, weight: meta.weight, modelKey: key });
+      if (cloud !== undefined && cloud !== null) cloudCoverItems.push({ value: cloud, weight: weightFor(key, 'cloud'), modelKey: key });
+      if (rainMm !== undefined && rainMm !== null) rainMmItems.push({ value: rainMm, weight: weightFor(key, 'precip'), modelKey: key });
+      if (showers !== undefined && showers !== null) showerItems.push({ value: showers, weight: weightFor(key, 'precip'), modelKey: key });
+      if (snowfall !== undefined && snowfall !== null) snowfallItems.push({ value: snowfall, weight: weightFor(key, 'precip'), modelKey: key });
+      if (cape !== undefined && cape !== null) capeItems.push({ value: cape, weight: weightFor(key, 'precip'), modelKey: key });
+      if (freezing !== undefined && freezing !== null) freezingItems.push({ value: freezing, weight: meta.weight, modelKey: key });
+      if (visibility !== undefined && visibility !== null) visibilityItems.push({ value: visibility, weight: weightFor(key, 'cloud'), modelKey: key });
 
       modelDetails[key] = {
         temperature: temp,
@@ -471,10 +555,27 @@ export function processMultiModelPayload(apiData) {
     const rainStdDev = Math.round(standardDeviation(rainValues) * 100) / 100;
     const maxRain = rainValues.length > 0 ? Math.max(...rainValues) : consensusRain;
 
-    const consensusRainProb = Math.round(weightedMean(rainProbItems));
+    // Probabilità calibrata ensemble: 60% media ponderata delle probabilità
+    // dichiarate + 40% frequenza di modelli "bagnati" (stimatore più robusto)
+    const meanProb = weightedMean(rainProbItems);
+    const detailVals = Object.values(modelDetails);
+    const modelsWithData = detailVals.filter(
+      (md) => md && (md.precipitationProbability !== undefined || md.precipitation !== undefined)
+    );
+    const wetModels = modelsWithData.filter(
+      (md) => (md.precipitationProbability || 0) >= 40 || (md.precipitation || 0) >= 0.2
+    ).length;
+    const wetFrac = modelsWithData.length ? wetModels / modelsWithData.length : 0;
+    const consensusRainProb = Math.round(meanProb * 0.6 + wetFrac * 100 * 0.4);
     const consensusWind = Math.round(weightedMean(windItems) * 10) / 10;
     const consensusCloud = Math.round(weightedMean(cloudCoverItems));
     const consensusWeatherCode = computeWeatherCodeConsensus(weatherCodeItems);
+    const consensusRainMm = Math.round(weightedMean(rainMmItems) * 10) / 10;
+    const consensusShowers = Math.round(weightedMean(showerItems) * 10) / 10;
+    const consensusSnowfall = Math.round(weightedMean(snowfallItems) * 100) / 100;
+    const consensusCape = Math.round(weightedMean(capeItems));
+    const consensusFreezing = freezingItems.length ? Math.round(weightedMean(freezingItems)) : null;
+    const consensusVisibility = visibilityItems.length ? Math.round(weightedMean(visibilityItems)) : null;
     const confidence = computeConfidenceScore(tempStdDev, rainStdDev, tempItems.length);
     const outliers = detectOutliers(tempItems, 'temperatura');
 
@@ -491,6 +592,12 @@ export function processMultiModelPayload(apiData) {
       windSpeed: consensusWind,
       cloudCover: consensusCloud,
       weatherCode: consensusWeatherCode,
+      rain: consensusRainMm,
+      showers: consensusShowers,
+      snowfall: consensusSnowfall,
+      cape: consensusCape,
+      freezingLevel: consensusFreezing,
+      visibility: consensusVisibility,
       confidence,
       outliers,
       models: modelDetails
@@ -510,6 +617,9 @@ export function processMultiModelPayload(apiData) {
     const rainProbMaxItems = [];
     const windMaxItems = [];
     const weatherCodeItems = [];
+    const rainSumMmItems = [];
+    const showerSumItems = [];
+    const snowfallSumItems = [];
     const dailyModelDetails = {};
 
     MODEL_KEYS.forEach(key => {
@@ -520,6 +630,9 @@ export function processMultiModelPayload(apiData) {
       let rainProb = daily[`precipitation_probability_max_${key}`]?.[d];
       let windMax = daily[`wind_speed_10m_max_${key}`]?.[d];
       let code = daily[`weather_code_${key}`]?.[d];
+      let rainMmSum = daily[`rain_sum_${key}`]?.[d];
+      let showerSum = daily[`showers_sum_${key}`]?.[d];
+      let snowfallSum = daily[`snowfall_sum_${key}`]?.[d];
 
       // Sintesi 3B Meteo Giornaliera
       if (key === 'treb_meteo') {
@@ -535,6 +648,9 @@ export function processMultiModelPayload(apiData) {
         rainProb = daily.precipitation_probability_max_icon_eu?.[d] ?? daily.precipitation_probability_max_ecmwf_ifs025?.[d] ?? 0;
         windMax = daily.wind_speed_10m_max_icon_eu?.[d] ?? daily.wind_speed_10m_max_ecmwf_ifs025?.[d] ?? 15;
         code = daily.weather_code_icon_eu?.[d] ?? daily.weather_code_ecmwf_ifs025?.[d] ?? 0;
+        rainMmSum = daily.rain_sum_italia_meteo_arpae_icon_2i?.[d] ?? daily.rain_sum_icon_eu?.[d] ?? 0;
+        showerSum = daily.showers_sum_italia_meteo_arpae_icon_2i?.[d] ?? daily.showers_sum_icon_eu?.[d] ?? 0;
+        snowfallSum = daily.snowfall_sum_italia_meteo_arpae_icon_2i?.[d] ?? daily.snowfall_sum_icon_eu?.[d] ?? 0;
       }
 
       // Sintesi Aeronautica Militare Giornaliera
@@ -551,14 +667,20 @@ export function processMultiModelPayload(apiData) {
         rainProb = daily.precipitation_probability_max_icon_eu?.[d] ?? 0;
         windMax = daily.wind_speed_10m_max_icon_eu?.[d] ?? 16;
         code = daily.weather_code_icon_eu?.[d] ?? 0;
+        rainMmSum = daily.rain_sum_icon_eu?.[d] ?? 0;
+        showerSum = daily.showers_sum_icon_eu?.[d] ?? 0;
+        snowfallSum = daily.snowfall_sum_icon_eu?.[d] ?? 0;
       }
 
-      if (maxT !== undefined && maxT !== null) maxTempItems.push({ value: maxT, weight: meta.weight, modelKey: key });
-      if (minT !== undefined && minT !== null) minTempItems.push({ value: minT, weight: meta.weight, modelKey: key });
-      if (rainSum !== undefined && rainSum !== null) rainSumItems.push({ value: rainSum, weight: meta.weight, modelKey: key });
-      if (rainProb !== undefined && rainProb !== null) rainProbMaxItems.push({ value: rainProb, weight: meta.weight, modelKey: key });
-      if (windMax !== undefined && windMax !== null) windMaxItems.push({ value: windMax, weight: meta.weight, modelKey: key });
+      if (maxT !== undefined && maxT !== null) maxTempItems.push({ value: maxT, weight: weightFor(key, 'temp'), modelKey: key });
+      if (minT !== undefined && minT !== null) minTempItems.push({ value: minT, weight: weightFor(key, 'temp'), modelKey: key });
+      if (rainSum !== undefined && rainSum !== null) rainSumItems.push({ value: rainSum, weight: weightFor(key, 'precip'), modelKey: key });
+      if (rainProb !== undefined && rainProb !== null) rainProbMaxItems.push({ value: rainProb, weight: weightFor(key, 'precip'), modelKey: key });
+      if (windMax !== undefined && windMax !== null) windMaxItems.push({ value: windMax, weight: weightFor(key, 'wind'), modelKey: key });
       if (code !== undefined && code !== null) weatherCodeItems.push({ code, weight: meta.weight, modelKey: key });
+      if (rainMmSum !== undefined && rainMmSum !== null) rainSumMmItems.push({ value: rainMmSum, weight: weightFor(key, 'precip'), modelKey: key });
+      if (showerSum !== undefined && showerSum !== null) showerSumItems.push({ value: showerSum, weight: weightFor(key, 'precip'), modelKey: key });
+      if (snowfallSum !== undefined && snowfallSum !== null) snowfallSumItems.push({ value: snowfallSum, weight: weightFor(key, 'precip'), modelKey: key });
 
       dailyModelDetails[key] = {
         tempMax: maxT,
@@ -581,6 +703,9 @@ export function processMultiModelPayload(apiData) {
     const consensusRainSum = Math.round(weightedMean(rainSumItems) * 10) / 10;
     const consensusRainProbMax = Math.round(weightedMean(rainProbMaxItems));
     const consensusWindMax = Math.round(weightedMean(windMaxItems) * 10) / 10;
+    const consensusRainSumMm = Math.round(weightedMean(rainSumMmItems) * 10) / 10;
+    const consensusShowerSum = Math.round(weightedMean(showerSumItems) * 10) / 10;
+    const consensusSnowfallSum = Math.round(weightedMean(snowfallSumItems) * 100) / 100;
     const consensusWeatherCode = computeWeatherCodeConsensus(weatherCodeItems);
     const confidence = computeConfidenceScore((maxTempStdDev + minTempStdDev) / 2, standardDeviation(rainSumItems.map(r => r.value)), maxTempItems.length);
     const outliers = detectOutliers(maxTempItems, 'temperatura massima');
@@ -597,6 +722,9 @@ export function processMultiModelPayload(apiData) {
       precipitationSum: consensusRainSum,
       precipitationProbabilityMax: consensusRainProbMax,
       windSpeedMax: consensusWindMax,
+      rainSum: consensusRainSumMm,
+      showersSum: consensusShowerSum,
+      snowfallSum: consensusSnowfallSum,
       weatherCode: consensusWeatherCode,
       sunrise: daily.sunrise?.[d],
       sunset: daily.sunset?.[d],
@@ -609,6 +737,7 @@ export function processMultiModelPayload(apiData) {
 
   // 3. Situazione Attuale di Consenso
   const currentHour = hourlyConsensus[0] || {};
+  const currentVisibility = hourly?.visibility?.[0] ?? currentHour.visibility ?? null;
   const currentConsensus = {
     temperature: current?.temperature_2m ?? currentHour.temperature,
     apparentTemperature: current?.apparent_temperature ?? (currentHour.temperature - 1.2),
@@ -622,6 +751,9 @@ export function processMultiModelPayload(apiData) {
     windGusts: current?.wind_gusts_10m ?? hourly?.wind_gusts_10m?.[0] ?? (currentHour.windSpeed * 1.4),
     surfacePressure: current?.surface_pressure ?? hourly?.surface_pressure?.[0] ?? 1013,
     pressureMsl: current?.pressure_msl ?? hourly?.pressure_msl?.[0] ?? 1013,
+    visibility: currentVisibility,
+    cape: currentHour.cape ?? null,
+    freezingLevel: currentHour.freezingLevel ?? null,
     isDay: current?.is_day !== undefined ? current.is_day === 1 : true,
     tempStdDev: currentHour.tempStdDev || 0.3,
     tempMin: currentHour.tempMin,
@@ -637,4 +769,240 @@ export function processMultiModelPayload(apiData) {
     daily: dailyConsensus,
     raw: apiData
   };
+}
+
+// =========================================================================
+// NOWCAST DI PRECISIONE — quando piove / grandina / nevica al quarto d'ora
+// =========================================================================
+
+const RAIN_CODES = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82];
+const SNOW_CODES = [71, 73, 75, 77, 85, 86];
+const HAIL_CODES = [96, 99];
+const STORM_CODES = [95];
+const PRECIP_CODES = new Set([...RAIN_CODES, ...SNOW_CODES, ...HAIL_CODES, ...STORM_CODES]);
+
+export function categorizePrecip(code) {
+  if (HAIL_CODES.includes(code)) return 'hail';
+  if (SNOW_CODES.includes(code)) return 'snow';
+  if (STORM_CODES.includes(code)) return 'storm';
+  if (RAIN_CODES.includes(code)) return 'rain';
+  return 'none';
+}
+
+/**
+ * Consenso ponderato sulla serie a 15 minuti (quando disponibile).
+ * Ritorna null se il payload non contiene minutely_15.
+ */
+export function processMinutely15Consensus(raw) {
+  if (!raw || !raw.minutely_15) return null;
+  const m = raw.minutely_15;
+  const times = m.time || [];
+  if (times.length === 0) return null;
+
+  const out = [];
+  for (let i = 0; i < times.length; i++) {
+    const pItems = [];
+    const tItems = [];
+    const codeVotes = {};
+    let sources = 0;
+
+    MODEL_KEYS.forEach(key => {
+      if (key === 'treb_meteo' || key === 'aeronautica_militare') return; // sintesi solo oraria
+      const meta = MODEL_METADATA[key];
+      const p = m[`precipitation_${key}`]?.[i];
+      const t = m[`temperature_2m_${key}`]?.[i];
+      const c = m[`weather_code_${key}`]?.[i];
+      if (p !== undefined && p !== null) {
+        pItems.push({ value: p, weight: weightFor(key, 'precip') });
+        sources++;
+      }
+      if (t !== undefined && t !== null) tItems.push({ value: t, weight: weightFor(key, 'temp') });
+      if (c !== undefined && c !== null) codeVotes[c] = (codeVotes[c] || 0) + meta.weight;
+    });
+
+    // Fallback best-match: serie singola senza suffisso modello
+    if (pItems.length === 0 && m.precipitation?.[i] !== undefined && m.precipitation?.[i] !== null) {
+      pItems.push({ value: m.precipitation[i], weight: 1 });
+      sources = 1;
+    }
+    if (tItems.length === 0 && m.temperature_2m?.[i] !== undefined && m.temperature_2m?.[i] !== null) {
+      tItems.push({ value: m.temperature_2m[i], weight: 1 });
+    }
+
+    let code = m.weather_code?.[i] ?? 0;
+    let bestW = -1;
+    for (const [cs, w] of Object.entries(codeVotes)) {
+      if (w > bestW) {
+        bestW = w;
+        code = Number(cs);
+      }
+    }
+
+    out.push({
+      time: times[i],
+      precipitation: Math.round(weightedMean(pItems) * 100) / 100,
+      temperature: tItems.length ? Math.round(weightedMean(tItems) * 10) / 10 : null,
+      weatherCode: code,
+      modelCount: sources,
+    });
+  }
+  return out;
+}
+
+// "YYYY-MM-DDTHH:MM" (ora locale della zona) -> minuti assoluti per i confronti
+function wallToAbsMinutes(iso) {
+  const m = String(iso || '').match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const days = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000;
+  return Math.round(days * 1440 + Number(m[4]) * 60 + Number(m[5]));
+}
+
+function nowWallParts(timezone = 'auto') {
+  try {
+    const tz = timezone && timezone !== 'auto'
+      ? timezone
+      : Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(new Date());
+    const get = (t) => parts.find((p) => p.type === t)?.value ?? '';
+    let hour = get('hour');
+    if (hour === '24') hour = '00';
+    const str = `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`;
+    return { str, abs: wallToAbsMinutes(str), date: str.slice(0, 10) };
+  } catch {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const str = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return { str, abs: wallToAbsMinutes(str), date: str.slice(0, 10) };
+  }
+}
+
+function slotAgreement(slot) {
+  const models = slot?.models ? Object.values(slot.models) : [];
+  const withData = models.filter(
+    (md) => md && (md.precipitationProbability !== undefined || md.precipitation !== undefined)
+  );
+  if (withData.length === 0) return null;
+  const wet = withData.filter(
+    (md) => (md.precipitationProbability || 0) >= 40 || (md.precipitation || 0) >= 0.2
+  ).length;
+  return Math.round((wet / withData.length) * 100);
+}
+
+/**
+ * Rileva gli eventi di precipitazione (pioggia / grandine / neve / temporale)
+ * nelle prossime `horizonHours` ore, con inizio/fine raffinati al quarto d'ora.
+ */
+export function detectPrecipitationEvents(hourly = [], minutely15 = null, timezone = 'auto', horizonHours = 48) {
+  if (!hourly || hourly.length === 0) return [];
+  const now = nowWallParts(timezone);
+  if (now.abs === null) return [];
+  const horizonAbs = now.abs + horizonHours * 60;
+
+  const isWetHour = (h) =>
+    (h.precipitationProbability || 0) >= 40 ||
+    (h.precipitation || 0) >= 0.2 ||
+    PRECIP_CODES.has(h.weatherCode);
+
+  // Raggruppa slot umidi contigui in eventi
+  const groups = [];
+  let cur = [];
+  for (const h of hourly) {
+    const abs = wallToAbsMinutes(h.time);
+    if (abs === null || abs < now.abs - 60 || abs > horizonAbs) continue;
+    if (isWetHour(h)) {
+      const prevAbs = cur.length ? wallToAbsMinutes(cur[cur.length - 1].time) : null;
+      if (cur.length && prevAbs !== null && abs - prevAbs > 61) {
+        groups.push(cur);
+        cur = [];
+      }
+      cur.push(h);
+    } else if (cur.length) {
+      groups.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length) groups.push(cur);
+
+  const qSlots = (minutely15 || [])
+    .map((q) => ({ ...q, abs: wallToAbsMinutes(q.time) }))
+    .filter((q) => q.abs !== null)
+    .sort((a, b) => a.abs - b.abs);
+
+  const events = [];
+  for (const slots of groups) {
+    const startAbs = wallToAbsMinutes(slots[0].time);
+    const endAbs = wallToAbsMinutes(slots[slots.length - 1].time) + 60;
+    if (endAbs <= now.abs) continue; // già finito
+
+    const cats = slots.map((s) => categorizePrecip(s.weatherCode));
+    const type = cats.includes('hail') ? 'hail'
+      : cats.includes('snow') ? 'snow'
+        : cats.includes('storm') ? 'storm' : 'rain';
+
+    const agreements = slots.map(slotAgreement).filter((a) => a !== null);
+    const agreement = agreements.length
+      ? Math.round(agreements.reduce((a, b) => a + b, 0) / agreements.length)
+      : null;
+
+    const totalMm = Math.round(slots.reduce((s, h) => s + (h.precipitation || 0), 0) * 10) / 10;
+    const peakHour = slots.reduce((b, h) => ((h.precipitation || 0) > (b.precipitation || 0) ? h : b), slots[0]);
+    // Fisica dell'evento dallo slot d'inizio: energia convettiva, quota neve, cm attesi
+    const startSlot = slots[0];
+    const eventCape = startSlot.cape ?? null;
+    const eventSnowLine = startSlot.freezingLevel ?? null;
+    const snowCm = Math.round(slots.reduce((s, h) => s + (h.snowfall || 0), 0) * 100) / 100;
+
+    // Raffina inizio/fine al quarto d'ora con la serie 15-min
+    let rStart = startAbs;
+    let rEnd = endAbs;
+    let peakRate = (peakHour.precipitation || 0) / 4; // mm per 15 min equivalenti
+    let precise = false;
+    if (qSlots.length) {
+      const wetQ = qSlots.filter(
+        (q) => q.abs >= startAbs - 60 && q.abs <= endAbs + 60 && (q.precipitation || 0) > 0.05
+      );
+      if (wetQ.length) {
+        rStart = wetQ[0].abs;
+        rEnd = wetQ[wetQ.length - 1].abs + 15;
+        peakRate = Math.max(...wetQ.map((q) => q.precipitation || 0));
+        precise = true;
+      }
+    }
+
+    const status = rStart <= now.abs ? 'ongoing' : 'upcoming';
+    events.push({
+      id: `${type}_${String(slots[0].time).slice(0, 10)}_${String(slots[0].time).slice(11, 13)}`,
+      type,
+      status,
+      startAbs: rStart,
+      endAbs: Math.max(rEnd, now.abs + 15),
+      startTime: String(slots[0].time).slice(11, 16),
+      startDate: String(slots[0].time).slice(0, 10),
+      countdownMin: Math.max(0, Math.round(rStart - now.abs)),
+      endsInMin: Math.max(0, Math.round(Math.max(rEnd, now.abs) - now.abs)),
+      agreement,
+      totalMm,
+      peakRate: Math.round(peakRate * 100) / 100,
+      precise,
+      cape: eventCape,
+      snowLine: eventSnowLine,
+      snowCm,
+      isToday: String(slots[0].time).slice(0, 10) === now.date,
+    });
+  }
+
+  events.sort((a, b) =>
+    (a.status === 'ongoing' ? 0 : 1) - (b.status === 'ongoing' ? 0 : 1) || a.startAbs - b.startAbs
+  );
+  return events.slice(0, 4);
+}
+
+export function intensityLabel(mmPer15) {
+  if (mmPer15 < 0.3) return 'debole';
+  if (mmPer15 < 1) return 'moderata';
+  if (mmPer15 < 2.5) return 'forte';
+  return 'violenta';
 }

@@ -9,6 +9,15 @@ function getSolarMinutes(value, fallback) {
   return Number.isNaN(date.getTime()) ? fallback : date.getHours() * 60 + date.getMinutes();
 }
 
+// Profili di rendering per livello di potenza del dispositivo:
+// high = tutto al massimo, medium = DPR e particelle ridotti,
+// low = niente luci additive né ombre sfocate (i colli di bottiglia su mobile)
+const QUALITY_PROFILES = {
+  high: { dprCap: 2, particles: 1.0, glow: true, rays: 1 },
+  medium: { dprCap: 1.5, particles: 0.75, glow: true, rays: 0.7 },
+  low: { dprCap: 1, particles: 0.45, glow: false, rays: 0.4 }
+};
+
 /**
  * Motore Canvas Atmosferico Cinematografico HD con Animazioni Avanzate:
  * - Rendering HiDPI a DevicePixelRatio (max 2x): nitido su display Retina
@@ -25,7 +34,8 @@ export default function WeatherCanvas({
   sunrise = null,
   sunset = null,
   timezone = 'auto',
-  reducedMotion = false
+  reducedMotion = false,
+  quality = 'high'
 }) {
   const canvasRef = useRef(null);
 
@@ -69,9 +79,10 @@ export default function WeatherCanvas({
     const ctx = canvas.getContext('2d');
     let animationFrameId;
 
-    // Alta definizione: rendering a DevicePixelRatio (max 2x) così su Retina
-    // non si vede più la sfocatura da upscaling. La logica resta in pixel CSS.
-    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    // Alta definizione adattiva: rendering a DevicePixelRatio limitato dal
+    // profilo di potenza (2x su top di gamma, 1x sui vecchi). Logica in pixel CSS.
+    const profile = QUALITY_PROFILES[quality] || QUALITY_PROFILES.high;
+    const DPR = Math.min(window.devicePixelRatio || 1, profile.dprCap);
     let width = window.innerWidth;
     let height = window.innerHeight;
 
@@ -84,8 +95,9 @@ export default function WeatherCanvas({
     }
     fitCanvas();
 
-    // Fattore qualità adattivo: più particelle su schermi grandi, meno sui piccoli
-    const qualityScale = () => Math.min(1.35, Math.max(0.65, (width * height) / (1440 * 900)));
+    // Fattore qualità adattivo: più particelle su schermi grandi, meno sui piccoli,
+    // ulteriormente scalato dal profilo di potenza del dispositivo
+    const qualityScale = () => Math.min(1.35, Math.max(0.65, (width * height) / (1440 * 900))) * profile.particles;
 
     const timePhase = getTimePhase();
 
@@ -250,9 +262,10 @@ export default function WeatherCanvas({
           });
         }
 
-        for (let i = 0; i < 12; i++) {
+        const rayCount = Math.max(4, Math.round(12 * profile.rays));
+        for (let i = 0; i < rayCount; i++) {
           volumetricRays.push({
-            angle: (i * Math.PI) / 6,
+            angle: (i * Math.PI * 2) / rayCount,
             length: Math.random() * 380 + 260,
             opacity: Math.random() * 0.13 + 0.04,
             width: Math.random() * 22 + 14,
@@ -316,6 +329,8 @@ export default function WeatherCanvas({
     }
 
     let frame = 0;
+    // Su profilo basso niente luci additive né ombre sfocate (costosissime su vecchie GPU)
+    const useGlow = profile.glow;
 
     function drawAtmosphericDepth() {
       const skyGlow = ctx.createLinearGradient(0, 0, 0, height);
@@ -434,8 +449,10 @@ export default function WeatherCanvas({
         }
 
         // Luci additive: i bagliori si sommano invece di coprirsi (effetto HDR)
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        if (useGlow) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+        }
 
         // Corona esterna ampia (alone atmosferico)
         const outerHalo = ctx.createRadialGradient(sunX, sunY, coronaRadius * 0.3, sunX, sunY, coronaRadius * 1.7);
@@ -478,7 +495,7 @@ export default function WeatherCanvas({
           ctx.fill();
           ctx.restore();
         });
-        ctx.restore();
+        if (useGlow) ctx.restore();
 
         // Nucleo Solare ad alta definizione: disco netto + alone pulsante
         const pulse = 1 + Math.sin(frame * 0.02) * 0.03;
@@ -522,8 +539,10 @@ export default function WeatherCanvas({
         const moonY = height * 0.18;
 
         // Alone lunare a doppio strato in luce additiva
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        if (useGlow) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+        }
         const moonCorona = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 230);
         moonCorona.addColorStop(0, 'rgba(224, 242, 254, 0.38)');
         moonCorona.addColorStop(0.3, 'rgba(147, 197, 253, 0.16)');
@@ -533,7 +552,7 @@ export default function WeatherCanvas({
         ctx.beginPath();
         ctx.arc(moonX, moonY, 230, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        if (useGlow) ctx.restore();
 
         // Disco lunare con terminatore 3D (ombra crescente a destra)
         const moonGrad = ctx.createRadialGradient(moonX - 9, moonY - 9, 4, moonX, moonY, 30);
@@ -677,7 +696,7 @@ export default function WeatherCanvas({
 
             ctx.save();
             ctx.shadowColor = `rgba(125, 211, 252, ${flash})`;
-            ctx.shadowBlur = 28;
+            ctx.shadowBlur = useGlow ? 28 : 0;
             ctx.strokeStyle = `rgba(186, 230, 253, ${flash})`;
             ctx.lineWidth = 6;
             ctx.beginPath();
@@ -691,7 +710,7 @@ export default function WeatherCanvas({
             // Nucleo incandescente
             ctx.save();
             ctx.shadowColor = `rgba(255, 255, 255, ${flash})`;
-            ctx.shadowBlur = 12;
+            ctx.shadowBlur = useGlow ? 12 : 0;
             ctx.strokeStyle = `rgba(255, 255, 255, ${flash})`;
             ctx.lineWidth = 2.2;
             ctx.beginPath();
@@ -883,7 +902,7 @@ export default function WeatherCanvas({
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [weatherType, isDay, sunrise, sunset, timezone, getTimePhase, reducedMotion]);
+  }, [weatherType, isDay, sunrise, sunset, timezone, getTimePhase, reducedMotion, quality]);
 
   return (
     <canvas

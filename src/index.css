@@ -268,6 +268,7 @@
 .modal-panel {
   margin: auto;
   width: 100%;
+  max-height: 92vh; /* fallback senza dvh */
   max-height: min(92dvh, 940px);
   overflow-y: auto;
   overflow-x: hidden;
@@ -281,7 +282,61 @@
     padding: 0.75rem;
   }
   .modal-panel {
+    max-height: 94vh; /* fallback senza dvh */
     max-height: 94dvh;
+  }
+}
+
+/* =========================================================================
+   PRESTAZIONI ADATTIVE — classi perf-* su <html> in base al dispositivo.
+   La sfocatura a 60px è il costo maggiore dopo il canvas: qui si riduce.
+   ========================================================================= */
+html.perf-medium .liquid-glass,
+html.perf-medium .liquid-glass-glow {
+  backdrop-filter: blur(36px) saturate(200%) brightness(1.06);
+  -webkit-backdrop-filter: blur(36px) saturate(200%) brightness(1.06);
+}
+html.perf-medium .liquid-glass-card,
+html.perf-medium .liquid-glass-pill {
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+}
+
+html.perf-low .liquid-glass,
+html.perf-low .liquid-glass-glow {
+  backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+  -webkit-backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+}
+html.perf-low .liquid-glass-card,
+html.perf-low .liquid-glass-pill {
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+html.perf-low .liquid-glass::before,
+html.perf-low .liquid-glass-card::before {
+  animation: none !important;
+  opacity: 0.35;
+}
+html.perf-low .film-grain {
+  display: none;
+}
+
+/* =========================================================================
+   COMPATIBILITÀ — browser vecchi senza backdrop-filter o animazioni fluide:
+   vetro solido scuro al posto della trasparenza, niente shimmer
+   ========================================================================= */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass,
+  .liquid-glass-card,
+  .liquid-glass-pill,
+  .liquid-glass-glow {
+    background: rgba(2, 6, 23, 0.9) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .liquid-glass::before,
+  .liquid-glass-card::before {
+    display: none !important;
   }
 }
 

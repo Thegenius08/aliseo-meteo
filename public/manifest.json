@@ -1,7 +1,7 @@
 {
   "name": "MeteoConsensus by Fvma",
   "short_name": "MeteoConsensus",
-  "description": "Previsioni meteo multi-modello con consenso statistico su 20 fonti meteorologiche globali. by Fvma",
+  "description": "Previsioni meteo multi-modello con consenso statistico su 21 fonti meteorologiche globali. by Fvma",
   "id": "./",
   "start_url": "./",
   "scope": "./",

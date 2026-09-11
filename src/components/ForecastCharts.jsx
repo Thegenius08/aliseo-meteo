@@ -35,7 +35,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
   const sliceHourly = hourly.slice(0, 30);
   const labels = sliceHourly.map(h => formatHour(h.time));
 
-  // 1. Dati Temperatura Multi-Modello (20 Fonti)
+  // 1. Dati Temperatura Multi-Modello (21 Fonti)
   const consensusTempData = sliceHourly.map(h => formatTempNumber(h.temperature, unit));
 
   const modelDatasets = MODEL_KEYS.map(key => {
@@ -62,7 +62,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
     labels,
     datasets: [
       {
-        label: '⭐ Consenso 20 Fonti',
+        label: '⭐ Consenso 21 Fonti',
         data: consensusTempData,
         borderColor: '#FFFFFF',
         backgroundColor: 'rgba(56, 189, 248, 0.18)',
@@ -206,7 +206,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-slate-300">
           <TrendingUp size={16} className="text-sky-400" />
-          <span>Traiettorie Sovrapposte dei 20 Centri Meteo</span>
+          <span>Traiettorie Sovrapposte dei 21 Centri Meteo</span>
         </div>
 
         {/* Tab buttons */}

@@ -1,0 +1,86 @@
+import React from 'react';
+import { X, ShieldCheck, MapPin, Bell, Database } from 'lucide-react';
+import useLockBodyScroll from '../hooks/useLockBodyScroll';
+
+export default function PrivacyModal({ isOpen, onClose }) {
+  useLockBodyScroll(isOpen);
+  if (!isOpen) return null;
+
+  return (
+    <div className="modal-backdrop bg-slate-950/85 backdrop-blur-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="privacy-title"
+        className="liquid-glass modal-panel border border-white/20 rounded-[2rem] max-w-2xl w-full custom-scrollbar shadow-2xl p-5 md:p-7 space-y-4 bg-slate-900/90"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-white/10">
+          <div className="flex items-center space-x-3">
+            <div className="p-2.5 rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <ShieldCheck size={22} />
+            </div>
+            <div>
+              <h2 id="privacy-title" className="text-lg md:text-xl font-black text-white">
+                Privacy e dati
+              </h2>
+              <p className="text-xs text-slate-300">Cosa raccoglie l&apos;app e dove va a finire</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Chiudi informativa privacy"
+            className="p-2 rounded-full bg-white/10 text-slate-200 hover:text-white hover:bg-white/20 transition min-w-[44px] min-h-[44px] flex items-center justify-center"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <ul className="space-y-3 text-xs sm:text-sm text-slate-200 leading-relaxed">
+          <li className="flex gap-2.5">
+            <MapPin size={16} className="text-sky-400 flex-shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-white">Posizione.</strong> Resta nel tuo browser
+              (memoria locale del dispositivo). Viene inviata solo ai fornitori meteo
+              (Open-Meteo, BigDataCloud) per scaricare le previsioni della tua zona:
+              senza coordinate non si possono chiedere previsioni locali.
+            </span>
+          </li>
+          <li className="flex gap-2.5">
+            <Database size={16} className="text-teal-400 flex-shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-white">Nessun account, nessun tracciamento.</strong> Niente
+              cookie di profilazione, niente analytics, niente pubblicità. Preferenze,
+              preferiti e zone recenti vivono solo nel tuo <em>localStorage</em> e puoi
+              cancellarli in qualsiasi momento svuotando i dati del sito.
+            </span>
+          </li>
+          <li className="flex gap-2.5">
+            <Bell size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-white">Notifiche push.</strong> Solo se attivi le Allerte:
+              iscrizione e posizione sono salvate <em>solo</em> sul tuo push-server
+              (default in locale) per recapitarti gli avvisi anche ad app chiusa.
+              Disattivando le Allerte l&apos;iscrizione viene cancellata.
+            </span>
+          </li>
+        </ul>
+
+        <p className="text-[11px] text-slate-400 leading-relaxed border-t border-white/10 pt-3">
+          Dati meteo © Open-Meteo.com (CC BY 4.0) dai modelli dei servizi
+          meteorologici nazionali; radar © RainViewer; mappe © Esri. Per
+          cancellare tutto: impostazioni del browser → dati del sito →
+          elimina, e revoca i permessi di posizione/notifiche.
+        </p>
+
+        <div className="text-center">
+          <button
+            onClick={onClose}
+            className="px-8 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-extrabold text-sm shadow-xl transition active:scale-95 min-h-[44px]"
+          >
+            Ho capito
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

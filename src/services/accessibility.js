@@ -6,6 +6,7 @@ const STORAGE_KEY = 'meteo_a11y_settings_v1';
 export const A11Y_DEFAULTS = {
   fontScale: 100, // % — 85 .. 150
   contrast: 'normal', // 'normal' | 'high' | 'ultra'
+  quality: 'auto', // qualità grafica: 'auto' | 'high' | 'medium' | 'low'
   reduceMotion: false,
   boldText: false,
   wideSpacing: false,
@@ -54,6 +55,7 @@ export function getA11ySettings() {
     // Sanitizza
     merged.fontScale = Math.min(150, Math.max(85, Number(merged.fontScale) || 100));
     if (!['normal', 'high', 'ultra'].includes(merged.contrast)) merged.contrast = 'normal';
+    if (!['auto', 'high', 'medium', 'low'].includes(merged.quality)) merged.quality = 'auto';
     return merged;
   } catch {
     return { ...A11Y_DEFAULTS, ...system };
@@ -82,6 +84,7 @@ export function isA11yCustomized(s) {
   return (
     s.fontScale !== 100 ||
     s.contrast !== 'normal' ||
+    s.quality !== 'auto' ||
     s.reduceMotion ||
     s.boldText ||
     s.wideSpacing ||
@@ -97,6 +100,7 @@ export function countActiveA11y(s) {
   let n = 0;
   if (s.fontScale !== 100) n += 1;
   if (s.contrast !== 'normal') n += 1;
+  if (s.quality !== 'auto') n += 1;
   if (s.reduceMotion) n += 1;
   if (s.boldText) n += 1;
   if (s.wideSpacing) n += 1;
