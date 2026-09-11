@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- LEGACY High Sierra / Xcode 10.1 / cordova-ios 5.x — file:// + WKWebView iOS 12 -->
+<widget id="com.fvma.meteoconsensus" version="2.4.1" ios-CFBundleVersion="2.4.1"
+    xmlns="http://www.w3.org/ns/widgets"
+    xmlns:cdv="http://cordova.apache.org/ns/1.0">
+    <name>MeteoConsensus</name>
+    <description>Previsioni meteo multi-modello con consenso statistico su 20 fonti. by Fvma (build legacy privata).</description>
+    <author email="dev@fvma.local" href="https://github.com/Thegenius08/meteo-consensus-app">Fvma</author>
+    <content src="index.html" />
+    <access origin="*" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    <allow-intent href="tel:*" />
+    <allow-intent href="sms:*" />
+    <allow-intent href="mailto:*" />
+    <allow-intent href="geo:*" />
+
+    <!-- Whitelist esplicita API usate dall'app (uguali alla versione moderna) -->
+    <access origin="https://api.open-meteo.com" />
+    <access origin="https://geocoding-api.open-meteo.com" />
+    <access origin="https://air-quality-api.open-meteo.com" />
+    <access origin="https://api.rainviewer.com" />
+    <access origin="https://tilecache.rainviewer.com" />
+    <access origin="https://*.basemaps.cartocdn.com" />
+    <access origin="https://api.bigdatacloud.net" />
+    <access origin="https://fonts.googleapis.com" />
+    <access origin="https://fonts.gstatic.com" />
+
+    <platform name="ios">
+        <preference name="deployment-target" value="12.0" />
+        <preference name="SwiftVersion" value="5.0" />
+        <preference name="UseSwiftLanguageVersion" value="5" />
+        <preference name="WKWebViewOnly" value="true" />
+        <preference name="CordovaWebViewEngine" value="CDVWKWebViewEngine" />
+        <preference name="AllowInlineMediaPlayback" value="true" />
+        <preference name="BackupWebStorage" value="local" />
+        <preference name="DisallowOverscroll" value="true" />
+        <!-- Icone/splash riusano public/icons via www dopo legacy:sync -->
+        <icon src="www/icons/icon-180.png" width="180" height="180" />
+        <icon src="www/icons/icon-152.png" width="152" height="152" />
+        <icon src="www/icons/icon-120.png" width="120" height="120" />
+    </platform>
+
+    <preference name="Orientation" value="default" />
+    <preference name="Fullscreen" value="false" />
+    <preference name="BackgroundColor" value="0xff020617" />
+
+    <plugin name="cordova-plugin-whitelist" spec="~1.3.4" />
+    <plugin name="cordova-plugin-wkwebview-engine" spec="~1.2.1" />
+    <plugin name="cordova-plugin-geolocation" spec="~4.0.2">
+        <variable name="GEOLOCATION_USAGE_DESCRIPTION" value="MeteoConsensus usa la posizione per mostrare il meteo della tua zona." />
+    </plugin>
+</widget>

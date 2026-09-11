@@ -16,10 +16,16 @@ dist-ssr
 push-server/.env
 push-server/subscriptions.json
 
-# Capacitor / iOS build artifacts
+# Capacitor / iOS build artifacts (versione moderna su main)
 ios/App/Pods
 ios/App/build
 ios/App/.build
+
+# LEGACY Cordova (branch legacy-high-sierra) — generati in locale su iMac
+platforms/
+plugins/
+www/*
+!www/.gitkeep
 
 # Editor & OS files
 .vscode/*

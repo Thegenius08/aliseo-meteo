@@ -15,6 +15,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="MeteoConsensus" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- LEGACY Cordova: permette file:// + fetch https verso le API meteo -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: gap: content: file:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tilecache.rainviewer.com https://*.tile.openstreetmap.org; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://api.rainviewer.com https://tilecache.rainviewer.com https://api.bigdatacloud.net https://fonts.googleapis.com https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; media-src 'self' data: blob:;" />
 
     <!-- Apple Touch Icons: file con dimensioni reali (Safari scala comunque, ma i file devono esistere) -->
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -30,7 +32,8 @@
 
     <script>
       // Register Service Worker for PWA (scope relativo: ok su root e sottocartelle, solo HTTPS/localhost)
-      if ('serviceWorker' in navigator) {
+      // LEGACY: disabilitato dentro Cordova/file:// (niente SW in WKWebView iOS 12).
+      if (!window.cordova && 'serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
         window.addEventListener('load', () => {
           navigator.serviceWorker.register('./sw.js', { scope: './' })
             .then(reg => console.log('PWA Service Worker registrato con successo:', reg.scope))
@@ -38,6 +41,8 @@
         });
       }
     </script>
+    <!-- LEGACY Cordova: bridge nativo iniettato da cordova-ios (file assente in dev web, 404 innocuo) -->
+    <script src="cordova.js"></script>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-sky-500 selection:text-white" style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif;">
     <div id="root"></div>
