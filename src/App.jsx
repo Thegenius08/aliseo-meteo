@@ -13,7 +13,6 @@ import WeatherDetails from './components/WeatherDetails';
 import ModelInfoModal from './components/ModelInfoModal';
 import FavoritesModal from './components/FavoritesModal';
 import AccessibilityModal from './components/AccessibilityModal';
-import AppIconModal from './components/AppIconModal';
 import PrivacyModal from './components/PrivacyModal';
 import AlertsBanner from './components/AlertsBanner';
 import PrecipNowcast from './components/PrecipNowcast';
@@ -43,11 +42,12 @@ import {
   isA11yCustomized,
 } from './services/accessibility';
 import {
-  getAppIcon,
-  saveAppIcon,
-  resetAppIcon,
-  applyAppIconFavicon,
-} from './services/appIcon';
+  getAppTheme,
+  saveAppTheme,
+  resetAppTheme,
+  getAppThemeDef,
+} from './services/appTheme';
+import ThemeModal from './components/ThemeModal';
 import { detectCustomIcon, applyCustomIconToDocument } from './services/customIcon';
 import {
   fetchMultiModelForecast,
@@ -118,19 +118,17 @@ export default function App() {
   const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
   const [isA11yOpen, setIsA11yOpen] = useState(false);
   const [a11y, setA11y] = useState(() => getA11ySettings());
-  const [isIconOpen, setIsIconOpen] = useState(false);
+  const [isThemeOpen, setIsThemeOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  const [appIcon, setAppIcon] = useState(() => getAppIcon());
-  // Icona da cartella app-icon/: se c'è, vince sui preset e va anche su Home iPhone
+  const [appTheme, setAppTheme] = useState(() => getAppTheme());
+  const themeDef = getAppThemeDef(appTheme.theme);
+  // Icona SOLO da cartella app-icon/: niente picker dentro l'app
   const [customIcon, setCustomIcon] = useState(null);
 
-  // Applica icona app (Navbar + favicon) e persistila
+  // Persiste il tema colori (effetti + accenti)
   useEffect(() => {
-    if (!customIcon) {
-      applyAppIconFavicon(appIcon);
-    }
-    saveAppIcon(appIcon);
-  }, [appIcon, customIcon]);
+    saveAppTheme(appTheme);
+  }, [appTheme]);
 
   // Rileva i PNG in app-icon/ all'avvio e a ogni ritorno in app:
   // basta appoggiare i file (e ricaricare) per vederli subito ovunque
@@ -161,12 +159,12 @@ export default function App() {
     };
   }, []);
 
-  const handleAppIconChange = useCallback((patch) => {
-    setAppIcon((prev) => ({ ...prev, ...patch }));
+  const handleThemeChange = useCallback((patch) => {
+    setAppTheme((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleAppIconReset = useCallback(() => {
-    setAppIcon(resetAppIcon());
+  const handleThemeReset = useCallback(() => {
+    setAppTheme(resetAppTheme());
   }, []);
 
   // Applica preferenze accessibilità a <html> e persistile
@@ -568,6 +566,7 @@ export default function App() {
         timezone={location?.timezone}
         reducedMotion={a11y.reduceMotion}
         quality={gfxTier}
+        canvasFilter={themeDef.canvasFilter}
       />
       {/* Grana filmica sopra lo sfondo (sotto i contenuti), effetto cinema */}
       <div className="film-grain" aria-hidden="true" />
@@ -583,9 +582,9 @@ export default function App() {
           onOpenInfo={() => setIsInfoOpen(true)}
           onOpenAccessibility={() => setIsA11yOpen(true)}
           a11yActive={isA11yCustomized(a11y)}
-          appIcon={appIcon}
+          theme={appTheme.theme}
           customIconUrl={customIcon ? (customIcon.icon180 || customIcon.icon192 || customIcon.icon512) : null}
-          onOpenIconSettings={() => setIsIconOpen(true)}
+          onOpenThemeSettings={() => setIsThemeOpen(true)}
           alertsEnabled={alertsEnabled}
           alertsCount={activeAlerts.length}
           alertsPermission={notifPermission}
@@ -874,13 +873,13 @@ export default function App() {
         detectedQuality={deviceTier}
       />
 
-      {/* App Icon Modal */}
-      <AppIconModal
-        isOpen={isIconOpen}
-        onClose={() => setIsIconOpen(false)}
-        value={appIcon}
-        onChange={handleAppIconChange}
-        onReset={handleAppIconReset}
+      {/* Theme Modal: colori → effetti atmosferici a schermo */}
+      <ThemeModal
+        isOpen={isThemeOpen}
+        onClose={() => setIsThemeOpen(false)}
+        value={appTheme}
+        onChange={handleThemeChange}
+        onReset={handleThemeReset}
       />
 
       {/* Privacy Modal */}

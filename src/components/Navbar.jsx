@@ -1,6 +1,6 @@
 import React from 'react';
-import { Heart, HelpCircle, Thermometer, AlertCircle, Accessibility, Pencil, Menu } from 'lucide-react';
-import { getAppIconDef, getAppIconTheme } from '../services/appIcon';
+import { Heart, HelpCircle, Thermometer, AlertCircle, Accessibility, Palette, Menu, CloudLightning } from 'lucide-react';
+import { getAppThemeDef } from '../services/appTheme';
 
 export default function Navbar({
   unit = 'C',
@@ -10,17 +10,15 @@ export default function Navbar({
   onOpenInfo,
   onOpenAccessibility,
   a11yActive = false,
-  appIcon = { icon: 'storm', theme: 'sky' },
+  theme = 'sky',
   customIconUrl = null,
-  onOpenIconSettings,
+  onOpenThemeSettings,
   alertsEnabled = false,
   alertsCount = 0,
   alertsPermission = 'default',
   onToggleAlerts
 }) {
-  const iconDef = getAppIconDef(appIcon?.icon);
-  const iconTheme = getAppIconTheme(appIcon?.theme);
-  const BrandIcon = iconDef.Icon;
+  const themeDef = getAppThemeDef(theme);
   const alertsBlocked = alertsPermission === 'denied';
   const alertsTitle = alertsBlocked
     ? 'Notifiche bloccate dal browser: sbloccale nelle impostazioni del sito'
@@ -79,23 +77,19 @@ export default function Navbar({
         <div
           className="flex items-center space-x-2 sm:space-x-3 group select-none touch-manipulation min-w-0"
         >
-          <button
-            onClick={onOpenIconSettings}
-            title={customIconUrl ? 'Icona dalla cartella app-icon — tocca per i preset' : 'Personalizza icona app'}
-            aria-label={customIconUrl ? 'Icona personalizzata da cartella, tocca per i preset' : `Personalizza icona app (attuale: ${iconDef.label}, ${iconTheme.label})`}
-            className={`relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 group-hover:scale-105 transition-transform duration-300 flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center ${
-              customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${iconTheme.gradient} ${iconTheme.shadow}`
+          <div
+            role="img"
+            aria-label="Logo MeteoConsensus"
+            className={`relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center ${
+              customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${themeDef.gradient} ${themeDef.shadow}`
             }`}
           >
             {customIconUrl ? (
-              <img src={customIconUrl} alt="Icona app personalizzata" className="w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-[6px] object-cover" />
+              <img src={customIconUrl} alt="" className="w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-[6px] object-cover" />
             ) : (
-              <BrandIcon size={20} className="text-white sm:w-[22px] sm:h-[22px]" />
+              <CloudLightning size={20} className="text-white sm:w-[22px] sm:h-[22px]" />
             )}
-            <span className="absolute -bottom-1 -right-1 p-1 rounded-full bg-slate-950/90 border border-white/30 text-slate-200" aria-hidden="true">
-              <Pencil size={9} />
-            </span>
-          </button>
+          </div>
 
           <button
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -184,21 +178,15 @@ export default function Navbar({
             )}
           </button>
 
-          {/* App Icon (rappresentazione in alto a destra) */}
+          {/* Tema colori: ricolora gli effetti atmosferici a schermo */}
           <button
-            onClick={onOpenIconSettings}
-            title={customIconUrl ? 'Icona dalla cartella app-icon — tocca per i preset' : `Icona app: ${iconDef.label} • ${iconTheme.label} — tocca per personalizzare`}
-            aria-label={customIconUrl ? 'Icona personalizzata da cartella, tocca per i preset' : `Icona app attuale ${iconDef.label}, tocca per personalizzare`}
-            className={`h-10 min-w-[44px] px-2.5 rounded-full border flex items-center justify-center gap-1.5 shadow-md transition active:scale-90 touch-manipulation select-none border-white/30 ${
-              customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${iconTheme.gradient}`
-            }`}
+            onClick={onOpenThemeSettings}
+            title={`Colori ed effetti: ${themeDef.label} — tocca per cambiare`}
+            aria-label={`Colori ed effetti, tema attuale ${themeDef.label}, tocca per cambiare`}
+            className={`h-10 min-w-[44px] px-2.5 rounded-full border flex items-center justify-center gap-1.5 shadow-md transition active:scale-90 touch-manipulation select-none border-white/30 bg-gradient-to-tr ${themeDef.gradient}`}
           >
-            {customIconUrl ? (
-              <img src={customIconUrl} alt="Icona app personalizzata" className="w-5 h-5 rounded-md object-cover flex-shrink-0" />
-            ) : (
-              <BrandIcon size={16} className="text-white flex-shrink-0" />
-            )}
-            <span className="hidden xl:inline text-[11px] font-black text-white/90">Icona</span>
+            <Palette size={16} className="text-white flex-shrink-0" />
+            <span className="hidden xl:inline text-[11px] font-black text-white/90">Tema</span>
           </button>
 
           {/* Alerts Toggle Button — avvisi sulla posizione attuale */}
@@ -286,20 +274,16 @@ export default function Navbar({
 
                 <button
                   role="menuitem"
-                  onClick={() => { onOpenIconSettings(); closeMenu(); }}
+                  onClick={() => { onOpenThemeSettings(); closeMenu(); }}
                   className={menuRowClass}
                 >
-                  <span className={`p-1.5 rounded-xl border border-white/30 flex-shrink-0 ${customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${iconTheme.gradient}`}`}>
-                    {customIconUrl ? (
-                      <img src={customIconUrl} alt="" className="w-[18px] h-[18px] rounded-md object-cover" />
-                    ) : (
-                      <BrandIcon size={18} className="text-white" />
-                    )}
+                  <span className={`p-1.5 rounded-xl border border-white/30 flex-shrink-0 bg-gradient-to-tr ${themeDef.gradient}`}>
+                    <Palette size={18} className="text-white" />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold text-white">Icona app</span>
+                    <span className="block text-sm font-bold text-white">Colori tema</span>
                     <span className="block text-[11px] text-slate-300 truncate">
-                      {customIconUrl ? 'Dalla cartella app-icon' : `${iconDef.label} • ${iconTheme.label}`}
+                      {themeDef.label} • ricolora cielo ed effetti
                     </span>
                   </span>
                 </button>

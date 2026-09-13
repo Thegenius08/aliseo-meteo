@@ -27,5 +27,6 @@ Come applicare:
      segnalibro (Safari -> Condividi -> Aggiungi alla schermata Home):
      iOS fotografa l'icona al momento dell'aggiunta e non aggiorna quelle vecchie.
 
-Priorità: se la cartella contiene almeno un file, VINCE sul selettore
-di icone dentro l'app (tasto Icona). Togli i file per tornare ai preset.
+Questa cartella è l'UNICO modo di cambiare icona (dall'app non si può):
+finché c'è almeno un file, l'app lo usa in alto, come favicon e per la
+Home di iPhone. Togli i file per tornare all'icona originale.

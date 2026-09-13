@@ -35,7 +35,8 @@ export default function WeatherCanvas({
   sunset = null,
   timezone = 'auto',
   reducedMotion = false,
-  quality = 'high'
+  quality = 'high',
+  canvasFilter = 'none'
 }) {
   const canvasRef = useRef(null);
 
@@ -908,7 +909,12 @@ export default function WeatherCanvas({
     <canvas
       ref={canvasRef}
       className="fixed inset-0 pointer-events-none z-0 transition-opacity duration-1000"
-      style={{ width: '100vw', height: '100vh' }}
+      style={{
+        width: '100vw',
+        height: '100vh',
+        // Tema colori: ricolora sole, cielo e particelle in tempo reale
+        ...(canvasFilter && canvasFilter !== 'none' ? { filter: canvasFilter } : {}),
+      }}
     />
   );
 }
