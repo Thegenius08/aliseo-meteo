@@ -48,6 +48,7 @@ import {
   resetAppIcon,
   applyAppIconFavicon,
 } from './services/appIcon';
+import { detectCustomIcon, applyCustomIconToDocument } from './services/customIcon';
 import {
   fetchMultiModelForecast,
   fetchMinutely15,
@@ -120,12 +121,45 @@ export default function App() {
   const [isIconOpen, setIsIconOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [appIcon, setAppIcon] = useState(() => getAppIcon());
+  // Icona da cartella app-icon/: se c'è, vince sui preset e va anche su Home iPhone
+  const [customIcon, setCustomIcon] = useState(null);
 
   // Applica icona app (Navbar + favicon) e persistila
   useEffect(() => {
-    applyAppIconFavicon(appIcon);
+    if (!customIcon) {
+      applyAppIconFavicon(appIcon);
+    }
     saveAppIcon(appIcon);
-  }, [appIcon]);
+  }, [appIcon, customIcon]);
+
+  // Rileva i PNG in app-icon/ all'avvio e a ogni ritorno in app:
+  // basta appoggiare i file (e ricaricare) per vederli subito ovunque
+  useEffect(() => {
+    let alive = true;
+    async function probe() {
+      try {
+        const found = await detectCustomIcon();
+        if (!alive) return;
+        if (found) {
+          setCustomIcon(found);
+          applyCustomIconToDocument(found);
+        } else {
+          setCustomIcon(null);
+        }
+      } catch {
+        if (alive) setCustomIcon(null);
+      }
+    }
+    probe();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') probe();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   const handleAppIconChange = useCallback((patch) => {
     setAppIcon((prev) => ({ ...prev, ...patch }));
@@ -550,6 +584,7 @@ export default function App() {
           onOpenAccessibility={() => setIsA11yOpen(true)}
           a11yActive={isA11yCustomized(a11y)}
           appIcon={appIcon}
+          customIconUrl={customIcon ? (customIcon.icon180 || customIcon.icon192 || customIcon.icon512) : null}
           onOpenIconSettings={() => setIsIconOpen(true)}
           alertsEnabled={alertsEnabled}
           alertsCount={activeAlerts.length}

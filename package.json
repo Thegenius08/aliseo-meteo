@@ -1,13 +1,14 @@
 {
   "name": "meteo-consensus-app",
   "private": true,
-  "version": "2.10.2-beta",
+  "version": "2.11.1-beta",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "icon": "node scripts/make-app-icon.cjs",
     "replit": "vite --host 0.0.0.0 --port 8080"
   },
   "dependencies": {

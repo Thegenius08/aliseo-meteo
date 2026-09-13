@@ -11,6 +11,7 @@ export default function Navbar({
   onOpenAccessibility,
   a11yActive = false,
   appIcon = { icon: 'storm', theme: 'sky' },
+  customIconUrl = null,
   onOpenIconSettings,
   alertsEnabled = false,
   alertsCount = 0,
@@ -80,11 +81,17 @@ export default function Navbar({
         >
           <button
             onClick={onOpenIconSettings}
-            title="Personalizza icona app"
-            aria-label={`Personalizza icona app (attuale: ${iconDef.label}, ${iconTheme.label})`}
-            className={`relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-tr ${iconTheme.gradient} shadow-xl ${iconTheme.shadow} border border-white/20 group-hover:scale-105 transition-transform duration-300 flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center`}
+            title={customIconUrl ? 'Icona dalla cartella app-icon — tocca per i preset' : 'Personalizza icona app'}
+            aria-label={customIconUrl ? 'Icona personalizzata da cartella, tocca per i preset' : `Personalizza icona app (attuale: ${iconDef.label}, ${iconTheme.label})`}
+            className={`relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 group-hover:scale-105 transition-transform duration-300 flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center ${
+              customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${iconTheme.gradient} ${iconTheme.shadow}`
+            }`}
           >
-            <BrandIcon size={20} className="text-white sm:w-[22px] sm:h-[22px]" />
+            {customIconUrl ? (
+              <img src={customIconUrl} alt="Icona app personalizzata" className="w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-[6px] object-cover" />
+            ) : (
+              <BrandIcon size={20} className="text-white sm:w-[22px] sm:h-[22px]" />
+            )}
             <span className="absolute -bottom-1 -right-1 p-1 rounded-full bg-slate-950/90 border border-white/30 text-slate-200" aria-hidden="true">
               <Pencil size={9} />
             </span>
@@ -180,11 +187,17 @@ export default function Navbar({
           {/* App Icon (rappresentazione in alto a destra) */}
           <button
             onClick={onOpenIconSettings}
-            title={`Icona app: ${iconDef.label} • ${iconTheme.label} — tocca per personalizzare`}
-            aria-label={`Icona app attuale ${iconDef.label}, tocca per personalizzare`}
-            className={`h-10 min-w-[44px] px-2.5 rounded-full border flex items-center justify-center gap-1.5 shadow-md transition active:scale-90 touch-manipulation select-none bg-gradient-to-tr ${iconTheme.gradient} border-white/30`}
+            title={customIconUrl ? 'Icona dalla cartella app-icon — tocca per i preset' : `Icona app: ${iconDef.label} • ${iconTheme.label} — tocca per personalizzare`}
+            aria-label={customIconUrl ? 'Icona personalizzata da cartella, tocca per i preset' : `Icona app attuale ${iconDef.label}, tocca per personalizzare`}
+            className={`h-10 min-w-[44px] px-2.5 rounded-full border flex items-center justify-center gap-1.5 shadow-md transition active:scale-90 touch-manipulation select-none border-white/30 ${
+              customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${iconTheme.gradient}`
+            }`}
           >
-            <BrandIcon size={16} className="text-white flex-shrink-0" />
+            {customIconUrl ? (
+              <img src={customIconUrl} alt="Icona app personalizzata" className="w-5 h-5 rounded-md object-cover flex-shrink-0" />
+            ) : (
+              <BrandIcon size={16} className="text-white flex-shrink-0" />
+            )}
             <span className="hidden xl:inline text-[11px] font-black text-white/90">Icona</span>
           </button>
 
@@ -276,12 +289,18 @@ export default function Navbar({
                   onClick={() => { onOpenIconSettings(); closeMenu(); }}
                   className={menuRowClass}
                 >
-                  <span className={`p-1.5 rounded-xl bg-gradient-to-tr ${iconTheme.gradient} border border-white/30 flex-shrink-0`}>
-                    <BrandIcon size={18} className="text-white" />
+                  <span className={`p-1.5 rounded-xl border border-white/30 flex-shrink-0 ${customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${iconTheme.gradient}`}`}>
+                    {customIconUrl ? (
+                      <img src={customIconUrl} alt="" className="w-[18px] h-[18px] rounded-md object-cover" />
+                    ) : (
+                      <BrandIcon size={18} className="text-white" />
+                    )}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-white">Icona app</span>
-                    <span className="block text-[11px] text-slate-300 truncate">{iconDef.label} • {iconTheme.label}</span>
+                    <span className="block text-[11px] text-slate-300 truncate">
+                      {customIconUrl ? 'Dalla cartella app-icon' : `${iconDef.label} • ${iconTheme.label}`}
+                    </span>
                   </span>
                 </button>
 

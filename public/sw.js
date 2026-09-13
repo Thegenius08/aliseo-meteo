@@ -1,7 +1,7 @@
-// MeteoConsensus Service Worker — v2 (percorsi relativi, fallback navigazione SPA)
+// MeteoConsensus Service Worker — v3 (icone da cartella app-icon/ propagate)
 // NOTA: attivo solo su HTTPS o localhost. Su HTTP da IP di rete il browser lo ignora.
 
-const CACHE_NAME = 'meteo-consensus-v3';
+const CACHE_NAME = 'meteo-consensus-v4';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -9,7 +9,11 @@ const PRECACHE_URLS = [
   './apple-touch-icon.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  // Icona personalizzata da cartella (mancanti = salto singolo, mai blocco)
+  './app-icon/icon-180.png',
+  './app-icon/icon-192.png',
+  './app-icon/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
