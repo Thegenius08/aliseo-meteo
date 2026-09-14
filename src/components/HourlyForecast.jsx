@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { Clock, ChevronLeft, ChevronRight, Droplets, Calendar } from 'lucide-react';
+import { Clock, ChevronLeft, ChevronRight, Droplets } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import { formatHour, formatTemp, formatDayName } from '../utils/formatters';
 

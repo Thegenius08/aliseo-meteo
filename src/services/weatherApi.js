@@ -243,28 +243,17 @@ export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
 
 // =========================================================================
 // GESTIONE PERSISTENZA: Località Attiva, Zone Recenti, Preferiti e Auto-GPS
+// Tutte le letture/scritture passano dal modulo centrale storage.js:
+// stesse chiavi di sempre (nessuna perdita dati), validazione e default sicuri.
 // =========================================================================
-
-const ACTIVE_LOCATION_KEY = 'meteo_active_location_v3';
-const RECENT_LOCATIONS_KEY = 'meteo_recent_locations_v3';
-const FAVORITES_STORAGE_KEY = 'meteo_consensus_favorites_v3';
-const ALERTS_KEY = 'meteo_alerts_enabled_v3';
-const AUTO_GPS_KEY = 'meteo_auto_gps_enabled_v3';
+import { KEYS, readBool, writeBool, readJSON, writeJSON, removeKey } from './storage.js';
 
 export function isAlertsEnabled() {
-  try {
-    return localStorage.getItem(ALERTS_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return readBool(KEYS.ALERTS_ENABLED, false);
 }
 
 export function setAlertsEnabled(enabled) {
-  try {
-    localStorage.setItem(ALERTS_KEY, enabled ? 'true' : 'false');
-  } catch (e) {
-    console.warn(e);
-  }
+  writeBool(KEYS.ALERTS_ENABLED, !!enabled);
 }
 
 /**
@@ -287,19 +276,11 @@ export async function fetchWeatherAlerts(latitude, longitude, timezone = 'auto')
 
 
 export function isAutoGpsEnabled() {
-  try {
-    return localStorage.getItem(AUTO_GPS_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return readBool(KEYS.AUTO_GPS, false);
 }
 
 export function setAutoGpsEnabled(enabled) {
-  try {
-    localStorage.setItem(AUTO_GPS_KEY, enabled ? 'true' : 'false');
-  } catch (e) {
-    console.warn(e);
-  }
+  writeBool(KEYS.AUTO_GPS, !!enabled);
 }
 
 function getCurrentGpsPositionOnce(options) {
@@ -350,73 +331,48 @@ export async function fetchCurrentGpsLocation(silently = false) {
   }
 }
 
+const isValidLocation = (v) =>
+  !!v && typeof v.name === 'string' && typeof v.latitude === 'number' && typeof v.longitude === 'number';
+
+const isValidLocationList = (v) => Array.isArray(v) && v.every(isValidLocation);
+
 export function getSavedActiveLocation() {
-  try {
-    const saved = localStorage.getItem(ACTIVE_LOCATION_KEY);
-    if (saved) return JSON.parse(saved);
-  } catch (e) {
-    console.warn('Errore lettura active location:', e);
-  }
-  return DEFAULT_CITIES[0]; // Roma default
+  // Ultima città visualizzata (== città principale selezionata): Roma se assente/corrotta
+  const saved = readJSON(KEYS.ACTIVE_LOCATION, null, isValidLocation);
+  return saved || DEFAULT_CITIES[0];
 }
 
 export function saveActiveLocation(loc) {
-  if (!loc) return;
-  try {
-    localStorage.setItem(ACTIVE_LOCATION_KEY, JSON.stringify(loc));
-    addRecentLocation(loc);
-  } catch (e) {
-    console.warn('Errore salvataggio active location:', e);
-  }
+  if (!isValidLocation(loc)) return;
+  writeJSON(KEYS.ACTIVE_LOCATION, loc);
+  addRecentLocation(loc);
 }
 
 export function getRecentLocations() {
-  try {
-    const stored = localStorage.getItem(RECENT_LOCATIONS_KEY);
-    if (stored) return JSON.parse(stored);
-  } catch (e) {
-    console.warn('Errore lettura recent locations:', e);
-  }
-  return DEFAULT_CITIES.slice(0, 4);
+  const stored = readJSON(KEYS.RECENT_LOCATIONS, null, isValidLocationList);
+  return stored || DEFAULT_CITIES.slice(0, 4);
 }
 
 export function addRecentLocation(loc) {
-  if (!loc || !loc.name) return;
-  try {
-    const recents = getRecentLocations();
-    // Filtra duplicati basandosi su coordinate o ID
-    const filtered = recents.filter(
-      r => r.id !== loc.id && !(Math.abs(r.latitude - loc.latitude) < 0.01 && Math.abs(r.longitude - loc.longitude) < 0.01)
-    );
-    const updated = [loc, ...filtered].slice(0, 8);
-    localStorage.setItem(RECENT_LOCATIONS_KEY, JSON.stringify(updated));
-  } catch (e) {
-    console.warn('Errore salvataggio recent location:', e);
-  }
+  if (!isValidLocation(loc)) return;
+  const recents = getRecentLocations();
+  // Filtra duplicati basandosi su coordinate o ID
+  const filtered = recents.filter(
+    r => r.id !== loc.id && !(Math.abs(r.latitude - loc.latitude) < 0.01 && Math.abs(r.longitude - loc.longitude) < 0.01)
+  );
+  writeJSON(KEYS.RECENT_LOCATIONS, [loc, ...filtered].slice(0, 8));
 }
 
 export function clearRecentLocations() {
-  try {
-    localStorage.removeItem(RECENT_LOCATIONS_KEY);
-  } catch (e) {
-    console.warn(e);
-  }
+  removeKey(KEYS.RECENT_LOCATIONS);
 }
 
 export function getStoredFavorites() {
-  try {
-    const stored = localStorage.getItem(FAVORITES_STORAGE_KEY);
-    if (stored) return JSON.parse(stored);
-  } catch (e) {
-    console.warn('Errore lettura preferiti:', e);
-  }
-  return DEFAULT_CITIES.slice(0, 4);
+  const stored = readJSON(KEYS.FAVORITES, null, isValidLocationList);
+  return stored || DEFAULT_CITIES.slice(0, 4);
 }
 
 export function saveStoredFavorites(favs) {
-  try {
-    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favs));
-  } catch (e) {
-    console.warn('Errore salvataggio preferiti:', e);
-  }
+  if (!Array.isArray(favs)) return;
+  writeJSON(KEYS.FAVORITES, favs);
 }

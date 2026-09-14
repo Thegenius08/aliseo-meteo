@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layers, Droplets, Wind, HelpCircle, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
+import { Layers, Droplets, Wind, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import { MODEL_METADATA, MODEL_KEYS } from '../services/statisticalEngine';
 import { formatTemp, formatWind } from '../utils/formatters';

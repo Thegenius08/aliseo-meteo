@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Search, MapPin, Navigation, X, Loader2, History, Check } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Search, MapPin, Navigation, X, Loader2, History } from 'lucide-react';
 import {
   searchLocations,
-  reverseGeocode,
   getRecentLocations,
   fetchCurrentGpsLocation,
   getLastGpsError,
@@ -13,16 +12,15 @@ import { gpsErrorGuidance } from '../services/iosSupport';
 export default function SearchBar({ onSelectLocation, currentLocation }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
-  const [recentList, setRecentList] = useState(() => getRecentLocations());
+  // Zone recenti derivate: si rileggono a ogni cambio località, senza render a cascata
+  const recentList = useMemo(() => {
+    void currentLocation; // la selezione salva in localStorage: rileggi a ogni cambio
+    return getRecentLocations();
+  }, [currentLocation]);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
   const containerRef = useRef(null);
-
-  // Aggiorna recenti quando cambia currentLocation
-  useEffect(() => {
-    setRecentList(getRecentLocations());
-  }, [currentLocation]);
 
   useEffect(() => {
     if (!query.trim() || query.length < 2) {

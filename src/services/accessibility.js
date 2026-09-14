@@ -1,7 +1,7 @@
 // Servizio Accessibilità — preferenze utente persistenti (WCAG 2.2 AA oriented)
-// Salva in localStorage e applica classi + font-size su <html>
+// Persistenza tramite il modulo centrale storage.js (stessa chiave di sempre).
 
-const STORAGE_KEY = 'meteo_a11y_settings_v1';
+import { KEYS, readJSON, writeJSON, removeKey } from './storage.js';
 
 export const A11Y_DEFAULTS = {
   fontScale: 100, // % — 85 .. 150
@@ -45,37 +45,27 @@ function detectSystemPreferences() {
   return prefs;
 }
 
+const isValidA11y = (v) =>
+  !!v && typeof v === 'object' && typeof v.fontScale === 'number';
+
 export function getA11ySettings() {
   const system = detectSystemPreferences();
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...A11Y_DEFAULTS, ...system };
-    const parsed = JSON.parse(raw);
-    const merged = { ...A11Y_DEFAULTS, ...system, ...parsed };
-    // Sanitizza
-    merged.fontScale = Math.min(150, Math.max(85, Number(merged.fontScale) || 100));
-    if (!['normal', 'high', 'ultra'].includes(merged.contrast)) merged.contrast = 'normal';
-    if (!['auto', 'high', 'medium', 'low'].includes(merged.quality)) merged.quality = 'auto';
-    return merged;
-  } catch {
-    return { ...A11Y_DEFAULTS, ...system };
-  }
+  const saved = readJSON(KEYS.A11Y_SETTINGS, null, isValidA11y);
+  const merged = { ...A11Y_DEFAULTS, ...system, ...(saved || {}) };
+  // Sanitizza comunque (protegge da modifiche manuali corrotte)
+  merged.fontScale = Math.min(150, Math.max(85, Number(merged.fontScale) || 100));
+  if (!['normal', 'high', 'ultra'].includes(merged.contrast)) merged.contrast = 'normal';
+  if (!['auto', 'high', 'medium', 'low'].includes(merged.quality)) merged.quality = 'auto';
+  return merged;
 }
 
 export function saveA11ySettings(settings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch (e) {
-    console.warn('Errore salvataggio preferenze accessibilità:', e);
-  }
+  if (!settings || typeof settings !== 'object') return;
+  writeJSON(KEYS.A11Y_SETTINGS, settings);
 }
 
 export function resetA11ySettings() {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // noop
-  }
+  removeKey(KEYS.A11Y_SETTINGS);
   return { ...A11Y_DEFAULTS };
 }
 

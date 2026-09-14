@@ -2,6 +2,18 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import { getA11ySettings, applyA11ySettings } from './services/accessibility.js'
+import { resolveQuality, applyPerfClass } from './services/perfQuality.js'
+
+// Applica le preferenze salvate PRIMA del primo render: niente sfarfallii
+// di font/contrasto/qualità all'apertura (fondamentale in PWA su iPhone).
+try {
+  const saved = getA11ySettings();
+  applyA11ySettings(saved);
+  applyPerfClass(resolveQuality(saved.quality));
+} catch {
+  // preferenze illeggibili: si parte dai default, l'app resta usabile
+}
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

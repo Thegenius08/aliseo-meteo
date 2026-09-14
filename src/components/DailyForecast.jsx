@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Droplets, Clock, Wind, Sunrise, Sunset } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
-import { getWeatherInfo } from '../utils/weatherCodes';
 import { formatDayName, formatTemp, formatHour, formatWind } from '../utils/formatters';
 
 export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
@@ -137,7 +136,6 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                       {dayHours.map((hItem, hIdx) => {
                         const hourNum = new Date(hItem.time).getHours();
                         const isDayHour = hourNum >= riseHour && hourNum < setHour;
-                        const wInfo = getWeatherInfo(hItem.weatherCode, isDayHour);
                         const rProb = hItem.precipitationProbability || 0;
                         const isRainyHour = rProb >= 25 || (hItem.precipitation || 0) > 0.1;
 

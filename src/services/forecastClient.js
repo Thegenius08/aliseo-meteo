@@ -9,8 +9,8 @@ import {
   fetchAirQuality,
 } from './weatherApi';
 import { processMinutely15Consensus } from './statisticalEngine';
+import { KEYS, readJSON, writeJSON } from './storage.js';
 
-const CACHE_KEY = 'meteo_last_forecast_v1';
 const CACHE_TTL_MS = 3 * 60 * 60 * 1000; // 3 ore: oltre è troppo vecchia
 
 function locKey(loc) {
@@ -45,25 +45,19 @@ async function resilient(promiseFactory, { timeoutMs = 20000, retries = 1 } = {}
   throw lastErr;
 }
 
+const isValidCache = (v) =>
+  !!v && typeof v.ts === 'number' && typeof v.locKey === 'string' && !!v.payload?.hourly;
+
 export function readForecastCache(loc) {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.payload || parsed.locKey !== locKey(loc)) return null;
-    if (Date.now() - parsed.ts > CACHE_TTL_MS) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  const parsed = readJSON(KEYS.LAST_FORECAST, null, isValidCache);
+  if (!parsed || parsed.locKey !== locKey(loc)) return null;
+  if (Date.now() - parsed.ts > CACHE_TTL_MS) return null;
+  return parsed;
 }
 
 function writeForecastCache(loc, payload) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), locKey: locKey(loc), payload }));
-  } catch {
-    // storage pieno o privato: la cache è un extra, non un requisito
-  }
+  // storage pieno o privato: la cache è un extra, non un requisito
+  writeJSON(KEYS.LAST_FORECAST, { ts: Date.now(), locKey: locKey(loc), payload });
 }
 
 /**

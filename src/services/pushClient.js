@@ -2,26 +2,22 @@
 // Richiede: service worker registrato, HTTPS (o localhost) e il push-server
 // in esecuzione e raggiungibile. Se qualcosa manca, fallisce in silenzio e
 // restano attivi banner in-app + notifiche ad app aperta.
+// URL server persistito nel modulo centrale storage.js (stessa chiave).
+
+import { KEYS, readString, writeString } from './storage.js';
 
 export const VAPID_PUBLIC_KEY =
   'BEH16SjA_yod4yO1pTSiss0slkIxw_vJTLnQQtlAKIzvfsBXNM00W6NoV4Bs1v1XtTZrK8ST366FwPX78DCTcLU';
 
-const SERVER_URL_KEY = 'meteo_push_server_url';
 const DEFAULT_SERVER_URL = 'http://localhost:4174';
 
 export function getPushServerUrl() {
-  try {
-    return localStorage.getItem(SERVER_URL_KEY) || DEFAULT_SERVER_URL;
-  } catch {
-    return DEFAULT_SERVER_URL;
-  }
+  return readString(KEYS.PUSH_SERVER_URL) || DEFAULT_SERVER_URL;
 }
 
 export function setPushServerUrl(url) {
-  try {
-    localStorage.setItem(SERVER_URL_KEY, url);
-  } catch (e) {
-    console.warn(e);
+  if (typeof url === 'string' && url.trim()) {
+    writeString(KEYS.PUSH_SERVER_URL, url.trim());
   }
 }
 

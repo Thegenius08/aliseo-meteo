@@ -1,6 +1,5 @@
 import React from 'react';
-import { HelpCircle, Thermometer, AlertCircle, Accessibility, Palette, Menu, CloudLightning, Search, Navigation, Settings } from 'lucide-react';
-import { getAppThemeDef } from '../services/appTheme';
+import { HelpCircle, Thermometer, AlertCircle, Accessibility, Menu, CloudLightning, Search, Navigation, Settings } from 'lucide-react';
 import { isAutoGpsEnabled } from '../services/weatherApi';
 
 export default function Navbar({
@@ -9,9 +8,7 @@ export default function Navbar({
   onOpenInfo,
   onOpenAccessibility,
   a11yActive = false,
-  theme = 'sky',
   customIconUrl = null,
-  onOpenThemeSettings,
   alertsEnabled = false,
   alertsCount = 0,
   alertsPermission = 'default',
@@ -23,7 +20,6 @@ export default function Navbar({
   gpsLocating = false,
   currentLocation = null
 }) {
-  const themeDef = getAppThemeDef(theme);
   const gpsActive = isAutoGpsEnabled() || currentLocation?.isGps;
   const alertsBlocked = alertsPermission === 'denied';
   const alertsTitle = alertsBlocked
@@ -89,7 +85,7 @@ export default function Navbar({
             className={`relative flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center ${
               customIconUrl
                 ? 'bg-transparent border-0 shadow-none p-0'
-                : `p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 bg-gradient-to-tr ${themeDef.gradient} ${themeDef.shadow}`
+                : 'p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 bg-gradient-to-tr from-sky-400 to-blue-600 shadow-sky-500/25'
             }`}
           >
             {customIconUrl ? (
@@ -168,17 +164,6 @@ export default function Navbar({
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-teal-400 border border-white/60"></span>
               </span>
             )}
-          </button>
-
-          {/* Tema colori: ricolora gli effetti atmosferici a schermo */}
-          <button
-            onClick={onOpenThemeSettings}
-            title={`Colori ed effetti: ${themeDef.label} — tocca per cambiare`}
-            aria-label={`Colori ed effetti, tema attuale ${themeDef.label}, tocca per cambiare`}
-            className={`h-10 min-w-[44px] px-2.5 rounded-full border flex items-center justify-center gap-1.5 shadow-md transition active:scale-90 touch-manipulation select-none border-white/30 bg-gradient-to-tr ${themeDef.gradient}`}
-          >
-            <Palette size={16} className="text-white flex-shrink-0" />
-            <span className="hidden xl:inline text-[11px] font-black text-white/90">Tema</span>
           </button>
 
           {/* Alerts Toggle Button — avvisi sulla posizione attuale */}
@@ -313,22 +298,6 @@ export default function Navbar({
                   {a11yActive && (
                     <span className="w-2.5 h-2.5 rounded-full bg-teal-400 flex-shrink-0" aria-label="Attiva" />
                   )}
-                </button>
-
-                <button
-                  role="menuitem"
-                  onClick={() => { onOpenThemeSettings(); closeMenu(); }}
-                  className={menuRowClass}
-                >
-                  <span className={`p-1.5 rounded-xl border border-white/30 flex-shrink-0 bg-gradient-to-tr ${themeDef.gradient}`}>
-                    <Palette size={18} className="text-white" />
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold text-white">Colori tema</span>
-                    <span className="block text-[11px] text-slate-300 truncate">
-                      {themeDef.label} • ricolora cielo ed effetti
-                    </span>
-                  </span>
                 </button>
 
                 <button

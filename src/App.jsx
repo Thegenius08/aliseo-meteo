@@ -55,14 +55,8 @@ import {
   applyA11ySettings,
   isA11yCustomized,
 } from './services/accessibility';
-import {
-  getAppTheme,
-  saveAppTheme,
-  resetAppTheme,
-  getAppThemeDef,
-} from './services/appTheme';
-import ThemeModal from './components/ThemeModal';
 import { detectCustomIcon, applyCustomIconToDocument } from './services/customIcon';
+import { KEYS, getPreference, setPreference } from './services/storage.js';
 import {
   getSavedActiveLocation,
   saveActiveLocation,
@@ -120,7 +114,8 @@ export default function App() {
   const [favorites, setFavorites] = useState(() => getStoredFavorites());
   // Inizializza la località dall'ultima zona attiva memorizzata in LocalStorage
   const [location, setLocation] = useState(() => getSavedActiveLocation());
-  const [unit, setUnit] = useState(() => localStorage.getItem('meteo_unit') || 'C');
+  // Unità di misura persistita nel registry centrale (default 'C' se assente/corrotta)
+  const [unit, setUnit] = useState(() => getPreference(KEYS.UNIT));
 
   const [weatherData, setWeatherData] = useState(null);
   const [airQuality, setAirQuality] = useState(null);
@@ -133,17 +128,9 @@ export default function App() {
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isA11yOpen, setIsA11yOpen] = useState(false);
   const [a11y, setA11y] = useState(() => getA11ySettings());
-  const [isThemeOpen, setIsThemeOpen] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  const [appTheme, setAppTheme] = useState(() => getAppTheme());
-  const themeDef = getAppThemeDef(appTheme.theme);
   // Icona SOLO da cartella app-icon/: niente picker dentro l'app
   const [customIcon, setCustomIcon] = useState(null);
-
-  // Persiste il tema colori (effetti + accenti)
-  useEffect(() => {
-    saveAppTheme(appTheme);
-  }, [appTheme]);
 
   // Rileva i PNG in app-icon/ all'avvio e a ogni ritorno in app:
   // basta appoggiare i file (e ricaricare) per vederli subito ovunque
@@ -172,14 +159,6 @@ export default function App() {
       alive = false;
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, []);
-
-  const handleThemeChange = useCallback((patch) => {
-    setAppTheme((prev) => ({ ...prev, ...patch }));
-  }, []);
-
-  const handleThemeReset = useCallback(() => {
-    setAppTheme(resetAppTheme());
   }, []);
 
   // Applica preferenze accessibilità a <html> e persistile
@@ -524,11 +503,11 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', handlePermVisibility);
   }, []);
 
-  // Gestione unità di misura
+  // Gestione unità di misura: salva subito nel registry centrale
   const handleToggleUnit = () => {
     const nextUnit = unit === 'C' ? 'F' : 'C';
     setUnit(nextUnit);
-    localStorage.setItem('meteo_unit', nextUnit);
+    setPreference(KEYS.UNIT, nextUnit);
   };
 
 
@@ -603,7 +582,6 @@ export default function App() {
         timezone={location?.timezone}
         reducedMotion={a11y.reduceMotion}
         quality={gfxTier}
-        canvasFilter={themeDef.canvasFilter}
       />
       {/* Grana filmica sopra lo sfondo (sotto i contenuti), effetto cinema */}
       <div className="film-grain" aria-hidden="true" />
@@ -617,9 +595,7 @@ export default function App() {
           onOpenInfo={() => setIsInfoOpen(true)}
           onOpenAccessibility={() => setIsA11yOpen(true)}
           a11yActive={isA11yCustomized(a11y)}
-          theme={appTheme.theme}
           customIconUrl={customIcon ? (customIcon.nav || customIcon.icon180 || customIcon.icon192 || customIcon.icon512) : null}
-          onOpenThemeSettings={() => setIsThemeOpen(true)}
           alertsEnabled={alertsEnabled}
           alertsCount={activeAlerts.length}
           alertsPermission={notifPermission}
@@ -970,14 +946,6 @@ export default function App() {
             <span aria-hidden="true" className="text-slate-500">›</span>
           </button>
 
-          <button type="button" onClick={() => { setSheet(null); setIsThemeOpen(true); }} className="ds-row-btn">
-            <span className="flex-1 min-w-0 text-left">
-              <span className="block text-sm font-bold text-white">Colori tema</span>
-              <span className="block text-[11px] text-slate-400">Ricolora cielo ed effetti: {themeDef.label}</span>
-            </span>
-            <span aria-hidden="true" className="text-slate-500">›</span>
-          </button>
-
           <button type="button" onClick={() => { setSheet(null); setIsInfoOpen(true); }} className="ds-row-btn">
             <span className="flex-1 min-w-0 text-left">
               <span className="block text-sm font-bold text-white">Come funziona il consenso</span>
@@ -1047,15 +1015,6 @@ export default function App() {
         onChange={handleA11yChange}
         onReset={handleA11yReset}
         detectedQuality={deviceTier}
-      />
-
-      {/* Theme Modal: colori → effetti atmosferici a schermo */}
-      <ThemeModal
-        isOpen={isThemeOpen}
-        onClose={() => setIsThemeOpen(false)}
-        value={appTheme}
-        onChange={handleThemeChange}
-        onReset={handleThemeReset}
       />
 
       {/* Privacy Modal */}
