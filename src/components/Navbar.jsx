@@ -1,5 +1,5 @@
 import React from 'react';
-import { HelpCircle, Thermometer, AlertCircle, Accessibility, Menu, CloudLightning, Search, Navigation, Settings } from 'lucide-react';
+import { HelpCircle, Thermometer, AlertCircle, Accessibility, Menu, CloudLightning, Search, Navigation, Settings, Loader2 } from 'lucide-react';
 import { isAutoGpsEnabled } from '../services/weatherApi';
 
 export default function Navbar({
@@ -116,8 +116,8 @@ export default function Navbar({
         </div>
 
         {/* Right Action Pills - Ergonomic touch targets for iPhone & mobile (min 44px).
-            Su telefono restano fuori solo unità + preferiti + menu: le altre
-            azioni vivono nel pannello a scomparsa per non schiacciarsi. */}
+            Cerca sempre fuori; GPS, guida e allerte fuori sopra i 400px
+            (sotto solo quella larghezza collassano nel menu). */}
         <div className="flex items-center space-x-1.5 sm:space-x-2 flex-shrink-0">
           {/* Unit Toggle °C / °F */}
           <button
@@ -130,8 +130,39 @@ export default function Navbar({
             <span className="font-black">°{unit}</span>
           </button>
 
-          {/* Azioni secondarie inline solo da tablet/desktop in su */}
-          <div className="hidden md:flex items-center space-x-2">
+          {/* Cerca: sempre fuori, su qualsiasi schermo */}
+          <button
+            onClick={onOpenSearch}
+            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
+            title="Cerca località, preferiti e zone recenti"
+            aria-label="Cerca località"
+          >
+            <Search size={15} className="text-sky-300 flex-shrink-0" />
+            <span className="hidden sm:inline font-bold">Cerca</span>
+          </button>
+
+          {/* GPS: fuori tranne su schermi davvero mini (<400px) */}
+          <button
+            onClick={onLocateGps}
+            disabled={gpsLocating}
+            className={`h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full text-xs font-bold text-slate-100 hidden min-[400px]:flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border select-none disabled:opacity-50 ${
+              gpsActive
+                ? 'bg-gradient-to-r from-emerald-500/40 to-teal-500/40 border-emerald-400/60'
+                : 'liquid-glass-card border-white/20'
+            }`}
+            title={gpsActive ? 'Posizione GPS attiva e aggiornata' : 'Usa la mia posizione GPS'}
+            aria-label={gpsActive ? 'Posizione GPS attiva' : 'Usa la mia posizione GPS'}
+          >
+            {gpsLocating ? (
+              <Loader2 size={15} className="animate-spin text-emerald-300 flex-shrink-0" />
+            ) : (
+              <Navigation size={14} className={`${gpsActive ? 'fill-emerald-300 text-emerald-300' : 'text-slate-200'} flex-shrink-0`} />
+            )}
+            <span className="hidden sm:inline font-bold">GPS</span>
+          </button>
+
+          {/* Guida, accessibilità e allerte inline sopra i 400px */}
+          <div className="hidden min-[400px]:flex items-center space-x-2">
 
           {/* Model Info Guide Button */}
           <button
@@ -193,8 +224,8 @@ export default function Navbar({
           </button>
           </div>
 
-          {/* Menu azioni: cerca, posizione e resto, su ogni schermo */}
-          <div className="relative" ref={menuRef}>
+          {/* Menu solo su schermi davvero mini: il resto sta già fuori */}
+          <div className="relative min-[400px]:hidden" ref={menuRef}>
             <button
               ref={menuBtnRef}
               onClick={() => setMenuOpen((v) => !v)}
@@ -218,22 +249,6 @@ export default function Navbar({
                 className="fixed max-w-[78vw] max-h-[70dvh] overflow-y-auto custom-scrollbar rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1 z-[48]"
                 style={{ top: menuPos.top, right: menuPos.right, width: '17rem' }}
               >
-                <button
-                  role="menuitem"
-                  onClick={() => { onOpenSearch(); closeMenu(); }}
-                  className={menuRowClass}
-                >
-                  <span className="p-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 flex-shrink-0">
-                    <Search size={16} />
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold text-white">Cerca località</span>
-                    <span className="block text-[11px] text-slate-300 truncate">
-                      Città, preferiti, zone recenti
-                    </span>
-                  </span>
-                </button>
-
                 <button
                   role="menuitem"
                   onClick={() => { onLocateGps(); closeMenu(); }}
