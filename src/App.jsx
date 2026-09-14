@@ -41,8 +41,18 @@ import {
   ensurePushSubscription,
   updatePushLocation,
   disablePush,
+  getPushSubscription,
 } from './services/pushClient';
 import { notificationCapability } from './services/iosSupport';
+import {
+  shouldAutoStartGps,
+  queryGeolocationState,
+  getLocationSetup,
+  recordGpsFix,
+  recordGpsDenied,
+  recordNotificationSetup,
+  getNotificationState,
+} from './services/permissions.js';
 import {
   resolveQuality,
   applyPerfClass,
@@ -206,17 +216,21 @@ export default function App() {
       setAlertsEnabledState(false);
       setAlertsBlocked(false);
       setAlertsNotice(null);
+      recordNotificationSetup(false);
       disablePush();
       return;
     }
     const cap = notificationCapability();
     if (cap.level !== 'full') {
+      // Niente permesso da chiedere qui: banner in-app + guida, flusso concluso
       setAlertsEnabled(true);
       setAlertsEnabledState(true);
       setAlertsBlocked(false);
       setAlertsNotice(cap.reason);
+      recordNotificationSetup(true);
       return;
     }
+    // Unico punto dell'app dove il permesso viene RICHIESTO: solo su tap.
     const perm = await requestNotificationPermission();
     setNotifPermission(perm);
     if (perm === 'granted') {
@@ -224,14 +238,36 @@ export default function App() {
       setAlertsEnabledState(true);
       setAlertsBlocked(false);
       setAlertsNotice(null);
+      recordNotificationSetup(true);
       ensurePushSubscription(locationRef.current);
     } else {
       // Permesso negato o finestra chiusa: resta spento e spiega come sbloccarlo
       setAlertsEnabled(false);
       setAlertsEnabledState(false);
       setAlertsBlocked(true);
+      recordNotificationSetup(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertsEnabled]);
+
+  // Riapertura con allerte già attive e permesso già concesso: riattiva in
+  // silenzio la sottoscrizione push (può essere scaduta) SENZA richiedere nulla.
+  useEffect(() => {
+    if (!alertsEnabled) return;
+    let alive = true;
+    (async () => {
+      try {
+        if (getNotificationState() !== 'granted') return;
+        const sub = await getPushSubscription();
+        if (!alive || sub) return;
+        await ensurePushSubscription(locationRef.current);
+      } catch {
+        // push non disponibile: restano banner + notifiche ad app aperta
+      }
+    })();
+    return () => {
+      alive = false;
+    };
   }, [alertsEnabled]);
 
   const [updatedAt, setUpdatedAt] = useState(null);
@@ -364,15 +400,17 @@ export default function App() {
     }
 
     function onPosition(pos) {
-      // Posizione ricevuta = permesso confermato → il follow resta attivo per sempre
+      // Fix REALE dal browser: permesso confermato, follow attivo, setup registrato
       setAutoGpsEnabled(true);
+      recordGpsFix();
       applyGpsPosition(pos.coords.latitude, pos.coords.longitude);
     }
 
     function onError(err) {
       if (err && err.code === 1) {
-        // Permesso negato dall'utente → smetti di seguire ed evita altri popup
+        // Diniego REALE: smetti di seguire, registra, e non riprovare da solo
         setAutoGpsEnabled(false);
+        recordGpsDenied();
         stopWatch();
       }
     }
@@ -392,34 +430,46 @@ export default function App() {
 
     async function ensureStarted() {
       if (isCancelled) return;
-      // Caso normale: l'utente ha già premuto GPS una volta → riparti subito da solo
-      if (isAutoGpsEnabled()) {
-        startWatch();
-        return;
-      }
-      // Mai chiesto prima: parti da solo SOLO se il permesso risulta già concesso
-      // (così non compare mai il popup a chi non ha mai usato il GPS)
+      // Macchina a stati centralizzata: parte da solo SOLO se il browser dice
+      // 'granted' (silenzioso) o se su Safari avevamo già fix reali. Con
+      // 'prompt' non si fa nulla (niente popup all'apertura), con 'denied'
+      // ci si ferma. Il browser resta l'unica fonte di verità.
+      const { start } = await shouldAutoStartGps(isAutoGpsEnabled());
+      if (isCancelled) return;
+      if (start) startWatch();
+
+      // Cambio manuale dalle impostazioni del browser mentre l'app vive
       try {
         if (navigator.permissions?.query) {
           permStatus = await navigator.permissions.query({ name: 'geolocation' });
           if (isCancelled) return;
-          if (permStatus.state === 'granted') startWatch();
           permStatus.onchange = () => {
             if (isCancelled) return;
             if (permStatus.state === 'granted') startWatch();
             if (permStatus.state === 'denied') {
               setAutoGpsEnabled(false);
+              recordGpsDenied();
               stopWatch();
             }
           };
         }
       } catch {
-        // query() non supportata (vecchi Safari): si parte solo dopo il primo tap su GPS
+        // query() non supportata (Safari): vale la regola dello setup registrato
       }
     }
 
-    function refreshOnce() {
+    async function refreshOnce() {
       if (isCancelled || !isAutoGpsEnabled()) return;
+      // Ricontrolla lo stato reale prima di leggere: se nel frattempo è
+      // diventato 'prompt'/'denied', non si tocca nulla (niente popup).
+      const geoState = await queryGeolocationState();
+      if (isCancelled) return;
+      if (geoState === 'denied') {
+        stopWatch();
+        return;
+      }
+      if (geoState === 'prompt') return;
+      if (geoState === 'unknown' && !getLocationSetup().completed) return;
       navigator.geolocation.getCurrentPosition(onPosition, onError, {
         enableHighAccuracy: false,
         maximumAge: 120000,

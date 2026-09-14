@@ -21,6 +21,11 @@ export const KEYS = {
   A11Y_SETTINGS: 'meteo_a11y_settings_v1', // JSON preferenze interfaccia
   LAST_FORECAST: 'meteo_last_forecast_v1', // JSON { ts, locKey, payload }
   PUSH_SERVER_URL: 'meteo_push_server_url', // URL push-server personale
+  // Record di setup (solo stato APP, mai permessi simulati: la fonte di verità
+  // resta sempre il browser; servono a non disturbare dopo reinstallazioni
+  // e a non richiedere nulla a chi ha già completato il flusso).
+  LOCATION_SETUP: 'meteo_location_setup_v1', // JSON { completed, lastFixAt }
+  NOTIF_SETUP: 'meteo_notification_setup_v1', // JSON { completed, enabled, at }
 };
 
 function backend() {
