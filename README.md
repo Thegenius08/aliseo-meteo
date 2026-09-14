@@ -1,4 +1,10 @@
-# 🌦️ MeteoConsensus by Fvma
+# 🌦️ Aliseo by Fvma
+
+> **v3 — Aliseo**: un'unica Home atmosferica in stile iOS (eroe, ore, pioggia,
+> giorni, dettagli, mappa, accordo), tecnologia del consenso sotto la superficie
+> (tap su "Affidabilità alta" per modelli e dispersione), niente barre fisse:
+> cerca, GPS e impostazioni vivono in header e sheet, fonti contate davvero,
+> dati datati dichiarati con età, mappa e grafici in chunk separati.
 
 > **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 21 centri meteorologici mondiali, europei ed italiani, con pesi per-skill e probabilità ensemble calibrata.**
 

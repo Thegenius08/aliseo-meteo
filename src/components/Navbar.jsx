@@ -1,12 +1,11 @@
 import React from 'react';
-import { Heart, HelpCircle, Thermometer, AlertCircle, Accessibility, Palette, Menu, CloudLightning } from 'lucide-react';
+import { HelpCircle, Thermometer, AlertCircle, Accessibility, Palette, Menu, CloudLightning, Search, Navigation, Settings } from 'lucide-react';
 import { getAppThemeDef } from '../services/appTheme';
+import { isAutoGpsEnabled } from '../services/weatherApi';
 
 export default function Navbar({
   unit = 'C',
   onToggleUnit,
-  favoritesCount = 0,
-  onOpenFavorites,
   onOpenInfo,
   onOpenAccessibility,
   a11yActive = false,
@@ -16,9 +15,16 @@ export default function Navbar({
   alertsEnabled = false,
   alertsCount = 0,
   alertsPermission = 'default',
-  onToggleAlerts
+  onToggleAlerts,
+  sourceCount = 0,
+  onOpenSearch,
+  onOpenSettings,
+  onLocateGps,
+  gpsLocating = false,
+  currentLocation = null
 }) {
   const themeDef = getAppThemeDef(theme);
+  const gpsActive = isAutoGpsEnabled() || currentLocation?.isGps;
   const alertsBlocked = alertsPermission === 'denied';
   const alertsTitle = alertsBlocked
     ? 'Notifiche bloccate dal browser: sbloccale nelle impostazioni del sito'
@@ -79,13 +85,15 @@ export default function Navbar({
         >
           <div
             role="img"
-            aria-label="Logo MeteoConsensus"
-            className={`relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center ${
-              customIconUrl ? 'bg-slate-900/70' : `bg-gradient-to-tr ${themeDef.gradient} ${themeDef.shadow}`
+            aria-label="Logo Aliseo"
+            className={`relative flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center ${
+              customIconUrl
+                ? 'bg-transparent border-0 shadow-none p-0'
+                : `p-2 sm:p-2.5 rounded-xl sm:rounded-2xl shadow-xl border border-white/20 bg-gradient-to-tr ${themeDef.gradient} ${themeDef.shadow}`
             }`}
           >
             {customIconUrl ? (
-              <img src={customIconUrl} alt="" className="w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-[6px] object-cover" />
+              <img src={customIconUrl} alt="" className="w-10 h-10 sm:w-11 sm:h-11 rounded-[12px] object-cover" />
             ) : (
               <CloudLightning size={20} className="text-white sm:w-[22px] sm:h-[22px]" />
             )}
@@ -99,10 +107,10 @@ export default function Navbar({
           >
             <div className="flex items-center space-x-1.5 sm:space-x-2">
               <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">
-                Meteo<span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-teal-200 to-amber-200">Consensus</span>
+                Aliseo
               </span>
               <span className="hidden min-[400px]:inline-flex items-center px-1.5 sm:px-2 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-200 border border-sky-400/30 flex-shrink-0">
-                21 Fonti • Beta
+                {sourceCount || 21} Fonti • Beta
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-slate-300 font-medium hidden sm:block truncate">
@@ -124,22 +132,6 @@ export default function Navbar({
           >
             <Thermometer size={15} className="text-amber-400 flex-shrink-0" />
             <span className="font-black">°{unit}</span>
-          </button>
-
-          {/* Favorites Button */}
-          <button
-            onClick={onOpenFavorites}
-            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
-            title="Apri città preferite"
-            aria-label="Città preferite"
-          >
-            <Heart size={15} className="text-rose-400 fill-rose-400/20 flex-shrink-0" />
-            <span className="hidden md:inline font-bold">Preferiti</span>
-            {favoritesCount > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-rose-500 text-white font-black">
-                {favoritesCount}
-              </span>
-            )}
           </button>
 
           {/* Azioni secondarie inline solo da tablet/desktop in su */}
@@ -216,8 +208,8 @@ export default function Navbar({
           </button>
           </div>
 
-          {/* Menu compatto solo su telefono */}
-          <div className="md:hidden" ref={menuRef}>
+          {/* Menu azioni: cerca, posizione e resto, su ogni schermo */}
+          <div className="relative" ref={menuRef}>
             <button
               ref={menuBtnRef}
               onClick={() => setMenuOpen((v) => !v)}
@@ -243,6 +235,57 @@ export default function Navbar({
               >
                 <button
                   role="menuitem"
+                  onClick={() => { onOpenSearch(); closeMenu(); }}
+                  className={menuRowClass}
+                >
+                  <span className="p-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 flex-shrink-0">
+                    <Search size={16} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">Cerca località</span>
+                    <span className="block text-[11px] text-slate-300 truncate">
+                      Città, preferiti, zone recenti
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => { onLocateGps(); closeMenu(); }}
+                  className={menuRowClass}
+                  disabled={gpsLocating}
+                >
+                  <span className="p-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex-shrink-0">
+                    <Navigation size={16} className={gpsActive ? 'fill-emerald-300' : ''} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">
+                      {gpsLocating ? 'Localizzo…' : 'La mia posizione'}
+                    </span>
+                    <span className="block text-[11px] text-slate-300 truncate">
+                      {gpsActive ? 'GPS attivo e aggiornato' : 'Usa il GPS del telefono'}
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => { onOpenSettings(); closeMenu(); }}
+                  className={menuRowClass}
+                >
+                  <span className="p-2 rounded-xl bg-slate-500/20 text-slate-200 border border-white/25 flex-shrink-0">
+                    <Settings size={16} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-white">Impostazioni</span>
+                    <span className="block text-[11px] text-slate-300 truncate">
+                      Allerte, accessibilità, tema, privacy
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
                   onClick={() => { onOpenInfo(); closeMenu(); }}
                   className={menuRowClass}
                 >
@@ -251,7 +294,7 @@ export default function Navbar({
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-white">Come funziona</span>
-                    <span className="block text-[11px] text-slate-300">Statistica su 21 fonti</span>
+                    <span className="block text-[11px] text-slate-300">Statistica su {sourceCount || 21} fonti</span>
                   </span>
                 </button>
 

@@ -11,7 +11,7 @@ if (!fs.existsSync(iconsDir)) {
   fs.mkdirSync(iconsDir, { recursive: true });
 }
 
-// MeteoConsensus icon: full-bleed sky gradient, white cloud, amber lightning bolt.
+// Aliseo icon: full-bleed sky gradient, white cloud, amber lightning bolt.
 // Full-bleed (no rounded corners here): iOS/Android apply their own masks.
 const svg = (size) => `
 <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
@@ -55,4 +55,4 @@ for (const size of targets) {
 // Alias iOS classico in public/ (fallback se il manifest non viene letto)
 fs.copyFileSync(path.join(iconsDir, 'icon-180.png'), path.join(__dirname, 'public', 'apple-touch-icon.png'));
 console.log('Generata public/apple-touch-icon.png');
-console.log('Icone MeteoConsensus generate correttamente.');
+console.log('Icone Aliseo generate correttamente.');

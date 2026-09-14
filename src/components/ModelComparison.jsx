@@ -4,10 +4,11 @@ import WeatherIcon from './WeatherIcon';
 import { MODEL_METADATA, MODEL_KEYS } from '../services/statisticalEngine';
 import { formatTemp, formatWind } from '../utils/formatters';
 
-export default function ModelComparison({ current, unit = 'C', onOpenInfo }) {
+export default function ModelComparison({ current, unit = 'C', activeCount = 0, onOpenInfo }) {
   const [isOpen, setIsOpen] = useState(false);
   const models = current?.models || {};
   const consensusTemp = current?.temperature;
+  const sources = activeCount || MODEL_KEYS.length;
 
   return (
     <div className="liquid-glass p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] transition-all duration-300">
@@ -25,10 +26,10 @@ export default function ModelComparison({ current, unit = 'C', onOpenInfo }) {
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <h3 className="font-black text-white text-xs sm:text-sm md:text-base tracking-tight text-contrast">
-                  Confronto 21 Fonti Meteo
+                  Confronto {sources} Fonti Meteo
                 </h3>
                 <span className="text-[10px] px-2 py-0.2 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/50 uppercase font-black shadow-sm">
-                  21 Centri
+                  {sources} Centri
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-300 font-medium text-contrast-subtle line-clamp-1">

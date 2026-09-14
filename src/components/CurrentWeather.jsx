@@ -3,12 +3,16 @@ import { Heart, RefreshCw, MapPin } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import { getWeatherInfo } from '../utils/weatherCodes';
 import { formatTemp, formatHour } from '../utils/formatters';
+import { formatDataAge } from '../services/forecastClient';
 
 export default function CurrentWeather({
   location,
   current,
   daily,
   unit = 'C',
+  sourceCount = 0,
+  updatedAt = null,
+  stale = false,
   isFavorite = false,
   onToggleFavorite,
   onRefresh,
@@ -30,6 +34,11 @@ export default function CurrentWeather({
           <span className="font-bold text-contrast-subtle truncate">
             {location?.admin1 ? `${location.admin1}, ` : ''}{location?.country || 'Italia'}
           </span>
+          {updatedAt ? (
+            <span className="font-medium text-slate-300 flex-shrink-0" title={stale ? 'Dati non aggiornati' : 'Ultimo aggiornamento'}>
+              • {stale ? '⚠️ ' : ''}{formatDataAge(updatedAt)}
+            </span>
+          ) : null}
         </div>
 
         <div className="flex items-center space-x-1.5 sm:space-x-2">
@@ -55,6 +64,17 @@ export default function CurrentWeather({
           </button>
         </div>
       </div>
+
+      {/* Dati datati: dillo chiaro con via d'uscita */}
+      {stale && (
+        <button
+          type="button"
+          onClick={onRefresh}
+          className="relative z-10 w-full mt-1 p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/50 text-amber-100 text-xs font-bold"
+        >
+          Non riesco ad aggiornare: ultimi dati disponibili. Tocca per riprovare.
+        </button>
+      )}
 
       {/* Apple iOS Weather Hero Section */}
       <div className="my-auto py-2 relative z-10 flex flex-col items-center">
@@ -83,6 +103,23 @@ export default function CurrentWeather({
           </div>
         </div>
 
+        {/* Verdetto secco sull'accordo modelli, accanto alla temperatura */}
+        {current?.confidence?.score ? (
+          <div
+            className={`mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-black border shadow-sm ${
+              current.confidence.score >= 80
+                ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
+                : current.confidence.score >= 65
+                  ? 'bg-amber-500/25 border-amber-400/50 text-amber-200'
+                  : 'bg-rose-500/25 border-rose-400/50 text-rose-200'
+            }`}
+            title="Quanto i modelli sono d'accordo tra loro"
+          >
+            <span aria-hidden="true">{current.confidence.score >= 80 ? '✓' : current.confidence.score >= 65 ? '~' : '!'}</span>
+            {current.confidence.score >= 80 ? 'Affidabile' : current.confidence.score >= 65 ? 'Moderata' : 'Incerta'} {current.confidence.score}%
+          </div>
+        ) : null}
+
         {/* Condition Text with High Contrast */}
         <div className="text-base sm:text-xl font-bold text-slate-100 capitalize text-contrast">
           {weatherInfo.label}
@@ -110,7 +147,7 @@ export default function CurrentWeather({
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
           </span>
           <span className="font-bold text-slate-100 text-contrast-subtle text-[11px] sm:text-xs">
-            Consenso 21 Fonti (3BMeteo, Aeronautica, ECMWF...)
+            Consenso {sourceCount || 21} Fonti (3BMeteo, Aeronautica, ECMWF...)
           </span>
         </div>
 

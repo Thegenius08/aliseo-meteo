@@ -1,4 +1,4 @@
-// MeteoConsensus Service Worker — v3 (icone da cartella app-icon/ propagate)
+// Aliseo Service Worker — v3 (icone da cartella app-icon/ propagate)
 // NOTA: attivo solo su HTTPS o localhost. Su HTTP da IP di rete il browser lo ignora.
 
 const CACHE_NAME = 'meteo-consensus-v4';
@@ -13,7 +13,8 @@ const PRECACHE_URLS = [
   // Icona personalizzata da cartella (mancanti = salto singolo, mai blocco)
   './app-icon/icon-180.png',
   './app-icon/icon-192.png',
-  './app-icon/icon-512.png'
+  './app-icon/icon-512.png',
+  './app-icon/icon-nav.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -87,7 +88,7 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch {
-    payload = { title: 'MeteoConsensus', body: event.data ? event.data.text() : '' };
+    payload = { title: 'Aliseo', body: event.data ? event.data.text() : '' };
   }
   const title = payload.title || '⚠️ Allerta meteo';
   const options = {
@@ -97,7 +98,7 @@ self.addEventListener('push', (event) => {
     tag: payload.tag || `alert-${Date.now()}`,
     renotify: true,
     data: { url: payload.url || './' },
-    actions: [{ action: 'open', title: 'Apri MeteoConsensus' }],
+    actions: [{ action: 'open', title: 'Apri Aliseo' }],
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });

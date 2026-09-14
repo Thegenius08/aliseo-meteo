@@ -5,6 +5,7 @@
 // torna null e l'app usa i preset come prima.
 
 const FILES = {
+  nav: './app-icon/icon-nav.png',
   icon180: './app-icon/icon-180.png',
   icon192: './app-icon/icon-192.png',
   icon512: './app-icon/icon-512.png',
@@ -30,7 +31,7 @@ async function urlExists(url) {
   }
 }
 
-/** Cerca i PNG in app-icon/. Ritorna {icon180?, icon192?, icon512?} o null. */
+/** Cerca i PNG in app-icon/. Ritorna {nav?, icon180?, icon192?, icon512?} o null. */
 export async function detectCustomIcon() {
   if (typeof window === 'undefined') return null;
   const found = {};

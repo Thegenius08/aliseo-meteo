@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
 import SearchBar from './components/SearchBar';
 import WeatherCanvas from './components/WeatherCanvas';
@@ -6,17 +6,31 @@ import CurrentWeather from './components/CurrentWeather';
 import ConsensusGauge from './components/ConsensusGauge';
 import ModelComparison from './components/ModelComparison';
 import HourlyForecast from './components/HourlyForecast';
-import ForecastCharts from './components/ForecastCharts';
 import DailyForecast from './components/DailyForecast';
-import WeatherMap from './components/WeatherMap';
 import WeatherDetails from './components/WeatherDetails';
 import ModelInfoModal from './components/ModelInfoModal';
-import FavoritesModal from './components/FavoritesModal';
 import AccessibilityModal from './components/AccessibilityModal';
 import PrivacyModal from './components/PrivacyModal';
 import AlertsBanner from './components/AlertsBanner';
 import PrecipNowcast from './components/PrecipNowcast';
-import { processMinutely15Consensus } from './services/statisticalEngine';
+import ConsensusStrip from './components/ConsensusStrip';
+import ReliabilityStrip from './components/ReliabilityStrip';
+import Sheet from './components/Sheet';
+import { loadForecastData } from './services/forecastClient';
+import { countActiveSources } from './services/sources';
+
+// Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera
+const WeatherMap = lazy(() => import('./components/WeatherMap'));
+const ForecastCharts = lazy(() => import('./components/ForecastCharts'));
+
+function ViewFallback() {
+  return (
+    <div className="ds-card p-10 flex flex-col items-center gap-3" role="status" aria-label="Caricamento vista">
+      <div className="w-10 h-10 rounded-full border-4 border-sky-400/20 border-t-sky-400 animate-spin" />
+      <p className="text-xs text-slate-300 font-bold">Caricamento…</p>
+    </div>
+  );
+}
 import {
   deriveAlerts,
   getNotificationPermission,
@@ -50,9 +64,6 @@ import {
 import ThemeModal from './components/ThemeModal';
 import { detectCustomIcon, applyCustomIconToDocument } from './services/customIcon';
 import {
-  fetchMultiModelForecast,
-  fetchMinutely15,
-  fetchAirQuality,
   getSavedActiveLocation,
   saveActiveLocation,
   getStoredFavorites,
@@ -61,10 +72,13 @@ import {
   setAutoGpsEnabled,
   reverseGeocode,
   isAlertsEnabled,
-  setAlertsEnabled
+  setAlertsEnabled,
+  fetchCurrentGpsLocation,
+  getLastGpsError
 } from './services/weatherApi';
+import { gpsErrorGuidance } from './services/iosSupport';
 import { getWeatherInfo } from './utils/weatherCodes';
-import { AlertCircle, Sparkles } from 'lucide-react';
+import { AlertCircle, Sparkles, MapPin } from 'lucide-react';
 
 /* eslint-disable no-undef */
 const version = __APP_VERSION__;
@@ -113,9 +127,10 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  // Sheet aperti: 'search' | 'settings' | 'consensus' | null (un livello sopra la Home)
+  const [sheet, setSheet] = useState(null);
 
   const [isInfoOpen, setIsInfoOpen] = useState(false);
-  const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
   const [isA11yOpen, setIsA11yOpen] = useState(false);
   const [a11y, setA11y] = useState(() => getA11ySettings());
   const [isThemeOpen, setIsThemeOpen] = useState(false);
@@ -240,7 +255,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertsEnabled]);
 
-  // Carica i dati meteo per la località attiva
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [staleData, setStaleData] = useState(false);
+
+  // Carica i dati meteo per la località attiva: rete con retry, altrimenti
+  // ultima cache valida con età dichiarata; errore solo se non c'è nulla.
   const loadWeatherData = useCallback(async (loc, refreshOnly = false) => {
     if (!loc) return;
     if (refreshOnly) setIsRefreshing(true);
@@ -248,16 +267,14 @@ export default function App() {
     setError(null);
 
     try {
-      const [forecast, aqi, minutelyRaw] = await Promise.all([
-        fetchMultiModelForecast(loc.latitude, loc.longitude, loc.timezone || 'auto'),
-        fetchAirQuality(loc.latitude, loc.longitude, loc.timezone || 'auto'),
-        // Serie 15-min per il nowcast: mai bloccante (null = precisione oraria)
-        fetchMinutely15(loc.latitude, loc.longitude, loc.timezone || 'auto')
-      ]);
-
-      forecast.minutely15 = processMinutely15Consensus(minutelyRaw);
+      const { forecast, aqi, updatedAt: ts, stale } = await loadForecastData(loc);
       setWeatherData(forecast);
       setAirQuality(aqi);
+      setUpdatedAt(ts);
+      setStaleData(stale);
+      if (stale) {
+        setError('stale'); // segnale interno: mostra dati datati, non schermata d'errore
+      }
     } catch (err) {
       console.error('Errore caricamento dati meteo:', err);
       setError('Impossibile caricare i dati meteorologici per questa località. Verifica la connessione e riprova.');
@@ -266,6 +283,9 @@ export default function App() {
       setIsRefreshing(false);
     }
   }, []);
+
+  // Derivati di vista: fonti davvero attive dal consenso
+  const sourceCount = useMemo(() => countActiveSources(weatherData), [weatherData]);
 
   // Gestione cambio località con salvataggio persistente in memoria.
   // Se l'utente sceglie a mano una città, il follow GPS si mette in pausa
@@ -276,6 +296,23 @@ export default function App() {
     setAutoGpsEnabled(!!loc.isGps);
     setLocation(loc);
     saveActiveLocation(loc);
+    setSheet(null); // scelta un luogo → lo sheet si chiude sulla Home
+  };
+
+  // GPS in un tap, anche dal menu: condivide la logica del tasto GPS interno
+  const [gpsLocating, setGpsLocating] = useState(false);
+  const handleGpsLocate = async () => {
+    setGpsLocating(true);
+    try {
+      const loc = await fetchCurrentGpsLocation(false);
+      if (loc) {
+        handleSelectLocation(loc);
+      } else {
+        alert(gpsErrorGuidance(getLastGpsError()));
+      }
+    } finally {
+      setGpsLocating(false);
+    }
   };
 
   // Caricamento dati meteo ogni volta che cambia la località attiva
@@ -577,30 +614,26 @@ export default function App() {
         <Navbar
           unit={unit}
           onToggleUnit={handleToggleUnit}
-          favoritesCount={favorites.length}
-          onOpenFavorites={() => setIsFavoritesOpen(true)}
           onOpenInfo={() => setIsInfoOpen(true)}
           onOpenAccessibility={() => setIsA11yOpen(true)}
           a11yActive={isA11yCustomized(a11y)}
           theme={appTheme.theme}
-          customIconUrl={customIcon ? (customIcon.icon180 || customIcon.icon192 || customIcon.icon512) : null}
+          customIconUrl={customIcon ? (customIcon.nav || customIcon.icon180 || customIcon.icon192 || customIcon.icon512) : null}
           onOpenThemeSettings={() => setIsThemeOpen(true)}
           alertsEnabled={alertsEnabled}
           alertsCount={activeAlerts.length}
           alertsPermission={notifPermission}
           onToggleAlerts={handleToggleAlerts}
+          sourceCount={sourceCount}
+          onOpenSearch={() => setSheet('search')}
+          onOpenSettings={() => setSheet('settings')}
+          onLocateGps={handleGpsLocate}
+          gpsLocating={gpsLocating}
+          currentLocation={location}
         />
 
-        {/* Search Capsule Bar with Recent Zones Memory */}
-        <div className="px-3 sm:px-6 md:px-8 py-1.5 sm:py-2 max-w-7xl mx-auto w-full">
-          <SearchBar
-            onSelectLocation={handleSelectLocation}
-            currentLocation={location}
-          />
-        </div>
-
         {/* Main Body */}
-        <main className="flex-1 px-3 sm:px-6 md:px-8 py-2.5 sm:py-4 max-w-7xl mx-auto w-full space-y-4 sm:space-y-6">
+        <main className="flex-1 px-3 sm:px-6 md:px-8 py-2.5 sm:py-4 pb-8 max-w-7xl mx-auto w-full space-y-4 sm:space-y-6">
           {/* Loading State */}
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-24 space-y-4">
@@ -619,23 +652,23 @@ export default function App() {
                 </p>
               </div>
             </div>
-          ) : error ? (
-            /* Error State */
-            <div className="liquid-glass p-6 sm:p-8 rounded-2xl sm:rounded-[2.5rem] text-center max-w-xl mx-auto space-y-4 border-rose-500/30">
+          ) : error && error !== 'stale' ? (
+            /* Error State: solo quando non c'è proprio niente da mostrare */
+            <div className="ds-card p-6 sm:p-8 text-center max-w-xl mx-auto" role="alert">
               <div className="w-12 h-12 mx-auto rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center">
                 <AlertCircle size={26} />
               </div>
-              <h3 className="font-bold text-lg text-white">Errore di Caricamento</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">{error}</p>
+              <h3 className="mt-3 font-bold text-lg text-white">Non riesco ad aggiornare la previsione</h3>
+              <p className="mt-1 text-xs text-slate-300 leading-relaxed">{error}</p>
               <button
                 onClick={() => loadWeatherData(location)}
-                className="px-6 py-2.5 bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs rounded-xl shadow-lg transition"
+                className="ds-btn-primary mt-4"
               >
                 Riprova
               </button>
             </div>
           ) : (
-            /* Dashboard */
+            /* Viste: prima la risposta, poi il dettaglio, poi il dato tecnico */
             <>
               {/* Avviso se le notifiche risultano bloccate dal browser */}
               {alertsBlocked && (
@@ -688,79 +721,56 @@ export default function App() {
                 </div>
               )}
 
-              {/* Row 0: Allerte meteo sulla posizione attuale (segue il GPS da sola) */}
-              {activeAlerts.length > 0 && (
-                <AlertsBanner
-                  alerts={activeAlerts}
+              {/* HOME — un'unica esperienza continua: eroe, ore, pioggia, giorni, dettagli */}
+                <CurrentWeather
+                  location={location}
+                  current={weatherData?.current}
+                  daily={weatherData?.daily}
+                  unit={unit}
+                  sourceCount={sourceCount}
+                  updatedAt={updatedAt}
+                  stale={staleData}
+                  isFavorite={isCurrentFavorite}
+                  onToggleFavorite={handleToggleFavorite}
+                  onRefresh={() => loadWeatherData(location, true)}
+                  isRefreshing={isRefreshing}
+                />
+
+                {activeAlerts.length > 0 && (
+                  <AlertsBanner
+                    alerts={activeAlerts}
+                    locationName={location?.label || location?.name || ''}
+                  />
+                )}
+
+                <HourlyForecast
+                  hourly={weatherData?.hourly}
+                  daily={weatherData?.daily}
+                  unit={unit}
+                  timezone={location?.timezone}
+                />
+
+                <PrecipNowcast
+                  hourly={weatherData?.hourly}
+                  minutely15={weatherData?.minutely15}
+                  timezone={location?.timezone}
                   locationName={location?.label || location?.name || ''}
                 />
-              )}
 
-              {/* Row 1: Apple iOS Weather Hero & Accuracy Gauge */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
-                <div className="lg:col-span-8">
-                  <CurrentWeather
-                    location={location}
-                    current={weatherData?.current}
-                    daily={weatherData?.daily}
-                    unit={unit}
-                    isFavorite={isCurrentFavorite}
-                    onToggleFavorite={handleToggleFavorite}
-                    onRefresh={() => loadWeatherData(location, true)}
-                    isRefreshing={isRefreshing}
-                  />
-                </div>
+                <DailyForecast
+                  daily={weatherData?.daily}
+                  hourly={weatherData?.hourly}
+                  unit={unit}
+                />
 
-                <div className="lg:col-span-4">
-                  <ConsensusGauge
-                    confidence={weatherData?.current?.confidence}
-                    stdDev={weatherData?.current?.tempStdDev}
-                    outliers={weatherData?.current?.outliers}
-                    onOpenInfo={() => setIsInfoOpen(true)}
-                  />
-                </div>
-              </div>
+                <WeatherDetails
+                  current={weatherData?.current}
+                  daily={weatherData?.daily}
+                  airQuality={airQuality}
+                  unit={unit}
+                />
 
-              {/* Row 2: 21-Model Direct Comparison Matrix (Richiudibile e Compatto) */}
-              <ModelComparison
-                current={weatherData?.current}
-                unit={unit}
-                onOpenInfo={() => setIsInfoOpen(true)}
-              />
-
-              {/* Row 3: Hourly Forecast Slider con Selettore Giorni Settimana */}
-              <HourlyForecast
-                hourly={weatherData?.hourly}
-                daily={weatherData?.daily}
-                unit={unit}
-                timezone={location?.timezone}
-              />
-
-              {/* Row 3b: Nowcast precipitazioni al quarto d'ora (pioggia/grandine/neve) */}
-              <PrecipNowcast
-                hourly={weatherData?.hourly}
-                minutely15={weatherData?.minutely15}
-                timezone={location?.timezone}
-                locationName={location?.label || location?.name || ''}
-              />
-
-              {/* Row 4: Multi-Model Interactive Chart */}
-              <ForecastCharts
-                hourly={weatherData?.hourly}
-                unit={unit}
-              />
-
-              {/* Row 5: 10-Day Forecast (con dettaglio ore al click) & Real-Time Multi-Agent Map */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-                <div className="lg:col-span-6">
-                  <DailyForecast
-                    daily={weatherData?.daily}
-                    hourly={weatherData?.hourly}
-                    unit={unit}
-                  />
-                </div>
-
-                <div className="lg:col-span-6">
+                <Suspense fallback={<ViewFallback />}>
                   <WeatherMap
                     location={location}
                     current={weatherData?.current}
@@ -771,16 +781,13 @@ export default function App() {
                       (weatherData?.current?.precipitation || 0) > 0.2
                     }
                   />
-                </div>
-              </div>
+                </Suspense>
 
-              {/* Row 6: iOS Grid Environmental Widgets */}
-              <WeatherDetails
-                current={weatherData?.current}
-                daily={weatherData?.daily}
-                airQuality={airQuality}
-                unit={unit}
-              />
+                <ConsensusStrip
+                  confidence={weatherData?.current?.confidence}
+                  sourceCount={sourceCount}
+                  onOpen={() => setSheet('consensus')}
+                />
             </>
           )}
         </main>
@@ -789,14 +796,14 @@ export default function App() {
         <footer className="w-full relative z-30 pt-8 pb-[max(env(safe-area-inset-bottom,0px),2rem)] px-4 sm:px-6 md:px-8 border-t border-white/15 mt-12 bg-slate-950/50 backdrop-blur-2xl text-xs text-slate-400">
           <div className="max-w-7xl mx-auto flex flex-col items-center gap-5">
             <div className="flex flex-col items-center gap-2">
-              <span className="text-lg font-black text-white tracking-tight text-contrast">MeteoConsensus</span>
+              <span className="text-lg font-black text-white tracking-tight text-contrast">Aliseo</span>
               <span className="flex items-center gap-2 text-xs text-slate-300">
                 Version {version}
                 <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider">
                   Beta
                 </span>
               </span>
-              <span className="text-slate-300 text-xs">Motore Statistico su 21 Centri Meteorologici (3 🇮🇹 + 12 🇪🇺 + 6 🌍)</span>
+              <span className="text-slate-300 text-xs">Motore statistico su {sourceCount || 21} fonti attive</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-400">
@@ -846,21 +853,190 @@ export default function App() {
         </footer>
       </div>
 
+      {/* Sheet: cerca località, GPS, recenti, preferiti */}
+      <Sheet
+        open={sheet === 'search'}
+        onClose={() => setSheet(null)}
+        title="Cerca località"
+        subtitle="Città, GPS, recenti e preferiti"
+        icon={(
+          <span className="p-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 flex-shrink-0">
+            <MapPin size={18} />
+          </span>
+        )}
+      >
+        <div className="space-y-4">
+          <SearchBar
+            onSelectLocation={handleSelectLocation}
+            currentLocation={location}
+          />
+          {location && !isCurrentFavorite && (
+            <button
+              type="button"
+              onClick={() => handleAddFavorite(location)}
+              className="ds-btn-primary w-full"
+            >
+              Salva “{location.name}” nei preferiti
+            </button>
+          )}
+          <div>
+            <h3 className="ds-eyebrow">Preferiti</h3>
+            {favorites.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+                Nessun preferito: tocca il cuore su una località per ritrovarla qui in un tap.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {favorites.map((fav) => {
+                  const selected = fav.id === location?.id;
+                  return (
+                    <li
+                      key={fav.id || `${fav.latitude}_${fav.longitude}`}
+                      className={`flex items-center gap-2 p-2.5 rounded-2xl border transition ${
+                        selected ? 'border-sky-400/60 bg-sky-500/10' : 'border-white/10 bg-white/[0.03]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectLocation(fav)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <span className="block text-sm font-bold text-white truncate">{fav.name}</span>
+                        <span className="block text-[11px] text-slate-400 truncate">
+                          {[fav.admin1, fav.country].filter(Boolean).join(', ')}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFavorite(fav.id)}
+                        aria-label={`Rimuovi ${fav.name} dai preferiti`}
+                        className="p-2 rounded-xl text-slate-400 hover:text-rose-300 hover:bg-white/10 transition min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      </Sheet>
+
+      {/* Sheet: impostazioni e trasparenza */}
+      <Sheet
+        open={sheet === 'settings'}
+        onClose={() => setSheet(null)}
+        title="Impostazioni"
+        subtitle={`Aliseo ${version} • beta`}
+        icon={(
+          <span className="p-2 rounded-xl bg-slate-500/20 text-slate-200 border border-white/20 flex-shrink-0">
+            <span aria-hidden="true" className="block w-[18px] h-[18px] text-center font-black">⚙</span>
+          </span>
+        )}
+      >
+        <div className="space-y-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={alertsEnabled}
+            onClick={handleToggleAlerts}
+            className="ds-row-btn"
+          >
+            <span className="p-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-400/40 flex-shrink-0">
+              <AlertCircle size={16} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-bold text-white">Allerte meteo</span>
+              <span className="block text-[11px] text-slate-400">
+                {alertsEnabled
+                  ? (notifPermission === 'granted' ? 'Attive, anche a schermo spento' : 'Attive qui nell\u2019app')
+                  : 'Spente — avvisami di pioggia forte e fenomeni'}
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative w-11 h-6 rounded-full flex-shrink-0 transition-colors ${alertsEnabled ? 'bg-sky-500' : 'bg-slate-700'}`}
+            >
+              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${alertsEnabled ? 'left-[22px]' : 'left-0.5'}`} />
+            </span>
+          </button>
+
+          <button type="button" onClick={() => { setSheet(null); setIsA11yOpen(true); }} className="ds-row-btn">
+            <span className="flex-1 min-w-0 text-left">
+              <span className="block text-sm font-bold text-white">Accessibilità e qualità grafica</span>
+              <span className="block text-[11px] text-slate-400">Testo, contrasto, animazioni, prestazioni</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-500">›</span>
+          </button>
+
+          <button type="button" onClick={() => { setSheet(null); setIsThemeOpen(true); }} className="ds-row-btn">
+            <span className="flex-1 min-w-0 text-left">
+              <span className="block text-sm font-bold text-white">Colori tema</span>
+              <span className="block text-[11px] text-slate-400">Ricolora cielo ed effetti: {themeDef.label}</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-500">›</span>
+          </button>
+
+          <button type="button" onClick={() => { setSheet(null); setIsInfoOpen(true); }} className="ds-row-btn">
+            <span className="flex-1 min-w-0 text-left">
+              <span className="block text-sm font-bold text-white">Come funziona il consenso</span>
+              <span className="block text-[11px] text-slate-400">Le {sourceCount || 21} fonti e la statistica</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-500">›</span>
+          </button>
+
+          <button type="button" onClick={() => { setSheet(null); setIsPrivacyOpen(true); }} className="ds-row-btn">
+            <span className="flex-1 min-w-0 text-left">
+              <span className="block text-sm font-bold text-white">Privacy e dati</span>
+              <span className="block text-[11px] text-slate-400">Cosa raccoglie l&apos;app e dove va a finire</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-500">›</span>
+          </button>
+        </div>
+      </Sheet>
+
+      {/* Sheet: dettaglio tecnico del consenso (modelli, dispersione, outlier) */}
+      <Sheet
+        open={sheet === 'consensus'}
+        onClose={() => setSheet(null)}
+        title={sourceCount ? `Accordo su ${sourceCount} fonti` : 'Accordo modelli'}
+        subtitle="Dispersione, modelli dominanti e anomalie"
+        wide
+        icon={(
+          <span className="p-2 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 flex-shrink-0">
+            <Sparkles size={18} />
+          </span>
+        )}
+      >
+        <div className="space-y-4">
+          <ConsensusGauge
+            confidence={weatherData?.current?.confidence}
+            stdDev={weatherData?.current?.tempStdDev}
+            outliers={weatherData?.current?.outliers}
+            sourceCount={sourceCount}
+            onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
+          />
+          <ModelComparison
+            current={weatherData?.current}
+            unit={unit}
+            activeCount={sourceCount}
+            onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
+          />
+          <Suspense fallback={<ViewFallback />}>
+            <ForecastCharts
+              hourly={weatherData?.hourly}
+              unit={unit}
+            />
+          </Suspense>
+          <ReliabilityStrip daily={weatherData?.daily} />
+        </div>
+      </Sheet>
+
       {/* Model Info Modal */}
       <ModelInfoModal
         isOpen={isInfoOpen}
         onClose={() => setIsInfoOpen(false)}
-      />
-
-      {/* Favorites Modal */}
-      <FavoritesModal
-        isOpen={isFavoritesOpen}
-        onClose={() => setIsFavoritesOpen(false)}
-        favorites={favorites}
-        onSelectFavorite={handleSelectLocation}
-        onRemoveFavorite={handleRemoveFavorite}
-        currentLocation={location}
-        onAddCurrentToFavorites={handleAddFavorite}
       />
 
       {/* Accessibility Modal */}

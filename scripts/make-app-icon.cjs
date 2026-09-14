@@ -16,6 +16,13 @@ async function main() {
     await sharp(src).resize(size, size, { fit: 'cover' }).png({ compressionLevel: 9 }).toFile(out);
     console.log(`Generata icon-${size}.png`);
   }
+  // Variante barra di navigazione: ritaglia i bordi morti e resta leggibile in piccolo
+  await sharp(src)
+    .trim({ threshold: 12 })
+    .resize(128, 128, { fit: 'inside', withoutEnlargement: false })
+    .png({ compressionLevel: 9 })
+    .toFile(path.join(dir, 'icon-nav.png'));
+  console.log('Generata icon-nav.png (barra in-app)');
   console.log('Fatto: ricarica l\u2019app (dev) o rilancia `npm run build`.');
 }
 

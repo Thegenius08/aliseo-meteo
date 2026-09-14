@@ -1,7 +1,8 @@
 import React from 'react';
 import { ShieldCheck, AlertTriangle, Activity, Sparkles, Info, CheckCircle2 } from 'lucide-react';
 
-export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOpenInfo }) {
+export default function ConsensusGauge({ confidence, stdDev, outliers = [], sourceCount = 0, onOpenInfo }) {
+  const sources = sourceCount || 21;
   const score = confidence?.score || 94;
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
@@ -28,10 +29,10 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
           </div>
           <div>
             <h3 className="font-extrabold text-white text-xs sm:text-sm uppercase tracking-wider text-contrast">
-              Accuratezza &amp; Consenso
+              Accordo modelli
             </h3>
             <p className="text-[11px] sm:text-xs text-slate-200 font-medium text-contrast-subtle">
-              Analisi statistica su 21 modelli
+              Quanto i modelli dicono la stessa cosa ({sources} fonti attive)
             </p>
           </div>
         </div>
@@ -39,7 +40,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
         <button
           onClick={onOpenInfo}
           className="p-1.5 sm:p-2 rounded-full bg-slate-900/60 hover:bg-slate-800 text-slate-100 border border-white/20 transition active:scale-90"
-          title="Dettagli sul calcolo statistico a 21 fonti"
+          title={`Dettagli sul calcolo statistico a ${sources} fonti`}
         >
           <Info size={15} />
         </button>
@@ -86,7 +87,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
             {confidence?.label || 'Accordo Elevato'}
           </span>
           <p className="text-xs text-slate-100 font-medium leading-relaxed text-contrast-subtle">
-            {confidence?.description || 'I 21 modelli meteorologici mostrano una forte coerenza e affidabilità.'}
+            {confidence?.description || `Le ${sources} fonti sono molto coerenti tra loro.`}
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
@@ -96,7 +97,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
             </div>
             <div className="flex items-center gap-1.5 bg-slate-900/60 border border-white/15 px-2.5 py-1 rounded-xl text-slate-200 shadow-sm">
               <Sparkles size={13} className="text-amber-400" />
-              <span>Pool: <strong className="text-white font-bold">21 Fonti</strong></span>
+              <span>Pool: <strong className="text-white font-bold">{sources} Fonti</strong></span>
             </div>
           </div>
         </div>
@@ -121,7 +122,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], onOp
             <CheckCircle2 size={16} />
             <span>Nessun modello anomalo</span>
           </div>
-          <span className="text-xs font-bold text-slate-300">Allineamento 21/21</span>
+          <span className="text-xs font-bold text-slate-300">Accordo su {sources} fonti</span>
         </div>
       )}
     </div>
