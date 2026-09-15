@@ -77,7 +77,7 @@ export default function WeatherCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    let animationFrameId;
+    let animationFrameId = null; // null = loop fermo (usato dalla pausa visibilità)
 
     // Alta definizione adattiva: rendering a DevicePixelRatio limitato dal
     // profilo di potenza (2x su top di gamma, 1x sui vecchi). Logica in pixel CSS.
@@ -890,17 +890,38 @@ export default function WeatherCanvas({
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
 
-      // Accessibilità: se riduci-animazioni, disegna un solo frame statico
-      if (!reducedMotion) {
-        animationFrameId = requestAnimationFrame(render);
+      // Rispetta reduced-motion: un solo frame statico, nessun loop
+      if (reducedMotion) return;
+
+      // Pausa reale quando la scheda è in background: niente GPU/batteria
+      // sprecati (su iPhone il canvas fermo evita calore e drain).
+      if (document.hidden) {
+        animationFrameId = null;
+        return;
       }
+      animationFrameId = requestAnimationFrame(render);
     }
 
     render();
 
+    // Ferma/riparte il loop in base alla visibilità della scheda
+    const onVisibility = () => {
+      if (reducedMotion) return;
+      if (document.hidden) {
+        if (animationFrameId !== null) {
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
+        }
+      } else if (animationFrameId === null) {
+        animationFrameId = requestAnimationFrame(render);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       window.removeEventListener('resize', handleResize);
-      cancelAnimationFrame(animationFrameId);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
     };
   }, [weatherType, isDay, sunrise, sunset, timezone, getTimePhase, reducedMotion, quality]);
 

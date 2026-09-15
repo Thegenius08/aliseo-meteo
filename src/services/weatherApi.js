@@ -256,24 +256,9 @@ export function setAlertsEnabled(enabled) {
   writeBool(KEYS.ALERTS_ENABLED, !!enabled);
 }
 
-/**
- * Fetch weather alerts for given coordinates.
- * Uses Open-Meteo's alert endpoint if available; fallback to empty array.
- */
-export async function fetchWeatherAlerts(latitude, longitude, timezone = 'auto') {
-  try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&hourly=weathercode&timezone=${encodeURIComponent(timezone)}&alerts=true`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    // Assume data.alerts is an array of alert objects with {event, description, severity}
-    return data.alerts || [];
-  } catch (err) {
-    console.warn('Errore recupero allerte meteo:', err);
-    return [];
-  }
-}
-
+// NB: le allerte NON arrivano da Open-Meteo (non espone un endpoint allerte:
+// il vecchio fetchWeatherAlerts con &alerts=true è stato rimosso). Sono
+// calcolate dal motore locale in weatherAlerts.js, senza chiamate extra.
 
 export function isAutoGpsEnabled() {
   return readBool(KEYS.AUTO_GPS, false);

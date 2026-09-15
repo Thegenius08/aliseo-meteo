@@ -30,10 +30,12 @@ export async function queryGeolocationState() {
 /** 'granted' | 'denied' | 'default' | 'unsupported'. Mai effetti collaterali. */
 export function getNotificationState() {
   try {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
+    if (typeof window === 'undefined' || !window.Notification) {
       return 'unsupported';
     }
-    return Notification.permission;
+    // Legge da window.Notification (coerente col controllo) e non dal globale
+    const permission = window.Notification.permission;
+    return permission || 'default';
   } catch {
     return 'unsupported';
   }
@@ -79,16 +81,22 @@ export function clearNotificationSetup() {
 
 /**
  * Il GPS può partire da solo (mount / ritorno in foreground)?
- * - granted -> sì, silenzioso, nessun popup possibile.
+ *
+ * Regola d'oro: il follow deve essere ATTIVO. Se l'utente ha scelto una città
+ * a mano, `isFollowEnabled` è false e il GPS non parte — la scelta manuale
+ * vince sempre e non viene sovrascritta al riavvio.
+ *
+ * Con follow attivo:
+ * - granted -> sì, silenzioso (nessun popup possibile).
  * - denied -> no, e mai riprovare da soli.
- * - prompt -> no: si aspetta il tap dell'utente (richiesta solo su gesto).
- * - unknown (Safari) -> sì SOLO se l'utente aveva attivato e ottenuto fix
- *   reali in passato; Safari non ripropone se aveva già concesso.
+ * - prompt -> no: si aspetta un tap (richiesta solo su gesto).
+ * - unknown (Safari senza Permissions API) -> sì SOLO se in passato abbiamo
+ *   ricevuto fix reali: Safari non ripropone il popup se aveva già concesso.
  */
 export async function shouldAutoStartGps(isFollowEnabled) {
   const state = await queryGeolocationState();
+  if (!isFollowEnabled) return { start: false, state };
   if (state === 'granted') return { start: true, state };
   if (state === 'denied' || state === 'prompt') return { start: false, state };
-  if (!isFollowEnabled) return { start: false, state };
   return { start: getLocationSetup().completed === true, state };
 }

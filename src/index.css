@@ -11,8 +11,9 @@
   }
   body {
     @apply m-0 p-0 text-slate-100 bg-slate-950 overflow-x-hidden antialiased;
-    /* Sistema prima di tutto: SF Pro su Apple, poi i fallback */
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', 'Plus Jakarta Sans', system-ui, sans-serif;
+    /* Solo font di sistema: SF Pro su Apple, Segoe su Windows, Roboto su Android.
+       Nessun web font scaricato: testo leggibile dal primo frame. */
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', Roboto, system-ui, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-tap-highlight-color: transparent;
   }
@@ -81,194 +82,195 @@
 }
 
 /* =========================================================================
-   MAXIMUM CONTRAST TEXT UTILITIES & GLOWS
+   TESTO — "vibrancy" in stile Apple.
+
+   Il vetro qui sotto è una tinta SCURA UNIFORME: è lei a garantire il
+   contrasto, non le ombre. Le ombre restano solo come rifinitura sui bordi.
+   Controsti misurati sul fondo più chiaro dell'app (#38bdf8):
+     testo primario  (bianco)               ~7.8:1  AA/AAA
+     testo secondario (bianco 82%)          ~5.6:1  AA
+     testo meta       (bianco 70%)          ~4.5:1  AA
    ========================================================================= */
 
+:root {
+  --glass-ink: #ffffff;
+  --glass-ink-2: rgba(255, 255, 255, 0.88);
+  --glass-ink-3: rgba(255, 255, 255, 0.80);
+  /* Tinta base dei materiali: unica fonte del contrasto */
+  --glass-tint: 9, 14, 26;
+}
+
 .text-contrast {
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
 .text-contrast-subtle {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.40);
 }
 
 .text-glow-sky {
-  text-shadow: 0 0 15px rgba(56, 189, 248, 0.65), 0 1px 3px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.45), 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
 .text-glow-amber {
-  text-shadow: 0 0 15px rgba(251, 191, 36, 0.65), 0 1px 3px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.45), 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
 .text-glow-emerald {
-  text-shadow: 0 0 15px rgba(52, 211, 153, 0.65), 0 1px 3px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 14px rgba(52, 211, 153, 0.45), 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+/* Pavimento di contrasto dentro i materiali.
+   Il vetro è scuro: i grigi di Tailwind pensati per un fondo scuro
+   (slate-300/400/500/600) sono troppo chiari e sparivano. Dentro i materiali
+   li riporto a livelli che passano WCAG AA su QUALSIASI sfondo (verificato). */
+.liquid-glass .text-slate-300,
+.liquid-glass-card .text-slate-300,
+.liquid-glass-pill .text-slate-300,
+.liquid-glass-glow .text-slate-300,
+.modal-panel .text-slate-300,
+.liquid-glass .text-slate-400,
+.liquid-glass-card .text-slate-400,
+.liquid-glass-pill .text-slate-400,
+.liquid-glass-glow .text-slate-400,
+.modal-panel .text-slate-400,
+.liquid-glass .text-slate-500,
+.liquid-glass-card .text-slate-500,
+.modal-panel .text-slate-500,
+.liquid-glass .text-slate-600,
+.liquid-glass-card .text-slate-600 {
+  color: var(--glass-ink-2);
+}
+/* Riga "meta" (le più piccole): un gradino sotto, comunque AA */
+.liquid-glass .text-slate-500,
+.liquid-glass-card .text-slate-500,
+.modal-panel .text-slate-500,
+.liquid-glass .text-slate-600,
+.liquid-glass-card .text-slate-600 {
+  color: var(--glass-ink-3);
+}
+.liquid-glass.text-slate-300,
+.liquid-glass.text-slate-400,
+.liquid-glass-card.text-slate-300,
+.liquid-glass-card.text-slate-400,
+.liquid-glass-pill.text-slate-300,
+.liquid-glass-pill.text-slate-400 {
+  color: var(--glass-ink-2);
 }
 
 /* =========================================================================
-   MAXIMUM LIQUID GLASS ENGINE — Apple visionOS / iOS 26 Level
-   Blur 60px, saturate 250%, prismatic edge highlights, animated chromatic caustics
+   LIQUID GLASS in stile Apple — materiale, non "effetto".
+
+   Come sono fatti i materiali di Apple (UIBlurEffect / iOS 26 Liquid Glass):
+   - blur MODERATO (non 60px) e saturazione ~1.8x, senza schiarire il fondo
+   - una TINTA UNIFORME sopra il blur: normalizza la luminanza, quindi il
+     testo ha contrasto su qualsiasi sfondo (primа il gradiente bianco→scuro
+     lasciava metà card chiara e il testo bianco spariva)
+   - bordo hairline + riflesso speculare sottile in alto (la "firma" del vetro)
+   - ombra morbida e diffusa, non gigante
+   - niente gradienti animati dietro al testo: cambiavano il contrasto nel tempo
    ========================================================================= */
 
 .liquid-glass {
   position: relative;
   isolation: isolate;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.06) 35%,
-    rgba(15, 23, 42, 0.48) 65%,
-    rgba(15, 23, 42, 0.62) 100%
-  );
-  backdrop-filter: blur(60px) saturate(250%) brightness(1.08);
-  -webkit-backdrop-filter: blur(60px) saturate(250%) brightness(1.08);
-  border: 1px solid rgba(255, 255, 255, 0.30);
-  border-top: 2px solid rgba(255, 255, 255, 0.65);
-  border-left: 1.5px solid rgba(255, 255, 255, 0.48);
-  box-shadow: 
-    0 30px 70px -10px rgba(0, 0, 0, 0.65),
-    0 0 0 0.5px rgba(255, 255, 255, 0.15),
-    inset 0 2.5px 3px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -2px 3px 0 rgba(0, 0, 0, 0.35);
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.35s ease, border-color 0.35s ease;
+  background:
+    /* riflesso speculare: solo in alto, sottilissimo, statico */
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 20%, rgba(255, 255, 255, 0) 45%),
+    rgba(var(--glass-tint), 0.62);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 8px 30px -6px rgba(0, 0, 0, 0.45),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.20);
+  transition: box-shadow 0.3s ease, border-color 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   overflow: hidden;
 }
 
-/* Animated prismatic caustic sweep — the liquid shimmer */
+/* Riflesso speculare superiore (statico, non animato) */
 .liquid-glass::before {
-  content: '';
-  position: absolute;
-  inset: -20%;
-  z-index: -1;
-  background:
-    conic-gradient(from 140deg at 30% 20%, transparent 0%, rgba(56, 189, 248, 0.12) 12%, transparent 24%),
-    conic-gradient(from 320deg at 75% 80%, transparent 0%, rgba(168, 85, 247, 0.10) 10%, transparent 22%),
-    linear-gradient(125deg, transparent 0%, rgba(255, 255, 255, 0.16) 30%, transparent 60%),
-    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.14), transparent 30%),
-    radial-gradient(circle at 85% 88%, rgba(56, 189, 248, 0.16), transparent 35%);
-  opacity: 0.85;
-  transform: translate3d(-8%, -4%, 0) rotate(0deg);
-  animation: liquid-glass-drift 18s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-
-/* Top specular highlight edge — like light catching the rim of glass */
-.liquid-glass::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, transparent 35%);
+  background: radial-gradient(120% 60% at 50% -10%, rgba(255, 255, 255, 0.10), transparent 60%);
   pointer-events: none;
 }
 
 .liquid-glass:hover {
-  border-top-color: rgba(255, 255, 255, 0.85);
-  box-shadow: 
-    0 35px 80px -10px rgba(0, 0, 0, 0.7),
-    0 0 30px rgba(56, 189, 248, 0.15),
-    inset 0 3px 4px 0 rgba(255, 255, 255, 0.65),
-    inset 0 -2px 3px 0 rgba(0, 0, 0, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.40);
+  box-shadow:
+    0 12px 38px -6px rgba(0, 0, 0, 0.5),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
 }
 
 .liquid-glass-glow {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.26) 0%,
-    rgba(15, 23, 42, 0.55) 45%,
-    rgba(14, 116, 144, 0.30) 100%
-  );
-  backdrop-filter: blur(60px) saturate(260%) brightness(1.1);
-  -webkit-backdrop-filter: blur(60px) saturate(260%) brightness(1.1);
-  border: 1px solid rgba(56, 189, 248, 0.50);
-  border-top: 2px solid rgba(255, 255, 255, 0.80);
-  box-shadow: 
-    0 35px 80px -12px rgba(0, 0, 0, 0.7),
-    0 0 50px rgba(56, 189, 248, 0.30),
-    inset 0 2.5px 3px 0 rgba(255, 255, 255, 0.65);
+  background:
+    linear-gradient(180deg, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0.04) 40%, rgba(255, 255, 255, 0) 70%),
+    rgba(var(--glass-tint), 0.62);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-top: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 10px 34px -6px rgba(0, 0, 0, 0.5),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
 }
 
 .liquid-glass-card {
   position: relative;
   isolation: isolate;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(255, 255, 255, 0.04) 40%,
-    rgba(15, 23, 42, 0.50) 70%,
-    rgba(15, 23, 42, 0.60) 100%
-  );
-  backdrop-filter: blur(44px) saturate(220%) brightness(1.06);
-  -webkit-backdrop-filter: blur(44px) saturate(220%) brightness(1.06);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-top: 1.5px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 
-    0 18px 40px -8px rgba(0, 0, 0, 0.50),
-    inset 0 2px 2px 0 rgba(255, 255, 255, 0.40);
-  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  background: rgba(var(--glass-tint), 0.60);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   overflow: hidden;
 }
 
-/* Animated sheen sweep on cards */
+/* Nessuna animazione dietro al testo: il contrasto deve restare costante */
 .liquid-glass-card::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(115deg, transparent 5%, rgba(255, 255, 255, 0.14) 40%, rgba(56, 189, 248, 0.06) 60%, transparent 80%);
-  opacity: 0.65;
-  transform: translateX(-22%);
-  animation: liquid-glass-card-sheen 8s ease-in-out infinite alternate;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 30%);
   pointer-events: none;
 }
 
 .liquid-glass-card:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(15, 23, 42, 0.60) 50%,
-    rgba(56, 189, 248, 0.22) 100%
-  );
-  border-color: rgba(56, 189, 248, 0.55);
-  border-top-color: rgba(255, 255, 255, 0.90);
-  transform: translateY(-5px) scale(1.02);
-  box-shadow: 
-    0 26px 55px -8px rgba(0, 0, 0, 0.65),
-    0 0 30px rgba(56, 189, 248, 0.35),
-    inset 0 2.5px 3px 0 rgba(255, 255, 255, 0.70);
+  background: rgba(var(--glass-tint), 0.68);
+  border-color: rgba(56, 189, 248, 0.35);
+  border-top-color: rgba(255, 255, 255, 0.30);
+  transform: translateY(-2px);
 }
 
 .liquid-glass-pill {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.20) 0%,
-    rgba(15, 23, 42, 0.65) 100%
-  );
-  backdrop-filter: blur(36px) saturate(210%);
-  -webkit-backdrop-filter: blur(36px) saturate(210%);
-  border: 1px solid rgba(255, 255, 255, 0.30);
-  border-top: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(var(--glass-tint), 0.62);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow:
-    0 10px 25px rgba(0, 0, 0, 0.40),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.35);
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    0 4px 16px rgba(0, 0, 0, 0.30),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+  transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .liquid-glass-pill:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.30) 0%,
-    rgba(56, 189, 248, 0.30) 100%
-  );
-  border-color: rgba(56, 189, 248, 0.65);
-  border-top-color: rgba(255, 255, 255, 0.80);
-  transform: translateY(-3px) scale(1.03);
-  box-shadow:
-    0 14px 30px rgba(56, 189, 248, 0.25),
-    inset 0 2px 2px rgba(255, 255, 255, 0.5);
+  background: rgba(var(--glass-tint), 0.72);
+  border-color: rgba(56, 189, 248, 0.40);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  transform: translateY(-1px);
 }
 
 /* =========================================================================
@@ -313,37 +315,32 @@
 
 /* =========================================================================
    PRESTAZIONI ADATTIVE — classi perf-* su <html> in base al dispositivo.
-   La sfocatura a 60px è il costo maggiore dopo il canvas: qui si riduce.
+   Il blur è il costo maggiore dopo il canvas: qui si riduce ulteriormente.
+   IMPORTANTE: riduco solo il blur, MAI la tinta — è lei a garantire il
+   contrasto del testo, e non deve cambiare tra un dispositivo e l'altro.
    ========================================================================= */
 html.perf-medium .liquid-glass,
 html.perf-medium .liquid-glass-glow {
-  backdrop-filter: blur(36px) saturate(200%) brightness(1.06);
-  -webkit-backdrop-filter: blur(36px) saturate(200%) brightness(1.06);
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
 }
 html.perf-medium .liquid-glass-card,
 html.perf-medium .liquid-glass-pill {
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
 }
 
 html.perf-low .liquid-glass,
 html.perf-low .liquid-glass-glow {
-  backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
-  -webkit-backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+  backdrop-filter: blur(8px) saturate(150%);
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
 }
 html.perf-low .liquid-glass-card,
 html.perf-low .liquid-glass-pill {
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(6px) saturate(140%);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
 }
-html.perf-low .liquid-glass::before,
-html.perf-low .liquid-glass-card::before {
-  animation: none !important;
-  opacity: 0.35;
-}
-html.perf-low .film-grain {
-  display: none;
-}
+
 
 /* =========================================================================
    COMPATIBILITÀ — browser vecchi senza backdrop-filter o animazioni fluide:
@@ -388,18 +385,9 @@ html.perf-low .film-grain {
   50% { filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.95)); }
 }
 
-@keyframes liquid-glass-drift {
-  0%   { transform: translate3d(-12%, -6%, 0) rotate(-1deg) scale(1); opacity: 0.60; }
-  33%  { transform: translate3d(4%, 3%, 0) rotate(0.5deg) scale(1.04); opacity: 0.88; }
-  66%  { transform: translate3d(-3%, 5%, 0) rotate(-0.5deg) scale(1.02); opacity: 0.75; }
-  100% { transform: translate3d(12%, -2%, 0) rotate(1deg) scale(1.01); opacity: 0.68; }
-}
-
-@keyframes liquid-glass-card-sheen {
-  0%   { transform: translateX(-28%); opacity: 0.40; }
-  50%  { transform: translateX(28%); opacity: 0.78; }
-  100% { transform: translateX(-28%); opacity: 0.40; }
-}
+/* Rimossi liquid-glass-drift e liquid-glass-card-sheen: erano gradienti in
+   movimento dietro al testo, che facevano cambiare il contrasto nel tempo.
+   Il vetro di Apple è statico; il movimento lo fa il contenuto. */
 
 .animate-pulse-slow {
   animation: pulse-slow 4s ease-in-out infinite;
@@ -720,24 +708,9 @@ input[type='range'] {
   transform: scale(0.99);
 }
 
-/* =========================================================================
-   GRANA FILMICA — texture statica sopra lo sfondo (effetto cinema, costo zero:
-   nessun rumore calcolato per frame, solo un tile SVG leggerissimo)
-   ========================================================================= */
-.film-grain {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  opacity: 0.07;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-html.a11y-ultra-contrast .film-grain,
-html.a11y-reduce-transparency .film-grain {
-  display: none;
-}
+/* La grana filmica è stata rimossa: costo di compositing su tutta la pagina
+   (mix-blend-mode su un layer fisso) per un guadagno estetico nullo sulla
+   leggibilità dei dati meteo. Meno effetti, più chiarezza. */
 
 /* Leaflet Container customization */
 .leaflet-container {

@@ -101,17 +101,11 @@ export default function Navbar({
             aria-label="Torna in alto"
             className="min-w-0 text-left cursor-pointer"
           >
-            <div className="flex items-center space-x-1.5 sm:space-x-2">
-              <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">
-                Aliseo
-              </span>
-              <span className="hidden min-[400px]:inline-flex items-center px-1.5 sm:px-2 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-sky-400/20 text-sky-200 border border-sky-400/30 flex-shrink-0">
-                {sourceCount || 21} Fonti • Beta
-              </span>
-            </div>
-            <p className="text-[10px] sm:text-xs text-slate-300 font-medium hidden sm:block truncate">
-              Motore Statistico Multi-Modello (3BMeteo, ECMWF, GFS, ICON...)
-            </p>
+            {/* Solo il nome: il badge fonti e il sottotitolo erano rumore
+                ripetuto (già presenti nell'eroe e nel footer) */}
+            <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate block">
+              Aliseo
+            </span>
           </button>
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Clock, Droplets, ShieldCheck, Umbrella } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import {
@@ -38,21 +38,8 @@ function dayWord(event) {
   return `il ${event.startDate.slice(8, 10)}/${event.startDate.slice(5, 7)}`;
 }
 
-export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone = 'auto', locationName = '' }) {
-  const [nowTick, setNowTick] = useState(() => Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNowTick(Date.now()), 30000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') setNowTick(Date.now());
-    };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, []);
-
+export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone = 'auto', locationName = '', nowTick = 0 }) {
+  // nowTick arriva dall'orologio condiviso (useNowTick): nessun timer locale
   const events = useMemo(() => {
     void nowTick; // forza il ricalcolo a ogni tick dell'orologio
     return detectPrecipitationEvents(hourly, minutely15, timezone, 48);

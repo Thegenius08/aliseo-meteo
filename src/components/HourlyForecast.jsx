@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import { Clock, ChevronLeft, ChevronRight, Droplets } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import { formatHour, formatTemp, formatDayName } from '../utils/formatters';
@@ -33,25 +33,12 @@ function getNowWallString(timezone) {
   }
 }
 
-export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', timezone = 'auto' }) {
+export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', timezone = 'auto', nowTick = 0 }) {
   const scrollRef = useRef(null);
   const [selectedDayIndex, setSelectedDayIndex] = useState(-1); // -1 means "Prossime 24h"
-  const [nowTick, setNowTick] = useState(() => Date.now());
 
-  // L'orologio avanza: ricontrolla lo slot corrente ogni 30s e a ogni ritorno in app
-  useEffect(() => {
-    const id = setInterval(() => setNowTick(Date.now()), 30000);
-    const handleVisible = () => {
-      if (document.visibilityState === 'visible') setNowTick(Date.now());
-    };
-    document.addEventListener('visibilitychange', handleVisible);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', handleVisible);
-    };
-  }, []);
-
-  // Indice dello slot orario che contiene "adesso" (ultima ora <= ora attuale)
+  // Indice dello slot orario che contiene "adesso" (ultima ora <= ora attuale).
+  // nowTick arriva dall'orologio condiviso (useNowTick): un solo timer in app.
   const nowSlotIndex = useMemo(() => {
     void nowTick; // forza il ricalcolo a ogni tick dell'orologio
     if (!hourly || hourly.length === 0) return 0;

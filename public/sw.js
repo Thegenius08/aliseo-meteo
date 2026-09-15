@@ -1,7 +1,11 @@
-// Aliseo Service Worker — v3 (icone da cartella app-icon/ propagate)
+// Aliseo Service Worker — v5
+// - app shell in precache, navigazioni network-first con fallback offline
+// - cache runtime same-origin con potatura (non cresce all'infinito)
+// - cleanup delle cache di versioni precedenti su activate
 // NOTA: attivo solo su HTTPS o localhost. Su HTTP da IP di rete il browser lo ignora.
 
-const CACHE_NAME = 'meteo-consensus-v4';
+const CACHE_NAME = 'aliseo-v5';
+const RUNTIME_LIMIT = 80; // voci massime nella cache runtime
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -16,6 +20,18 @@ const PRECACHE_URLS = [
   './app-icon/icon-512.png',
   './app-icon/icon-nav.png'
 ];
+
+/** Mantiene la cache runtime sotto una soglia, rimuovendo le voci più vecchie. */
+async function trimRuntimeCache(cache) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length <= RUNTIME_LIMIT) return;
+    const excess = keys.slice(0, keys.length - RUNTIME_LIMIT);
+    await Promise.all(excess.map((req) => cache.delete(req)));
+  } catch {
+    // la potatura è un extra: se fallisce non deve rompere nulla
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -75,7 +91,10 @@ self.addEventListener('fetch', (event) => {
         fetch(event.request).then((response) => {
           if (!response || response.status !== 200) return response;
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          caches.open(CACHE_NAME).then(async (cache) => {
+            await cache.put(event.request, clone);
+            trimRuntimeCache(cache); // evita crescita illimitata nel tempo
+          });
           return response;
         })
     )

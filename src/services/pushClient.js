@@ -9,16 +9,47 @@ import { KEYS, readString, writeString } from './storage.js';
 export const VAPID_PUBLIC_KEY =
   'BEH16SjA_yod4yO1pTSiss0slkIxw_vJTLnQQtlAKIzvfsBXNM00W6NoV4Bs1v1XtTZrK8ST366FwPX78DCTcLU';
 
-const DEFAULT_SERVER_URL = 'http://localhost:4174';
+// In sviluppo il push-server gira in locale; in PRODUZIONE localhost sarebbe
+// il telefono stesso (e una PWA HTTPS non può chiamare http://): quindi senza
+// un server HTTPS configurato il push è dichiarato NON disponibile, invece di
+// fingere che funzioni. Nessun segreto nel frontend: solo l'URL del server.
+function isLocalHost() {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  } catch {
+    return false;
+  }
+}
+
+const DEV_SERVER_URL = 'http://localhost:4174';
 
 export function getPushServerUrl() {
-  return readString(KEYS.PUSH_SERVER_URL) || DEFAULT_SERVER_URL;
+  const configured = readString(KEYS.PUSH_SERVER_URL);
+  if (configured) return configured;
+  return isLocalHost() ? DEV_SERVER_URL : '';
 }
 
 export function setPushServerUrl(url) {
   if (typeof url === 'string' && url.trim()) {
     writeString(KEYS.PUSH_SERVER_URL, url.trim());
   }
+}
+
+/**
+ * Il push può davvero funzionare QUI e ORA?
+ * Richiede: server HTTPS configurato (non localhost in produzione), service
+ * worker, PushManager, notifiche concesse e contesto sicuro.
+ */
+export function pushConfigured() {
+  const url = getPushServerUrl();
+  if (!url) return false;
+  if (!pushSupported()) return false;
+  try {
+    if (location.protocol !== 'https:' && !isLocalHost()) return false;
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 export function pushSupported() {

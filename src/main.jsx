@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { getA11ySettings, applyA11ySettings } from './services/accessibility.js'
 import { resolveQuality, applyPerfClass } from './services/perfQuality.js'
 
@@ -17,6 +18,9 @@ try {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    {/* ErrorBoundary fuori da App: intercetta anche i crash del primo render */}
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )
