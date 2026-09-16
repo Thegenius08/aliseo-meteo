@@ -21,6 +21,8 @@ import useAlerts from './hooks/useAlerts';
 import LazyMount from './components/LazyMount';
 import Footer from './components/Footer';
 import { countActiveSources } from './services/sources';
+import { LiquidGlassProvider } from './components/glass/index.js';
+import { resolveWeatherTheme } from './services/liquidGlass.js';
 
 // Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera
 const WeatherMap = lazy(() => import('./components/WeatherMap'));
@@ -368,7 +370,29 @@ export default function App() {
 
   const bgClass = getDynamicBgClass();
 
+  // Liquid Glass iOS 27: tema ambientale del vetro (spec §18).
+  // Mappa tipo meteo + posizione solare → tint/glow del materiale.
+  const lgTheme = useMemo(() => {
+    try {
+      const zoned = getTimePartsForZone(location?.timezone);
+      const nowMins = zoned.hour * 60 + zoned.minute;
+      const riseMins = minutesFromSolarTime(sunrise, 6 * 60 + 30);
+      const setMins = minutesFromSolarTime(sunset, 20 * 60 + 15);
+      return resolveWeatherTheme({
+        type: weatherInfo.type,
+        isDay: current?.isDay ?? true,
+        nowMins,
+        riseMins,
+        setMins,
+      });
+    } catch {
+      return 'clear';
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weatherInfo.type, current?.isDay, sunrise, sunset, location?.timezone, nowTick]);
+
   return (
+    <LiquidGlassProvider weatherTheme={lgTheme}>
     <div className={`min-h-[100dvh] relative overflow-x-hidden ${bgClass} transition-all duration-1000 font-sans selection:bg-sky-500 selection:text-white`}>
       {/* Dynamic Atmospheric Canvas (Sunrise, Sun, Sunset, Stars, Rain, Thunderstorm, Snow, Fog) */}
       <WeatherCanvas
@@ -644,5 +668,6 @@ export default function App() {
         onClose={() => setIsPrivacyOpen(false)}
       />
     </div>
+    </LiquidGlassProvider>
   );
 }

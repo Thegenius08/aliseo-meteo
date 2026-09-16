@@ -1,0 +1,618 @@
+/* =========================================================================
+   iOS 27 LIQUID GLASS MODE — sistema grafico centrale di MeteoConsensus.
+   Attivo solo con html[data-lg-effective="glass"]. Con "standard" i nuovi
+   componenti .lg-* degradano a superfici solide (contrasto garantito) e
+   i vecchi .liquid-glass* restano come prima: OFF = stile attuale.
+
+   CONTRATTO ANTI-LAYOUT-SHIFT (bugfix: riquadri che si allungano o
+   rimpiccioliscono al cambio ON/OFF o all'hover):
+   - qui NON si toccano mai: border-width, border-style, border-radius,
+     overflow, transform, position(non oltre relative), display, dimensioni,
+     padding, margin. Solo background, backdrop-filter, box-shadow e COLORI
+     dei bordi (mai gli spessori) — nessuna di queste proprietà sposta o
+     ridimensiona i riquadri.
+   - l'hairline del vetro è disegnata con box-shadow (0 0 0 0.5px), che non
+     occupa spazio nel layout, invece che con border.
+   - raggi e bordi restano quelli dei componenti (Tailwind): il vetro li
+     eredita con border-radius: inherit nei riflessi.
+   - niente translateY sugli hover, niente animazioni infinite con filter.
+   ========================================================================= */
+
+/* Transizione fluida dello speculare (Chromium/Safari/Firefox 128+);
+   dove non supportato il riflesso cambia in modo discreto: nessun salto
+   di layout in ogni caso. */
+@property --glass-sheen-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+:root {
+  /* Token pubblici del sistema (spec §2). */
+  --glass-background: rgba(9, 14, 26, 0.55);
+  --glass-background-strong: rgba(9, 14, 26, 0.66);
+  --glass-background-subtle: rgba(9, 14, 26, 0.42);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 8px 30px -6px rgba(0, 0, 0, 0.45);
+  --glass-blur: 28px;
+  --glass-saturation: 180%;
+  --glass-radius: 22px;
+  --glass-tint: 9, 14, 26;
+
+  /* Interni (non parte del contratto pubblico, ma riusati ovunque). */
+  --glass-glow: rgba(56, 189, 248, 0.14);
+  --glass-specular: rgba(255, 255, 255, 0.10);
+  --glass-brightness: 1.06;
+  --glass-scroll: 0;
+  --glass-sheen-x: 50%;
+  --glass-edge-top: rgba(255, 255, 255, 0.30);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+}
+
+/* Intensità (spec §19): cambiano blur/trasparenza/luce, mai la tinta. */
+html[data-lg-intensity="soft"] {
+  --glass-background: rgba(9, 14, 26, 0.42);
+  --glass-background-strong: rgba(9, 14, 26, 0.52);
+  --glass-background-subtle: rgba(9, 14, 26, 0.30);
+  --glass-blur: 18px;
+  --glass-saturation: 160%;
+  --glass-specular: rgba(255, 255, 255, 0.07);
+}
+html[data-lg-intensity="intense"] {
+  --glass-background: rgba(9, 14, 26, 0.66);
+  --glass-background-strong: rgba(9, 14, 26, 0.76);
+  --glass-background-subtle: rgba(9, 14, 26, 0.52);
+  --glass-blur: 36px;
+  --glass-saturation: 200%;
+  --glass-specular: rgba(255, 255, 255, 0.14);
+}
+
+/* Temi meteo (spec §5 + §18): il colore filtra dal contenuto, il vetro
+   resta neutro ma raccoglie la tinta ambientale in glow e luce di bordo. */
+html[data-lg-theme="clear"]   { --glass-tint: 9, 16, 34;   --glass-glow: rgba(56, 189, 248, 0.16);  --glass-edge-top: rgba(186, 230, 253, 0.34); --glass-edge: rgba(186, 230, 253, 0.20); }
+html[data-lg-theme="cloudy"]  { --glass-tint: 15, 20, 32;  --glass-glow: rgba(148, 163, 184, 0.14); --glass-edge-top: rgba(226, 232, 240, 0.28); --glass-edge: rgba(226, 232, 240, 0.18); }
+html[data-lg-theme="rain"]    { --glass-tint: 8, 18, 38;   --glass-glow: rgba(56, 189, 248, 0.20);  --glass-edge-top: rgba(125, 211, 252, 0.36); --glass-edge: rgba(125, 211, 252, 0.22); }
+html[data-lg-theme="storm"]   { --glass-tint: 16, 12, 34;  --glass-glow: rgba(168, 85, 247, 0.22);  --glass-edge-top: rgba(216, 180, 254, 0.34); --glass-edge: rgba(216, 180, 254, 0.22); }
+html[data-lg-theme="snow"]    { --glass-tint: 18, 26, 40;  --glass-glow: rgba(224, 242, 254, 0.20); --glass-edge-top: rgba(255, 255, 255, 0.40); --glass-edge: rgba(255, 255, 255, 0.24); }
+html[data-lg-theme="fog"]     { --glass-tint: 20, 26, 36;  --glass-glow: rgba(203, 213, 225, 0.16); --glass-edge-top: rgba(226, 232, 240, 0.30); --glass-edge: rgba(226, 232, 240, 0.18); }
+html[data-lg-theme="sunrise"] { --glass-tint: 30, 18, 32;  --glass-glow: rgba(251, 146, 60, 0.20);  --glass-edge-top: rgba(253, 186, 116, 0.40); --glass-edge: rgba(253, 186, 116, 0.24); }
+html[data-lg-theme="sunset"]  { --glass-tint: 28, 14, 30;  --glass-glow: rgba(251, 113, 133, 0.20);  --glass-edge-top: rgba(251, 146, 60, 0.38); --glass-edge: rgba(251, 146, 60, 0.24); }
+html[data-lg-theme="night"]   { --glass-tint: 4, 8, 20;    --glass-glow: rgba(99, 102, 241, 0.18);  --glass-edge-top: rgba(165, 180, 252, 0.26); --glass-edge: rgba(165, 180, 252, 0.18); }
+
+/* Aggiorna gli sfondi token quando cambia il tema (il vetro "beve" il cielo). */
+html[data-lg-theme="clear"]   { --glass-background: rgba(9, 16, 34, 0.55);  --glass-background-strong: rgba(9, 16, 34, 0.66);  --glass-background-subtle: rgba(9, 16, 34, 0.42); }
+html[data-lg-theme="rain"]    { --glass-background: rgba(8, 18, 38, 0.58);  --glass-background-strong: rgba(8, 18, 38, 0.68);  --glass-background-subtle: rgba(8, 18, 38, 0.44); }
+html[data-lg-theme="storm"]   { --glass-background: rgba(16, 12, 34, 0.60); --glass-background-strong: rgba(16, 12, 34, 0.70); --glass-background-subtle: rgba(16, 12, 34, 0.46); }
+html[data-lg-theme="snow"]    { --glass-background: rgba(18, 26, 40, 0.52); --glass-background-strong: rgba(18, 26, 40, 0.62); --glass-background-subtle: rgba(18, 26, 40, 0.38); }
+html[data-lg-theme="fog"]     { --glass-background: rgba(20, 26, 36, 0.55); --glass-background-strong: rgba(20, 26, 36, 0.65); --glass-background-subtle: rgba(20, 26, 36, 0.41); }
+html[data-lg-theme="sunrise"] { --glass-background: rgba(30, 18, 32, 0.55); --glass-background-strong: rgba(30, 18, 32, 0.66); --glass-background-subtle: rgba(30, 18, 32, 0.42); }
+html[data-lg-theme="sunset"]  { --glass-background: rgba(28, 14, 30, 0.57); --glass-background-strong: rgba(28, 14, 30, 0.67); --glass-background-subtle: rgba(28, 14, 30, 0.43); }
+html[data-lg-theme="night"]   { --glass-background: rgba(4, 8, 20, 0.62);   --glass-background-strong: rgba(4, 8, 20, 0.72);   --glass-background-subtle: rgba(4, 8, 20, 0.48); }
+
+/* =========================================================================
+   MATERIALE iOS 26 — come il vetro vero di Apple:
+   - lente: blur moderato + saturazione che fa "cantare" il colore dietro
+   - rifrazione di bordo: hairline esterna nitida + luce viva in alto +
+     ombra di spessore in basso (spessore del vetro, non ombra piatta)
+   - luce radente: un velo diagonale che segue lo scroll, mai animato in loop
+   Tutto via background / backdrop-filter / box-shadow / pseudo-elementi
+   contenuti nel box (inset: 0): il box non cambia mai misura.
+   ========================================================================= */
+
+html[data-lg-effective="glass"] .lg-surface,
+html[data-lg-effective="glass"] .lg-card,
+html[data-lg-effective="glass"] .lg-hero,
+html[data-lg-effective="glass"] .lg-pill,
+html[data-lg-effective="glass"] .lg-toolbar,
+html[data-lg-effective="glass"] .lg-control {
+  position: relative;
+  isolation: isolate;
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+}
+
+/* Highlight interno superiore (firma del vetro) + alone ambientale basso.
+   z-index NEGATIVO (dentro il contesto creato da isolation sul parent):
+   stanno sopra lo sfondo ma sotto QUALSIASI contenuto, senza toccare
+   position/display dei figli — anche i layer absolute decorativi (es. i
+   glow w-80 dell'hero) restano al loro posto. */
+html[data-lg-effective="glass"] .lg-surface::before,
+html[data-lg-effective="glass"] .lg-card::before,
+html[data-lg-effective="glass"] .lg-hero::before,
+html[data-lg-effective="glass"] .lg-pill::before,
+html[data-lg-effective="glass"] .lg-toolbar::before,
+html[data-lg-effective="glass"] .lg-control::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 26%, transparent 48%),
+    radial-gradient(120% 60% at var(--glass-sheen-x) -8%, var(--glass-specular), transparent 60%),
+    radial-gradient(100% 50% at 50% 118%, var(--glass-glow), transparent 65%);
+  transition: --glass-sheen-x 0.6s ease;
+}
+
+/* Luce radente diagonale: segue lo scroll / cambio pagina, mai in loop. */
+html[data-lg-effective="glass"] .lg-surface::after,
+html[data-lg-effective="glass"] .lg-card::after,
+html[data-lg-effective="glass"] .lg-hero::after,
+html[data-lg-effective="glass"] .lg-toolbar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: calc(0.5 + var(--glass-scroll) * 0.5);
+  background: linear-gradient(
+    105deg,
+    transparent calc(var(--glass-sheen-x) - 34%),
+    rgba(255, 255, 255, 0.055) calc(var(--glass-sheen-x) - 10%),
+    rgba(255, 255, 255, 0.02) var(--glass-sheen-x),
+    transparent calc(var(--glass-sheen-x) + 14%)
+  );
+  transition: opacity 0.6s ease, --glass-sheen-x 0.6s ease;
+}
+
+/* Picco di luce al cambio località/pagina (data-lg-swap, 650ms). */
+html[data-lg-effective="glass"][data-lg-swap] .lg-hero::after {
+  opacity: 1;
+}
+
+/* NOTA: nessuna regola `> *` qui. Una vecchia versione forzava
+   position:relative su TUTTI i figli diretti e strappava i layer absolute
+   decorativi nel flusso (due glow w-80 = 640px di rettangolo fantasma
+   nell'hero). Con gli pseudo a z-index negativo non serve più. */
+
+/* Varianti di superficie (solo sfondi: forma e bordi restano dei componenti). */
+html[data-lg-effective="glass"] .lg-surface { background: var(--glass-background); }
+html[data-lg-effective="glass"] .lg-card {
+  background: var(--glass-background-subtle);
+  transition: box-shadow 0.3s ease, filter 0.3s ease;
+}
+html[data-lg-effective="glass"] .lg-card:hover {
+  filter: brightness(1.06);
+}
+html[data-lg-effective="glass"] .lg-card--subtle { background: var(--glass-background-subtle); }
+
+/* In modalità vetro i sollevamenti translateY sono disattivati: muovevano
+   i riquadri (e restavano appiccicati al tocco su mobile). */
+html[data-lg-effective="glass"] .liquid-glass-card:hover,
+html[data-lg-effective="glass"] .liquid-glass-pill:hover,
+html[data-lg-effective="glass"] .lg-card:hover {
+  transform: none;
+}
+
+/* Hero (spec §8): più profonda, riflessi più evidenti, luce dedicata in alto.
+   Nessuna animazione infinita: il vetro di Apple è fermo, si muove la luce. */
+html[data-lg-effective="glass"] .lg-hero {
+  background:
+    radial-gradient(110% 60% at 50% -12%, var(--glass-glow), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 26%, transparent 50%),
+    var(--glass-background);
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    0 24px 60px -18px rgba(0, 0, 0, 0.6),
+    0 8px 30px -6px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    inset 0 -18px 34px -22px var(--glass-glow);
+}
+html[data-lg-effective="glass"] .lg-hero__sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(60% 34% at 50% 0%, rgba(255, 255, 255, 0.12), transparent 70%);
+}
+
+/* Pill flottante (spec §10): forma e bordo suoi, qui solo vetro. */
+html[data-lg-effective="glass"] .lg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--glass-background-strong);
+  border-radius: 999px;
+}
+
+/* Toolbar/header (spec §9): più trasparente, lascia spazio al contenuto. */
+html[data-lg-effective="glass"] .lg-toolbar {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 55%),
+    var(--glass-background-subtle);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+}
+
+/* Controlli mappa/search/zoom (spec §12): compatti, mai pannelloni. */
+html[data-lg-effective="glass"] .lg-control {
+  background: var(--glass-background-strong);
+}
+
+/* Bottoni (spec §11). Componente nuovo: bordo e forma sono suoi in entrambe
+   le modalità, quindi ON/OFF non sposta nulla. */
+html[data-lg-effective="glass"] .lg-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--glass-background-strong);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation));
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 var(--glass-highlight);
+  transition: filter 0.15s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+html[data-lg-effective="glass"] .lg-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), transparent 45%);
+}
+html[data-lg-effective="glass"] .lg-btn:hover { filter: brightness(1.08); }
+html[data-lg-effective="glass"] .lg-btn:active { filter: brightness(0.96); }
+html[data-lg-effective="glass"] .lg-btn--secondary { background: var(--glass-background-subtle); font-weight: 700; }
+html[data-lg-effective="glass"] .lg-btn--prominent {
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 10px 26px -8px rgba(2, 132, 199, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+html[data-lg-effective="glass"] .lg-btn--icon { min-width: 44px; width: 44px; padding: 0; border-radius: 50%; }
+html[data-lg-effective="glass"] .lg-btn--pill { border-radius: 999px; }
+html[data-lg-effective="glass"] .lg-btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+/* Stato standard (OFF): superfici solide ad alto contrasto.
+   Anche qui: solo sfondo/ombra, mai spessori o raggi — OFF non sposta nulla. */
+html[data-lg-effective="standard"] .lg-surface,
+html[data-lg-effective="standard"] .lg-card,
+html[data-lg-effective="standard"] .lg-hero,
+html[data-lg-effective="standard"] .lg-toolbar,
+html[data-lg-effective="standard"] .lg-control {
+  background: rgba(2, 6, 23, 0.86);
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
+}
+html[data-lg-effective="standard"] .lg-pill {
+  background: rgba(2, 6, 23, 0.86);
+  border-radius: 999px;
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
+}
+html[data-lg-effective="standard"] .lg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(2, 6, 23, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+html[data-lg-effective="standard"] .lg-btn--prominent { background: linear-gradient(135deg, #0284c7, #0369a1); }
+html[data-lg-effective="standard"] .lg-btn--icon { min-width: 44px; width: 44px; padding: 0; border-radius: 50%; }
+html[data-lg-effective="standard"] .lg-btn--pill { border-radius: 999px; }
+
+/* =========================================================================
+   RETROCOMPATIBILITÀ: con ON, i vecchi materiali diventano vero Liquid Glass
+   (stessi token, stessi riflessi). Solo sfondo/filtro/ombra/colori bordo:
+   spessori, raggi e overflow dei componenti restano intoccati, quindi i
+   riquadri non cambiano misura. Con OFF restano esattamente come prima.
+   ========================================================================= */
+
+html[data-lg-effective="glass"] .liquid-glass,
+html[data-lg-effective="glass"] .liquid-glass-glow {
+  background:
+    radial-gradient(110% 60% at var(--glass-sheen-x) -12%, var(--glass-glow), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 26%, transparent 50%),
+    var(--glass-background);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  border-top-color: var(--glass-edge-top);
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    0 24px 60px -18px rgba(0, 0, 0, 0.6),
+    0 8px 30px -6px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    inset 0 -18px 34px -22px var(--glass-glow);
+}
+html[data-lg-effective="glass"] .liquid-glass::before {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, transparent 46%),
+    radial-gradient(120% 55% at var(--glass-sheen-x) -10%, var(--glass-specular), transparent 60%),
+    radial-gradient(90% 45% at 50% 115%, var(--glass-glow), transparent 65%);
+}
+html[data-lg-effective="glass"] .liquid-glass-card,
+html[data-lg-effective="glass"] .liquid-glass-pill {
+  background: var(--glass-background-subtle);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.65)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.65)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  border-top-color: var(--glass-edge-top);
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -12px 24px -18px var(--glass-glow);
+}
+html[data-lg-effective="glass"] .ds-card {
+  background:
+    radial-gradient(110% 60% at var(--glass-sheen-x) -12%, var(--glass-glow), transparent 62%),
+    var(--glass-background-strong);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight);
+}
+html[data-lg-effective="glass"] .ds-row-btn {
+  background: var(--glass-background-subtle);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+html[data-lg-effective="glass"] .ds-btn-primary {
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 10px 26px -8px rgba(2, 132, 199, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* Sheet iOS (spec §13): vetro più profondo e separazione dallo sfondo.
+   Raggi e bordi restano del componente (bottom sheet vs modale centrata). */
+html[data-lg-effective="glass"] [role="dialog"][aria-modal="true"],
+html[data-lg-effective="glass"] .modal-panel {
+  background:
+    radial-gradient(120% 50% at 50% -10%, var(--glass-glow), transparent 60%),
+    var(--glass-background-strong);
+  backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  border-top-color: var(--glass-edge-top);
+  box-shadow:
+    0 -18px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+/* Mappa protagonista (spec §12): solo controlli in vetro, mai pannelloni. */
+html[data-lg-effective="glass"] .leaflet-control-zoom {
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight) !important;
+}
+html[data-lg-effective="glass"] .leaflet-control-zoom a {
+  background: var(--glass-background-strong) !important;
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation)) !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation)) !important;
+}
+html[data-lg-effective="glass"] .leaflet-control-attribution {
+  background: var(--glass-background-subtle) !important;
+  backdrop-filter: blur(12px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(150%) !important;
+  color: rgba(255, 255, 255, 0.75) !important;
+}
+html[data-lg-effective="glass"] .leaflet-control-attribution a { color: rgba(186, 230, 253, 0.9) !important; }
+html[data-lg-effective="glass"] .leaflet-popup-content-wrapper {
+  background: var(--glass-background-strong);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    var(--glass-shadow);
+  color: #f8fafc;
+}
+html[data-lg-effective="glass"] .leaflet-popup-tip { background: var(--glass-background-strong); }
+
+/* Lente REALE (@samasante/liquid-glass): il frost CSS si fa da parte per
+   non duplicare blur, bordi e veli sopra gli strati della libreria.
+   Blocco DOPO le regole retrocompat: a parità di specificità vince lui,
+   così `backdrop-filter` del vecchio `.liquid-glass` non si somma mai al
+   filtro della lente (era quello che impastava il testo).
+   Resta solo una morbida ombra di appoggio (mai spessori o raggi). */
+html[data-lg-effective="glass"] .lg-lens {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.55);
+}
+html[data-lg-effective="glass"] .lg-lens::before,
+html[data-lg-effective="glass"] .lg-lens::after,
+html[data-lg-effective="glass"] .lg-lens .lg-hero__sheen {
+  display: none;
+}
+
+/* LENTE-SFONDO (LensBackdrop) sull'hero: la lente reale è un layer
+   assoluto senza figli che piega solo il cielo dietro; il testo resta
+   sibling sopra e non attraversa alcun filtro → sempre nitido. Il root
+   si fa da parte (niente doppio blur/bordo) e tiene solo ombra e forma. */
+html[data-lg-effective="glass"] .lg-hero__lens {
+  position: absolute;
+  inset: 0;
+  /* Dietro a tutto per costruzione: con isolation sul root, z-index
+     negativo resta dentro la card ma sotto ogni contenuto — la lente
+     non può mai coprire testi o pulsanti, in nessun browser. */
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+html[data-lg-effective="glass"] .lg-hero.lg-has-lens {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.55);
+}
+html[data-lg-effective="glass"] .lg-hero.lg-has-lens::before,
+html[data-lg-effective="glass"] .lg-hero.lg-has-lens::after {
+  display: none;
+}
+
+/* Focus sempre visibile sopra il vetro (spec §16). Solo outline: nessun
+   cambiamento di misura (outline non occupa spazio nel layout). */
+html[data-lg-effective="glass"] .lg-btn:focus-visible,
+html[data-lg-effective="glass"] .lg-card:focus-visible,
+html[data-lg-effective="glass"] button:focus-visible,
+html[data-lg-effective="glass"] a:focus-visible,
+html[data-lg-effective="glass"] input:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
+/* =========================================================================
+   RESPONSIVE (spec §14): mobile leggero, desktop contenuto.
+   Solo intensità del blur: forma e misura non cambiano mai.
+   ========================================================================= */
+@media (max-width: 640px) {
+  html[data-lg-effective="glass"] .lg-surface,
+  html[data-lg-effective="glass"] .lg-card,
+  html[data-lg-effective="glass"] .lg-hero,
+  html[data-lg-effective="glass"] .liquid-glass,
+  html[data-lg-effective="glass"] .liquid-glass-glow,
+  html[data-lg-effective="glass"] .ds-card {
+    backdrop-filter: blur(calc(var(--glass-blur) * 0.72)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.72)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
+  }
+}
+
+/* =========================================================================
+   DARK MODE dedicato (spec §17): superfici più profonde, glow discreto.
+   L'app è dark-first: questi sono i default. La sezione light segue.
+   ========================================================================= */
+@media (prefers-color-scheme: dark) {
+  :root { --glass-brightness: 1.04; }
+}
+html[data-lg-effective="glass"] .lg-hero,
+html[data-lg-effective="glass"] .liquid-glass {
+  text-shadow: none;
+}
+
+/* Variante chiara (se il SO è light e l'app segue): vetro latte, testo scuro. */
+@media (prefers-color-scheme: light) {
+  html[data-lg-effective="glass"] {
+    --glass-background: rgba(255, 255, 255, 0.55);
+    --glass-background-strong: rgba(255, 255, 255, 0.68);
+    --glass-background-subtle: rgba(255, 255, 255, 0.42);
+    --glass-border: rgba(15, 23, 42, 0.10);
+    --glass-highlight: rgba(255, 255, 255, 0.7);
+    --glass-edge-top: rgba(255, 255, 255, 0.8);
+    --glass-edge: rgba(15, 23, 42, 0.12);
+    --glass-shadow: 0 8px 30px -6px rgba(15, 23, 42, 0.25);
+    --glass-brightness: 1.02;
+  }
+}
+
+/* =========================================================================
+   PERFORMANCE + FALLBACK (spec §15). Niente animazioni infinite nel vetro:
+   solo transizioni guidate da scroll/hover/cambio tema.
+   ========================================================================= */
+html.perf-low[data-lg-effective="glass"] .lg-surface,
+html.perf-low[data-lg-effective="glass"] .lg-card,
+html.perf-low[data-lg-effective="glass"] .lg-hero,
+html.perf-low[data-lg-effective="glass"] .lg-toolbar,
+html.perf-low[data-lg-effective="glass"] .liquid-glass,
+html.perf-low[data-lg-effective="glass"] .liquid-glass-card,
+html.perf-low[data-lg-effective="glass"] .liquid-glass-glow,
+html.perf-low[data-lg-effective="glass"] .ds-card {
+  backdrop-filter: blur(8px) saturate(150%);
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
+}
+html.perf-low[data-lg-effective="glass"] .lg-surface::after,
+html.perf-low[data-lg-effective="glass"] .lg-card::after,
+html.perf-low[data-lg-effective="glass"] .lg-hero::after,
+html.perf-low[data-lg-effective="glass"] .lg-toolbar::after {
+  display: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-lg-effective="glass"] .lg-surface,
+  html[data-lg-effective="glass"] .lg-card,
+  html[data-lg-effective="glass"] .lg-hero,
+  html[data-lg-effective="glass"] .lg-pill,
+  html[data-lg-effective="glass"] .lg-toolbar,
+  html[data-lg-effective="glass"] .lg-control,
+  html[data-lg-effective="glass"] .liquid-glass,
+  html[data-lg-effective="glass"] .liquid-glass-card,
+  html[data-lg-effective="glass"] .liquid-glass-pill,
+  html[data-lg-effective="glass"] .liquid-glass-glow,
+  html[data-lg-effective="glass"] .ds-card {
+    background: rgba(2, 6, 23, 0.92) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html[data-lg-effective="glass"] .lg-surface::after,
+  html[data-lg-effective="glass"] .lg-card::after,
+  html[data-lg-effective="glass"] .lg-hero::after,
+  html[data-lg-effective="glass"] .liquid-glass::before {
+    display: none !important;
+  }
+}
+
+/* Reduced motion: niente luce radente, solo dissolvenze istantanee. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-lg-effective="glass"] .lg-surface::after,
+  html[data-lg-effective="glass"] .lg-card::after,
+  html[data-lg-effective="glass"] .lg-hero::after,
+  html[data-lg-effective="glass"] .lg-toolbar::after,
+  html[data-lg-effective="glass"] .lg-hero__sheen {
+    display: none;
+  }
+  html[data-lg-effective="glass"] .lg-card,
+  html[data-lg-effective="glass"] .lg-btn {
+    transition: none;
+  }
+}
+html.a11y-reduce-motion[data-lg-effective="glass"] .lg-surface::after,
+html.a11y-reduce-motion[data-lg-effective="glass"] .lg-card::after,
+html.a11y-reduce-motion[data-lg-effective="glass"] .lg-hero::after {
+  display: none;
+}
+
+/* Riduci trasparenze / contrasti alti: il vetro diventa solido (a11y vince). */
+html.a11y-reduce-transparency[data-lg-effective="glass"] .lg-surface,
+html.a11y-reduce-transparency[data-lg-effective="glass"] .lg-card,
+html.a11y-reduce-transparency[data-lg-effective="glass"] .lg-hero,
+html.a11y-reduce-transparency[data-lg-effective="glass"] .lg-pill,
+html.a11y-reduce-transparency[data-lg-effective="glass"] .lg-toolbar,
+html.a11y-reduce-transparency[data-lg-effective="glass"] .lg-control {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(2, 6, 23, 0.94);
+}
+html.a11y-high-contrast[data-lg-effective="glass"] .lg-surface,
+html.a11y-ultra-contrast[data-lg-effective="glass"] .lg-surface,
+html.a11y-high-contrast[data-lg-effective="glass"] .lg-card,
+html.a11y-ultra-contrast[data-lg-effective="glass"] .lg-card,
+html.a11y-high-contrast[data-lg-effective="glass"] .lg-hero,
+html.a11y-ultra-contrast[data-lg-effective="glass"] .lg-hero {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: #000;
+}

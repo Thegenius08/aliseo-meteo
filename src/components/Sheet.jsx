@@ -34,7 +34,7 @@ export default function Sheet({ open, onClose, title, subtitle, icon, children, 
           aria-modal="true"
           aria-label={title}
           onClick={(e) => e.stopPropagation()}
-          className={`pointer-events-auto w-full ${wide ? 'max-w-3xl' : 'max-w-2xl'} max-h-[92dvh] overflow-y-auto custom-scrollbar bg-slate-950/95 backdrop-blur-2xl border-t border-x border-white/20 rounded-t-[28px] shadow-2xl animate-sheet-up px-4 sm:px-6 pt-2 pb-[max(env(safe-area-inset-bottom,0px),1.25rem)]`}
+          className={`pointer-events-auto w-full ${wide ? 'max-w-3xl' : 'max-w-2xl'} max-h-[92dvh] overflow-y-auto custom-scrollbar lg-surface bg-slate-950/95 backdrop-blur-2xl border-t border-x border-white/20 rounded-t-[28px] shadow-2xl animate-sheet-up px-4 sm:px-6 pt-2 pb-[max(env(safe-area-inset-bottom,0px),1.25rem)]`}
         >
           <div className="pt-2 pb-1 flex justify-center" aria-hidden="true">
             <span className="w-10 h-1.5 rounded-full bg-white/25" />

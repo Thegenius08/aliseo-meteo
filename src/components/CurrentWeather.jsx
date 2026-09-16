@@ -1,6 +1,7 @@
 import React from 'react';
 import { Heart, RefreshCw, MapPin } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
+import { GlassHero } from './glass/index.js';
 import { getWeatherInfo } from '../utils/weatherCodes';
 import { formatTemp, formatHour } from '../utils/formatters';
 import { formatDataAge } from '../services/forecastClient';
@@ -22,7 +23,11 @@ export default function CurrentWeather({
   const todayDaily = daily?.[0] || {};
 
   return (
-    <div className="liquid-glass p-4 sm:p-7 md:p-9 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] relative overflow-hidden text-center flex flex-col items-center justify-between min-h-[300px] sm:min-h-[350px]">
+    /* Hero prominent: lente Liquid Glass reale (rifrazione del cielo live
+       dove supportata, frost elegante altrove). Contenuto sempre nitido.
+       NOTA: niente classe `liquid-glass` qui — il suo backdrop-filter CSS
+       si sommerebbe al filtro della lente e impasterebbe il testo. */
+    <GlassHero className="p-4 sm:p-7 md:p-9 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] relative overflow-hidden text-center flex flex-col items-center justify-between min-h-[300px] sm:min-h-[350px]">
       {/* Dynamic ambient highlight glow */}
       <div className="absolute -top-20 -left-20 w-80 h-80 bg-sky-400/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-20 -right-20 w-80 h-80 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
@@ -155,6 +160,6 @@ export default function CurrentWeather({
           Aggiornato: {formatHour(new Date().toISOString())}
         </div>
       </div>
-    </div>
+    </GlassHero>
   );
 }

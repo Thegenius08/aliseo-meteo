@@ -116,7 +116,7 @@ export default function Navbar({
           {/* Unit Toggle °C / °F */}
           <button
             onClick={onToggleUnit}
-            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
+            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full lg-pill liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
             title="Cambia unità di misura temperatura"
             aria-label="Cambia unità di misura"
           >
@@ -127,7 +127,7 @@ export default function Navbar({
           {/* Cerca: sempre fuori, su qualsiasi schermo */}
           <button
             onClick={onOpenSearch}
-            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
+            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full lg-pill liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
             title="Cerca località, preferiti e zone recenti"
             aria-label="Cerca località"
           >
@@ -216,6 +216,17 @@ export default function Navbar({
               </span>
             )}
           </button>
+
+          {/* Settings Button — apre Impostazioni (Aspetto → Liquid Glass) */}
+          <button
+            onClick={onOpenSettings}
+            className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full liquid-glass-card text-xs font-bold text-slate-100 flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border border-white/20 select-none"
+            title="Impostazioni: aspetto, Liquid Glass, allerte, privacy"
+            aria-label="Apri impostazioni"
+          >
+            <Settings size={15} className="text-slate-300 flex-shrink-0" />
+            <span className="hidden lg:inline font-bold">Impostazioni</span>
+          </button>
           </div>
 
           {/* Menu solo su schermi davvero mini: il resto sta già fuori */}
@@ -240,7 +251,7 @@ export default function Navbar({
               <div
                 role="menu"
                 aria-label="Azioni app"
-                className="fixed max-w-[78vw] max-h-[70dvh] overflow-y-auto custom-scrollbar rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1 z-[48]"
+                className="fixed max-w-[78vw] max-h-[70dvh] overflow-y-auto custom-scrollbar rounded-2xl lg-surface bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1 z-[48]"
                 style={{ top: menuPos.top, right: menuPos.right, width: '17rem' }}
               >
                 <button
