@@ -79,6 +79,28 @@ describe('contratto anti-layout-shift del vetro', () => {
     expect(block).toMatch(/z-index:\s*-1/);
   });
 
+  it('position sui componenti vetro solo con guardia :not(.fixed)', () => {
+    // Regressione del menu mobile: `position: relative` con specificità
+    // superiore a Tailwind vince su `.fixed` e il pannello menu diventa
+    // un blocco in-flow da 272px dentro la navbar. Esentati: pseudo-elementi
+    // (::before/::after, devono essere absolute) e layer interni dedicati.
+    const targets = ['surface', 'card', 'hero', 'pill', 'toolbar', 'control', 'btn'];
+    for (const b of blocks()) {
+      const idx = b.indexOf('{');
+      if (idx === -1) continue;
+      const selector = b.slice(0, idx);
+      if (selector.includes('::')) continue;
+      const decl = b.slice(idx + 1);
+      if (!/position\s*:\s*(relative|absolute|fixed|sticky)/.test(decl)) continue;
+      const hitsComponent = targets.some((t) => new RegExp(`\\.lg-${t}(?![\\w-])`).test(selector));
+      if (!hitsComponent) continue;
+      expect(
+        /:not\(\.fixed\)/.test(selector),
+        `position senza guardia in: ${selector.slice(0, 120)}…`,
+      ).toBe(true);
+    }
+  });
+
   it('mai regole sui figli diretti che ne cambiano position (rompono gli absolute)', () => {
     // Regressione del "mega rettangolo": un `> * { position: relative }`
     // strappa i layer decorativi absolute nel flusso (due glow w-80

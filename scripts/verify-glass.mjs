@@ -25,10 +25,16 @@ const viewports =
     ? [{ name: 'mobile', width: 390, height: 844 }]
     : arg === '--desktop'
       ? [{ name: 'desktop', width: 1440, height: 900 }]
-      : [
-          { name: 'mobile', width: 390, height: 844 },
-          { name: 'desktop', width: 1440, height: 900 },
-        ];
+      : arg === '--tiny'
+        ? [{ name: 'tiny', width: 360, height: 740 }]
+        : arg === '--mid'
+          ? [{ name: 'mid', width: 500, height: 800 }]
+          : [
+              { name: 'mobile', width: 390, height: 844 },
+              { name: 'desktop', width: 1440, height: 900 },
+              { name: 'tiny', width: 360, height: 740 },
+              { name: 'mid', width: 500, height: 800 },
+            ];
 
 const browser = await chromium.launch();
 let failures = 0;
@@ -117,6 +123,46 @@ for (const vp of viewports) {
   await page.screenshot({ path: path.join(outDir, `hero-${vp.name}.png`), fullPage: false });
   console.log(`\n===== ${vp.name} ${vp.width}x${vp.height} =====`);
   console.log(JSON.stringify(info, null, 1));
+
+  // Menu mobile (<640px): hamburger visibile, apre pannello con 5 voci azionabili.
+  if (vp.width < 640) {
+    const burger = page.getByRole('button', { name: /menu azioni/i });
+    const burgerVisible = await burger.isVisible().catch(() => false);
+    console.log(`hamburger visibile: ${burgerVisible}`);
+    if (burgerVisible) {
+      await burger.click();
+      await page.waitForTimeout(400);
+      const menu = page.getByRole('menu', { name: /azioni app/i });
+      const menuVisible = await menu.isVisible().catch(() => false);
+      const items = await menu.getByRole('menuitem').count().catch(() => -1);
+      const box = menuVisible ? await menu.boundingBox() : null;
+      console.log(`menu aperto: ${menuVisible}, voci: ${items}, box: ${JSON.stringify(box)}`);
+      if (!menuVisible || items < 5) failures += 1;
+      await page.screenshot({ path: path.join(outDir, `menu-${vp.name}-open.png`), fullPage: false });
+      // Chiude con Escape (accessibilità tastiera).
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      const stillOpen = await menu.isVisible().catch(() => false);
+      console.log(`menu chiuso con Escape: ${!stillOpen}`);
+      if (stillOpen) failures += 1;
+
+      // Testo ingrandito 150% (accessibilità): il pannello si allarga,
+      // deve restare comunque dentro lo schermo.
+      await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+      await page.waitForTimeout(300);
+      await burger.click();
+      await page.waitForTimeout(500);
+      const big = await menu.boundingBox().catch(() => null);
+      const vw = page.viewportSize().width;
+      const inside = !!big && big.x >= -1 && big.x + big.width <= vw + 1;
+      console.log(`menu con font 150%: box ${JSON.stringify(big)}, dentro lo schermo: ${inside}`);
+      if (!inside) failures += 1;
+      await page.screenshot({ path: path.join(outDir, `menu-${vp.name}-bigfont.png`), fullPage: false });
+      await page.keyboard.press('Escape');
+    } else {
+      failures += 1;
+    }
+  }
   if (errors.length) {
     failures += 1;
     console.log('ERRORI:');

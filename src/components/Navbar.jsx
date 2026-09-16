@@ -36,18 +36,35 @@ export default function Navbar({
   const [menuPos, setMenuPos] = React.useState({ top: 80, right: 12 });
   const menuRef = React.useRef(null);
   const menuBtnRef = React.useRef(null);
+  const menuPanelRef = React.useRef(null);
   React.useEffect(() => {
     if (!menuOpen) return undefined;
+    let alive = true;
     const place = () => {
+      if (!alive) return;
       const r = menuBtnRef.current?.getBoundingClientRect();
-      if (r) {
-        setMenuPos({
-          top: Math.round(r.bottom + 8),
-          right: Math.max(8, Math.round(window.innerWidth - r.right)),
-        });
-      }
+      // Bottone non misurabile (nascosto): non fossilizzare coordinate a caso.
+      if (!r || r.width === 0) return;
+      // Larghezza REALE del pannello: 17rem dipende dal font-size root
+      // (accessibilità fino al 150%), mai stimarla a 272px fissi.
+      const measured = menuPanelRef.current?.offsetWidth || 0;
+      const panelW = measured > 0 ? measured : Math.min(272, window.innerWidth * 0.78);
+      setMenuPos({
+        top: Math.round(r.bottom + 8),
+        right: Math.round(Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - panelW - 8))),
+      });
     };
     place();
+    // Il bottone si sposta dopo l'apertura (font, icona async, reflow):
+    // rimisura a layout assestato invece di tenere la prima misura.
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      place();
+      raf2 = requestAnimationFrame(place);
+    });
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(place).catch(() => {});
+    }
     window.addEventListener('resize', place);
     // L'header scorre via con la pagina: a quel punto il pannello si chiude
     const onScroll = () => setMenuOpen(false);
@@ -61,6 +78,9 @@ export default function Navbar({
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKey);
     return () => {
+      alive = false;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('mousedown', onPointerDown);
@@ -101,9 +121,8 @@ export default function Navbar({
             aria-label="Torna in alto"
             className="min-w-0 text-left cursor-pointer"
           >
-            {/* Solo il nome: il badge fonti e il sottotitolo erano rumore
-                ripetuto (già presenti nell'eroe e nel footer) */}
-            <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate block">
+            {/* Nome compatto: sotto i 400px resta solo il logo (spazio ai controlli) */}
+            <span className="hidden min-[400px]:block text-lg sm:text-2xl font-black tracking-tight text-white truncate">
               Aliseo
             </span>
           </button>
@@ -135,11 +154,11 @@ export default function Navbar({
             <span className="hidden sm:inline font-bold">Cerca</span>
           </button>
 
-          {/* GPS: fuori tranne su schermi davvero mini (<400px) */}
+          {/* GPS: fuori solo su schermi grandi (sotto sta nell'hamburger) */}
           <button
             onClick={onLocateGps}
             disabled={gpsLocating}
-            className={`h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full text-xs font-bold text-slate-100 hidden min-[400px]:flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border select-none disabled:opacity-50 ${
+            className={`h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full text-xs font-bold text-slate-100 hidden sm:flex items-center justify-center space-x-1 shadow-md transition active:scale-90 hover:bg-white/15 touch-manipulation border select-none disabled:opacity-50 ${
               gpsActive
                 ? 'bg-gradient-to-r from-emerald-500/40 to-teal-500/40 border-emerald-400/60'
                 : 'liquid-glass-card border-white/20'
@@ -155,8 +174,10 @@ export default function Navbar({
             <span className="hidden sm:inline font-bold">GPS</span>
           </button>
 
-          {/* Guida, accessibilità e allerte inline sopra i 400px */}
-          <div className="hidden min-[400px]:flex items-center space-x-2">
+          {/* Guida, accessibilità, allerte e impostazioni: fuori solo su
+              schermi grandi (sm+). Sotto i 640px (tutti i telefoni) c'è
+              l'hamburger con le stesse voci: la fila di pill non ci starebbe. */}
+          <div className="hidden sm:flex items-center space-x-2">
 
           {/* Model Info Guide Button */}
           <button
@@ -229,8 +250,9 @@ export default function Navbar({
           </button>
           </div>
 
-          {/* Menu solo su schermi davvero mini: il resto sta già fuori */}
-          <div className="relative min-[400px]:hidden" ref={menuRef}>
+          {/* Hamburger sotto i 640px (tutti i telefoni): apre GPS,
+              impostazioni, guida, accessibilità, allerte. */}
+          <div className="relative sm:hidden" ref={menuRef}>
             <button
               ref={menuBtnRef}
               onClick={() => setMenuOpen((v) => !v)}
@@ -249,6 +271,7 @@ export default function Navbar({
 
             {menuOpen && (
               <div
+                ref={menuPanelRef}
                 role="menu"
                 aria-label="Azioni app"
                 className="fixed max-w-[78vw] max-h-[70dvh] overflow-y-auto custom-scrollbar rounded-2xl lg-surface bg-slate-900/95 backdrop-blur-2xl border border-white/25 shadow-2xl shadow-black/60 p-2 space-y-1 z-[48]"

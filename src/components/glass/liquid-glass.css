@@ -106,7 +106,6 @@ html[data-lg-effective="glass"] .lg-hero,
 html[data-lg-effective="glass"] .lg-pill,
 html[data-lg-effective="glass"] .lg-toolbar,
 html[data-lg-effective="glass"] .lg-control {
-  position: relative;
   isolation: isolate;
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
@@ -115,6 +114,20 @@ html[data-lg-effective="glass"] .lg-control {
     var(--glass-shadow),
     inset 0 1px 0 var(--glass-highlight),
     inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+}
+
+/* position:relative solo se l'elemento non ha già un posizionamento proprio
+   (utility Tailwind fixed/absolute/sticky/relative): senza guardia, la
+   specificità del vetro vince su .fixed e il pannello menu (fixed) diventa
+   un blocco in-flow da 272px dentro la navbar. Con la guardia, gli elementi
+   già posizionati tengono il loro (gli pseudo ci si ancorano comunque). */
+html[data-lg-effective="glass"] .lg-surface:not(.fixed):not(.absolute):not(.sticky):not(.relative),
+html[data-lg-effective="glass"] .lg-card:not(.fixed):not(.absolute):not(.sticky):not(.relative),
+html[data-lg-effective="glass"] .lg-hero:not(.fixed):not(.absolute):not(.sticky):not(.relative),
+html[data-lg-effective="glass"] .lg-pill:not(.fixed):not(.absolute):not(.sticky):not(.relative),
+html[data-lg-effective="glass"] .lg-toolbar:not(.fixed):not(.absolute):not(.sticky):not(.relative),
+html[data-lg-effective="glass"] .lg-control:not(.fixed):not(.absolute):not(.sticky):not(.relative) {
+  position: relative;
 }
 
 /* Highlight interno superiore (firma del vetro) + alone ambientale basso.
@@ -241,7 +254,7 @@ html[data-lg-effective="glass"] .lg-control {
 
 /* Bottoni (spec §11). Componente nuovo: bordo e forma sono suoi in entrambe
    le modalità, quindi ON/OFF non sposta nulla. */
-html[data-lg-effective="glass"] .lg-btn {
+html[data-lg-effective="glass"] .lg-btn:not(.fixed):not(.absolute):not(.sticky):not(.relative) {
   position: relative;
   isolation: isolate;
   overflow: hidden;
