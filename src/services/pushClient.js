@@ -29,6 +29,17 @@ export function getPushServerUrl() {
   return isLocalHost() ? DEV_SERVER_URL : '';
 }
 
+/**
+ * Base del backend per le chiamate fetch (JEV, developer).
+ * - Locale: http://localhost:4174 (push-server).
+ * - Pubblicato (es. Vercel): '' = STESSA ORIGINE -> fetch('/api/...').
+ *   Cosi' le funzioni serverless Vercel (/api/*) sono usate senza URL hardcoded.
+ */
+export function getBackendBase() {
+  const url = getPushServerUrl();
+  return url ? url.replace(/\/$/, '') : '';
+}
+
 export function setPushServerUrl(url) {
   if (typeof url === 'string' && url.trim()) {
     writeString(KEYS.PUSH_SERVER_URL, url.trim());

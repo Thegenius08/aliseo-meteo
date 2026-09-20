@@ -14,9 +14,9 @@ import webpushModule from 'web-push';
 import { createJevCache, buildJevCacheKey } from '../src/services/jev/jevCache.js';
 import { createJevCircuitBreaker } from '../src/services/jev/jevCircuitBreaker.js';
 import { parseJevResponse } from '../src/services/jev/jevSchema.js';
-import { JEV_CALIBRATION_LEVELS, parseJevCalibration } from '../src/services/jev/jevCalibrationSchema.js';
+import { parseJevCalibration } from '../src/services/jev/jevCalibrationSchema.js';
+import { buildJevQuestions, buildJevCalibrationQuestions, callJev } from '../src/services/jev/jevServerCore.js';
 import {
-  JEV_CONFIDENCE_LEVELS,
   JEV_MODEL,
   JEV_SERVER_TIMEOUT_MS,
   JEV_DEFAULT_CACHE_TTL_MS,
@@ -213,134 +213,9 @@ function jevStatusPayload() {
 }
 
 
-// Le domande sono ATOMICHE e raggruppate in UNA sola richiesta: la confidence,
-// l'accordo, il rischio, l'anomalia e la decisione di notifica arrivano insieme.
-function buildJevQuestions() {
-  return {
-    forecast_confidence: {
-      type: 'score',
-      instructions:
-        'Given the state, how much can this forecast be trusted overall, considering model agreement, spread and data coherence?',
-      criteria: JEV_CONFIDENCE_LEVELS,
-    },
-    model_agreement: {
-      type: 'choice',
-      instructions: 'How much do the weather models agree with each other on this forecast?',
-      criteria: {
-        very_low: 'Models strongly disagree; no reliable signal.',
-        low: 'Models disagree on important details.',
-        medium: 'Models partially agree; some uncertainty remains.',
-        high: 'Models largely agree with only minor differences.',
-        very_high: 'Models are tightly aligned and consistent.',
-      },
-    },
-    severe_weather_risk: {
-      type: 'choice',
-      instructions: 'How severe is the weather risk in the forecast horizon?',
-      criteria: {
-        none: 'No hazardous weather expected.',
-        low: 'Minor inconvenience possible, no real danger.',
-        moderate: 'Weather that requires attention and caution.',
-        high: 'Potentially dangerous weather; plan around it.',
-        extreme: 'Life-threatening or destructive weather is expected.',
-      },
-    },
-    anomaly: {
-      type: 'noul',
-      instructions:
-        'Is there at least one anomalous signal, such as an outlier model, inconsistent spread, or data that does not fit the overall picture?',
-      criteria: {
-        true: 'An anomalous or inconsistent signal is present.',
-        false: 'The data is coherent with no anomalous signal.',
-      },
-    },
-    notify_user: {
-      type: 'noul',
-      instructions:
-        'Should the user be actively notified right now about this weather, based on the severity and priority of the situation?',
-      criteria: {
-        true: 'The situation warrants an active notification.',
-        false: 'No notification is warranted at this time.',
-      },
-    },
-    notification_priority: {
-      type: 'choice',
-      instructions: 'What notification priority does this situation have?',
-      criteria: {
-        none: 'No notification needed.',
-        low: 'Informational, could be shown passively.',
-        medium: 'Worth notifying, not urgent.',
-        high: 'Important, should be notified promptly.',
-        critical: 'Urgent, must be notified immediately.',
-      },
-    },
-  };
-}
-
-// Micro-calibrazione: rubriche NUMERICHE. Gli score vengono convertiti in
-// correzioni dal modulo condiviso jevCalibrationSchema.js (unica fonte di verita').
-function buildJevCalibrationQuestions() {
-  const labels = {
-    temperatureCorrection: (v) => `Temperature adjustment ${v > 0 ? '+' : ''}${v} C`,
-    precipitationCorrection: (v) => `Precipitation adjustment ${v > 0 ? '+' : ''}${v} mm`,
-    windCorrection: (v) => `Wind adjustment ${v > 0 ? '+' : ''}${v} km/h`,
-    confidenceAdjustment: (v) => `Confidence adjustment ${v > 0 ? '+' : ''}${v}`,
-  };
-  const instructions = {
-    temperatureCorrection: 'How many degrees should the ensemble temperature be adjusted, given model agreement, spread and observation bias?',
-    precipitationCorrection: 'How many millimetres should the ensemble precipitation be adjusted over the period?',
-    windCorrection: 'How many km/h should the ensemble wind be adjusted?',
-    confidenceAdjustment: 'How much should the forecast confidence be adjusted?',
-  };
-  const questions = {};
-  for (const [key, spec] of Object.entries(JEV_CALIBRATION_LEVELS)) {
-    questions[key] = {
-      type: 'score',
-      instructions: instructions[key],
-      criteria: spec.values.map((v) => labels[key](v)),
-    };
-  }
-  return questions;
-}
-
-/** Chiamata HTTP ufficiale TypeSafe: POST /v1/systemone + Bearer key. */
-async function callJev(payload, questions) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.JEV_TIMEOUT_MS);
-  try {
-    const res = await fetch(config.JEV_BASE_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.JEV_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: config.JEV_MODEL,
-        state: payload,
-        questions: questions || buildJevQuestions(),
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      const err = new Error(`Jev HTTP ${res.status}`);
-      err.code = res.status === 429 ? 'rate_limit' : res.status >= 500 ? 'server_error' : 'http_error';
-      throw err;
-    }
-
-    const body = await res.json();
-    return body;
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      const e = new Error('Jev timeout');
-      e.code = 'timeout';
-      throw e;
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+// Le domande Jev e la chiamata a TypeSafe vivono nel modulo CONDIVISO
+// src/services/jev/jevServerCore.js (usato anche dalle funzioni Vercel).
+// Qui NON vengono duplicate.
 
 async function handleJevAnalyze(req, res) {
   metrics.noteRequest();
@@ -379,7 +254,7 @@ async function handleJevAnalyze(req, res) {
 
   const started = Date.now();
   try {
-    const body = await callJev(payload, buildJevQuestions());
+    const body = await callJev({ payload, questions: buildJevQuestions(), apiKey: config.JEV_API_KEY, baseUrl: config.JEV_BASE_URL, model: config.JEV_MODEL, timeoutMs: config.JEV_TIMEOUT_MS });
     parseJevResponse(body); // valida prima di cachare
     const latencyMs = Date.now() - started;
     jevBreaker.onSuccess();
@@ -432,7 +307,7 @@ async function handleJevCalibrate(req, res) {
 
   const started = Date.now();
   try {
-    const body = await callJev(payload, buildJevCalibrationQuestions());
+    const body = await callJev({ payload, questions: buildJevCalibrationQuestions(), apiKey: config.JEV_API_KEY, baseUrl: config.JEV_BASE_URL, model: config.JEV_MODEL, timeoutMs: config.JEV_TIMEOUT_MS });
     parseJevCalibration(body); // valida prima di cachare
     const latencyMs = Date.now() - started;
     jevBreaker.onSuccess();
@@ -483,7 +358,7 @@ async function handleDeveloperTestJev(res) {
   }
   const started = Date.now();
   try {
-    const body = await callJev({ test: true, note: 'minimal developer test' }, buildJevQuestions());
+    const body = await callJev({ payload: { test: true, note: 'minimal developer test' }, questions: buildJevQuestions(), apiKey: config.JEV_API_KEY, baseUrl: config.JEV_BASE_URL, model: config.JEV_MODEL, timeoutMs: config.JEV_TIMEOUT_MS });
     parseJevResponse(body);
     const latencyMs = Date.now() - started;
     metrics.noteSuccess({ latencyMs, usage: body?.usage });

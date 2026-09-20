@@ -13,7 +13,7 @@ import { parseJevResponse } from './jevSchema.js';
 import { buildJevCacheKey, createJevCache } from './jevCache.js';
 import { createJevCircuitBreaker } from './jevCircuitBreaker.js';
 import { deriveStatisticalDecision } from './jevFallback.js';
-import { getPushServerUrl } from '../pushClient.js';
+import { getBackendBase } from '../pushClient.js';
 import {
   JEV_SOURCES,
   JEV_MODEL,
@@ -63,12 +63,10 @@ const defaultLogger = isDev() ? createConsoleLogger() : noopLogger;
  * possedere JEV_API_KEY. Il browser non vede mai la chiave.
  */
 export async function serverJevTransport(payload, meta, { signal } = {}) {
-  const base = getPushServerUrl();
-  if (!base) throw new JevError('not_configured', 'Nessun server Jev configurato');
-
+  const base = getBackendBase(); // '' = stessa origine (Vercel /api/*)
   let res;
   try {
-    res = await fetch(`${base.replace(/\/$/, '')}/api/jev/analyze`, {
+    res = await fetch(`${base}/api/jev/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload, meta }),

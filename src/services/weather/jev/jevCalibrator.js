@@ -10,7 +10,7 @@ import { parseJevCalibration } from '../../jev/jevCalibrationSchema.js';
 import { createJevCache } from '../../jev/jevCache.js';
 import { createJevCircuitBreaker } from '../../jev/jevCircuitBreaker.js';
 import { buildGeographicKey } from '../cache/geographicCache.js';
-import { getPushServerUrl } from '../../pushClient.js';
+import { getBackendBase } from '../../pushClient.js';
 import { DEFAULT_TUNING } from '../config/featureFlags.js';
 
 export const jevCalibrationCache = createJevCache();
@@ -28,11 +28,10 @@ export class JevCalibrationTransportError extends Error {
 
 /** Trasporto reale verso il backend (che possiede la API key). */
 export async function serverCalibrationTransport(payload, meta, { signal } = {}) {
-  const base = getPushServerUrl();
-  if (!base) throw new JevCalibrationTransportError('not_configured', 'backend non configurato');
+  const base = getBackendBase(); // '' = stessa origine (Vercel /api/*)
   let res;
   try {
-    res = await fetch(`${base.replace(/\/$/, '')}/api/jev/calibrate`, {
+    res = await fetch(`${base}/api/jev/calibrate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload, meta }),

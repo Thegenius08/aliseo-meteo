@@ -3,7 +3,7 @@
 // token di sessione tenuto in memoria (mai in localStorage). Se la protezione è
 // spenta, gli endpoint rispondono normalmente e nessun login è richiesto.
 
-import { getPushServerUrl } from './pushClient.js';
+import { getBackendBase } from './pushClient.js';
 
 let sessionToken = null;
 
@@ -16,17 +16,12 @@ export function setDeveloperToken(token) {
 }
 
 function backendRoot() {
-  const base = getPushServerUrl();
-  return base ? base.replace(/\/$/, '') : '';
+  // '' = stessa origine (Vercel /api/*); locale = http://localhost:4174
+  return getBackendBase();
 }
 
 async function request(path, { method = 'GET', body, token = sessionToken, timeoutMs = 10000 } = {}) {
   const root = backendRoot();
-  if (!root) {
-    const err = new Error('Backend non configurato');
-    err.status = 0;
-    throw err;
-  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
