@@ -5,6 +5,11 @@ import ConsensusGauge from '../ConsensusGauge';
 import ModelComparison from '../ModelComparison';
 import ReliabilityStrip from '../ReliabilityStrip';
 import { computeAgreement, describeDispersion, disagreementList } from '../../services/consensus';
+import {
+  MODEL_AGREEMENT_LABELS,
+  SEVERE_WEATHER_RISK_LABELS,
+  NOTIFICATION_PRIORITY_LABELS,
+} from '../../types/jev';
 
 // I grafici restano in un chunk separato: lo sheet è l'unico posto che li usa
 const ForecastCharts = lazy(() => import('../ForecastCharts'));
@@ -29,6 +34,7 @@ export default function ConsensusSheet({
   hourly,
   unit,
   sourceCount,
+  decision = null,
   onOpenInfo,
 }) {
   const agreement = computeAgreement(current);
@@ -90,6 +96,20 @@ export default function ConsensusSheet({
               <CheckCircle2 size={14} />
               Nessun modello anomalo: allineamento completo
             </p>
+          )}
+
+          {decision && (
+            <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold">
+              <span className="px-2.5 py-1 rounded-xl bg-slate-900/60 border border-white/15 text-slate-200">
+                Rischio: <strong className="text-white">{SEVERE_WEATHER_RISK_LABELS[decision.severe_weather_risk]}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-xl bg-slate-900/60 border border-white/15 text-slate-200">
+                Accordo: <strong className="text-white">{MODEL_AGREEMENT_LABELS[decision.model_agreement]}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-xl bg-slate-900/60 border border-white/15 text-slate-200">
+                Notifica: <strong className="text-white">{NOTIFICATION_PRIORITY_LABELS[decision.notification_priority]}</strong>
+              </span>
+            </div>
           )}
         </section>
 

@@ -14,10 +14,12 @@ import ConsensusStrip from './components/ConsensusStrip';
 import SearchSheet from './components/sheets/SearchSheet';
 import SettingsSheet from './components/sheets/SettingsSheet';
 import ConsensusSheet from './components/sheets/ConsensusSheet';
+import DeveloperSheet from './components/sheets/DeveloperSheet';
 import { loadForecastData, readForecastCache } from './services/forecastClient';
 import useNowTick from './hooks/useNowTick';
 import useGpsWatch from './hooks/useGpsWatch';
 import useAlerts from './hooks/useAlerts';
+import useForecastConfidence from './hooks/useForecastConfidence';
 import LazyMount from './components/LazyMount';
 import Footer from './components/Footer';
 import { countActiveSources } from './services/sources';
@@ -173,6 +175,10 @@ export default function App() {
     applyPerfClass(tier);
   }, [a11y.quality]);
 
+  // Decisione forecast (confidence/accordo/rischio/anomalia/notifica):
+  // statistiche subito, Jev in background quando disponibile.
+  const { decision: jevDecision } = useForecastConfidence(weatherData, location);
+
   // Allerte: permessi, push e notifiche di sistema gestiti nell'hook dedicato
   const {
     alertsEnabled,
@@ -183,7 +189,7 @@ export default function App() {
     toggleAlerts: handleToggleAlerts,
     dismissBlocked,
     dismissNotice,
-  } = useAlerts(weatherData, location);
+  } = useAlerts(weatherData, location, jevDecision);
 
   const [updatedAt, setUpdatedAt] = useState(null);
   const [staleData, setStaleData] = useState(false);
@@ -548,6 +554,7 @@ export default function App() {
                   current={weatherData?.current}
                   hourly={weatherData?.hourly}
                   sourceCount={sourceCount}
+                  decision={jevDecision}
                   onOpen={() => setSheet('consensus')}
                 />
 
@@ -633,6 +640,7 @@ export default function App() {
         onOpenA11y={() => { setSheet(null); setIsA11yOpen(true); }}
         onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
         onOpenPrivacy={() => { setSheet(null); setIsPrivacyOpen(true); }}
+        onOpenDeveloper={() => setSheet('developer')}
       />
 
       <ConsensusSheet
@@ -643,7 +651,16 @@ export default function App() {
         hourly={weatherData?.hourly}
         unit={unit}
         sourceCount={sourceCount}
+        decision={jevDecision}
         onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
+      />
+
+      <DeveloperSheet
+        open={sheet === 'developer'}
+        onClose={() => setSheet(null)}
+        weatherData={weatherData}
+        location={location}
+        sourceCount={sourceCount}
       />
 
       {/* Model Info Modal */}

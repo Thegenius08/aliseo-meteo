@@ -1,7 +1,7 @@
 // Conteggio dinamico delle fonti: MAI un numero fisso dichiarato.
 // Se un modello non risponde per una zona/ora, sparisce dal conto da solo.
 
-import { MODEL_KEYS } from './statisticalEngine';
+import { MODEL_KEYS } from './statisticalEngine.js';
 
 /** Quanti modelli hanno davvero dati nell'ora corrente del consenso. */
 export function countActiveSources(weatherData) {

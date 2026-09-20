@@ -30,8 +30,9 @@ import { isAlertsEnabled, setAlertsEnabled } from '../services/weatherApi';
  *
  * @param {object} weatherData consenso già scaricato
  * @param {object} location località attiva
+ * @param {object} [decision] decisione del motore (Jev o statistico) per la notifica
  */
-export default function useAlerts(weatherData, location) {
+export default function useAlerts(weatherData, location, decision = null) {
   const [enabled, setEnabledState] = useState(() => isAlertsEnabled());
   const [permission, setPermission] = useState(() => getNotificationPermission());
   const [blocked, setBlocked] = useState(false);
@@ -110,6 +111,10 @@ export default function useAlerts(weatherData, location) {
   useEffect(() => {
     if (!enabled || !location || activeAlerts.length === 0) return;
     if (getNotificationPermission() !== 'granted') return;
+    // Jev e' il motore primario della decisione di notifica: se dice di non
+    // notificare si resta con i soli banner in-app. Nessuna soppressione quando
+    // si sta usando il fallback statistico (source !== 'jev').
+    if (decision?.source === 'jev' && decision.notify_user === false) return;
     activeAlerts
       .filter((a) => a.severity !== 'moderata')
       .slice(0, 3)
@@ -127,7 +132,7 @@ export default function useAlerts(weatherData, location) {
           // Safari nega le notifiche fuori dalle web-app installate: resta il banner
         }
       });
-  }, [activeAlerts, enabled, location]);
+  }, [activeAlerts, enabled, location, decision]);
 
   // Il push-server segue gli spostamenti: aggiorna la posizione a ogni nuova zona
   const lastPushLocRef = useRef('');

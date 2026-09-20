@@ -26,6 +26,13 @@ const SOURCES = [
 
 /** Footer con crediti, fonti attive e accesso alla privacy. Solo presentazione. */
 export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
+  // Timbro build (define di Vite; 'dev' nei test/durante npm run dev senza define).
+  let buildId = 'dev';
+  try {
+    if (typeof __BUILD_ID__ !== 'undefined' && __BUILD_ID__) buildId = __BUILD_ID__;
+  } catch {
+    // ambiente senza define: resta 'dev', nessun impatto funzionale
+  }
   return (
     <footer className="w-full relative z-30 pt-8 pb-[max(env(safe-area-inset-bottom,0px),2rem)] px-4 sm:px-6 md:px-8 border-t border-white/15 mt-12 bg-slate-950/50 backdrop-blur-2xl text-xs text-slate-400">
       <div className="max-w-7xl mx-auto flex flex-col items-center gap-5">
@@ -36,6 +43,9 @@ export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
             <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider">
               Beta
             </span>
+          </span>
+          <span className="text-[10px] text-slate-500 font-mono" title="Identificativo della build in esecuzione">
+            build {buildId}
           </span>
           <span className="text-slate-300 text-xs">
             Motore statistico su {sourceCount || 21} fonti attive

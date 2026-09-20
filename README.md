@@ -149,6 +149,262 @@ restano comunque banner in-app e notifiche ad app aperta.
 
 ---
 
+## 🚀 Avvio unico con ATMO.exe (launcher)
+
+**ATMO.exe è l'unico punto di avvio dell'app.** Un doppio clic e basta: non
+serve aprire PowerShell, Node o npm.
+
+Cosa fa il launcher, in ordine:
+
+1. individua `dist/` (frontend) e `push-server/server.mjs` a partire dalla
+   **cartella dell'EXE** (nessun path assoluto personale);
+2. avvia il **push-server** come processo figlio su `127.0.0.1:4174`;
+3. **attende davvero il server** con polling su `GET /api/status` + timeout
+   (niente `setTimeout` fissi): se non risponde entro il timeout, riprova
+   **una volta**, poi avvia comunque l'app in **fallback statistico**;
+4. verifica `GET /api/jev/status` per sapere se **Jev** è disponibile;
+5. avvia il **frontend statico** su `http://localhost:4173` e apre il browser;
+6. sorveglia il push-server: se **crasha**, lo riavvia (fino a 3 volte) e
+   ricollega Jev; se non riesce, l'app continua con le statistiche.
+
+Alla chiusura di ATMO.exe (INVIO, tasto X o kill):
+
+- il server avviato **dal launcher** viene terminato (`taskkill /T`, solo il suo
+  albero di processi: i Node estranei non vengono toccati);
+- il frontend viene fermato;
+- una **Job Object** Windows con `KILL_ON_JOB_CLOSE` garantisce che nessun figlio
+  resti orfano anche in caso di chiusura forzata;
+- le porte **4173 e 4174 restano libere**.
+
+Se un push-server era già attivo su 4174, ATMO lo **riusa** e non lo chiude
+(non termina processi che non ha avviato).
+
+### Requisiti
+
+- **Node.js** installato (o `node.exe` accanto ad ATMO.exe, o `ATMO_NODE`)
+- aver eseguito `npm install` (root) e `npm install` in `push-server/`
+- aver fatto `npm run build` almeno una volta (crea `dist/`)
+
+### Creare / aggiornare ATMO.exe
+
+L'EXE è un launcher C# (`Launcher.cs`, solo .NET Framework, nessuna dipendenza).
+Compilazione su Windows:
+
+```bat
+"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" ^
+  /nologo /target:exe /platform:anycpu /out:ATMO.exe /r:System.dll Launcher.cs
+```
+
+In alternativa con Visual Studio: nuovo progetto Console App (.NET Framework),
+aggiungere `Launcher.cs`, compilare e rinominare l'output in `ATMO.exe`. Mettere
+`ATMO.exe` nella **radice del progetto** (accanto a `dist/` e `push-server/`).
+
+---
+
+## 🧠 Motore decisionale Jev (TypeSafe AI)
+
+Jev è il **modello System One di TypeSafe AI**: non genera testo, ma valuta
+domande tipizzate su uno *stato* e restituisce decisioni strutturate. In Aliseo
+Jev è il **motore primario** per:
+
+- **forecast confidence** (0–1)
+- **model agreement** (`very_low` → `very_high`)
+- **severe weather risk** (`none` → `extreme`)
+- **anomaly detection**
+- **notification decision** (priorità `none` → `critical`)
+
+Jev **non genera mai dati meteo** (temperature, pioggia, vento, AQI, UV, radar,
+grafici): interpreta soltanto i dati già calcolati dal motore statistico.
+
+### Architettura
+
+```
+WEATHER SOURCES → NORMALIZZAZIONE → STATISTICAL ENGINE
+→ COMPACT JEV INPUT → JEV → VALIDAZIONE → JEV RESULT → UI
+        (in caso di errore: → STATISTICAL ENGINE → UI)
+```
+
+Il **motore statistico resta sempre disponibile** come fallback ufficiale.
+
+### File
+
+```
+src/types/jev.js                         # enum, costanti, feature flag
+src/services/jev/
+  jevPayload.js                          # payload compatto (token minimi)
+  jevSchema.js                           # validazione + normalizzazione risposta
+  jevCache.js                            # cache key + cache TTL (factory)
+  jevCircuitBreaker.js                   # circuit breaker (factory)
+  jevFallback.js                         # decisione statistica (riusa il motore)
+  jevDecisionEngine.js                   # orchestrazione + trasporto server
+src/hooks/useForecastConfidence.js       # statistiche subito, Jev in background
+push-server/server.mjs                   # POST /api/jev/analyze (JEV_API_KEY)
+```
+
+L'intera logica è condivisa tra frontend e backend: **nessuna doppia
+implementazione** delle stesse funzioni.
+
+### Configurazione (solo lato server)
+
+La chiave **non deve mai** essere nel frontend. **Non** usare `VITE_JEV_API_KEY`:
+le variabili `VITE_*` finiscono nel bundle del browser. Si usa `JEV_API_KEY`,
+letta dal `push-server` dal file `push-server/.env` (vedi `.env.example`):
+
+```bash
+JEV_API_KEY=la_tua_chiave_typesafe    # https://typesafe.ai — docs: https://docs.typesafe.ai
+JEV_ENABLED=true                      # false = usa direttamente le statistiche
+JEV_MODEL=jev-latest                  # alias ufficiale o ID versionato (jev-1.13.0)
+JEV_BASE_URL=https://api.typesafe.ai/v1/systemone
+JEV_TIMEOUT_MS=4000
+JEV_CACHE_TTL_MS=720000               # 12 minuti
+JEV_FAILURE_THRESHOLD=3
+JEV_COOLDOWN_MS=60000
+```
+
+La chiave non viene mai scritta nei log né nei messaggi di errore. Le chiavi
+VAPID restano opzionali: senza di esse il push è disattivato ma l'API Jev
+funziona comunque.
+
+### Riduzione dei token
+
+- **una sola chiamata Jev** per analisi: tutte le decisioni tornano insieme (le
+  domande sono valutate in parallelo dallo stesso `state`);
+- niente forecast orario completo (168 ore) né valori grezzi dei 21 modelli:
+  solo valori aggregati (`temp.avg/min/max/spread`, probabilità e accumuli,
+  vento, temporali/neve, warning, agreement statistico, outlier);
+- cache server-side (coordinate arrotondate + timestamp forecast + tipo di
+  analisi + versione payload) condivisa tra tutti gli utenti;
+- quando `JEV_ENABLED=false`, la chiave manca, il breaker è aperto o i dati sono
+  incompleti, **non parte nessuna richiesta**;
+- l'endpoint ufficiale TypeSafe addebita solo i token di input (output gratuiti).
+
+### Fallback automatico
+
+Si attiva su: Jev disabilitato, chiave mancante, timeout, errore HTTP, rate
+limit, errore di rete, JSON invalido, schema invalido, risposta vuota, circuit
+breaker aperto, dati meteo incompleti. Ogni risposta è validata prima dell'uso
+(`jevSchema.js`). Il fallback riusa `deriveStatisticalDecision`, che a sua volta
+riusa `consensus.js`, `statisticalEngine.js` e `weatherAlerts.js`: nessun crash e
+nessuna logica duplicata.
+
+Una **bassa confidence di Jev non attiva il fallback**: rappresenta incertezza
+meteorologica, non un errore tecnico.
+
+### Cache e circuit breaker
+
+- **Cache**: in-memory, TTL configurabile (default 12 min), chiave deterministica
+  ricalcolata dal server (non si fida dei valori del client).
+- **Circuit breaker**: dopo N errori consecutivi Jev viene disabilitato per il
+  cooldown; poi un singolo probe in *half-open* decide se riattivarlo. L'app non
+  viene mai bloccata.
+
+### Modalità asincrona
+
+La Home non aspetta mai l'AI: l'hook `useForecastConfidence` mostra subito la
+decisione statistica e, quando Jev risponde, aggiorna il risultato. Se Jev non
+risponde, resta quello statistico.
+
+### Come testare Jev
+
+```bash
+# 1) Avvia il backend con la chiave configurata in push-server/.env
+cd push-server && npm start
+
+# 2) Verifica lo stato (enabled/configured/breaker)
+#    → http://localhost:4174/api/status
+
+# 3) Test automatici (success, timeout, HTTP error, JSON/schema invalidi,
+#    key mancante, cache hit/miss, circuit breaker, fallback, disabled,
+#    dati incompleti)
+npm test -- src/services/jev
+```
+
+Per verificare il fallback: imposta `JEV_ENABLED=false` (o lascia
+`JEV_API_KEY` vuota), riavvia il server e controlla che l'app mostri comunque
+confidence/accordo/rischio (il campo `source` di ogni risultato vale
+`statistics`). Per simulare un guasto: `JEV_TIMEOUT_MS=1` oppure un
+`JEV_BASE_URL` irraggiungibile.
+
+### Modifiche che richiedono configurazione
+
+- **Vercel**: il progetto **non** usa Vercel. L'API Jev è una route del
+  `push-server` esistente (`POST /api/jev/analyze`); per attivarla in produzione
+  serve un server Node raggiungibile in HTTPS e `JEV_API_KEY` impostata lì. Se in
+  futuro si passasse a Vercel, basterà riscrivere solo il trasporto come
+  serverless function, riusando gli stessi moduli `src/services/jev/*`.
+- **Replit**: la build statica non include la chiave; Jev resta spento finché il
+  backend non è attivo e raggiungibile (l'app degrada automaticamente alle
+  statistiche).
+
+---
+
+## 🛠️ Developer Mode (dashboard interna, solo locale)
+
+Impostazioni → **Sviluppatori** → password → Developer Dashboard.
+La dashboard è **invisibile e inaccessibile** senza autenticazione; tutti gli
+endpoint `/api/developer/*` rispondono **401** senza sessione valida.
+
+### Configurare la password (hash, mai in chiaro)
+
+Nessuna password è preimpostata. Genera il tuo hash:
+
+```bash
+cd push-server
+npm run dev-password          # chiede la password e stampa DEVELOPER_PASSWORD_HASH=...
+# oppure: node set-developer-password.mjs "la-mia-password"
+```
+
+Copia la riga in `push-server/.env` e riavvia ATMO:
+
+```bash
+DEVELOPER_PASSWORD_HASH=$2b$12$...      # bcrypt (bcryptjs) oppure scrypt$...
+```
+
+- Il confronto avviene **solo lato backend** con **bcrypt** (bcryptjs) o, in
+  alternativa, con **scrypt** built-in. La password non viene mai salvata.
+- La verifica non usa mai una condizione in chiaro nel frontend.
+- **Anti brute-force**: massimo 5 tentativi consecutivi → blocco temporaneo
+  (default 5 min), poi reset. Messaggio sempre generico: "Autenticazione fallita."
+- **Sessione** di 30 minuti (configurabile): token casuale tenuto **in memoria**
+  nel browser (mai in `localStorage`), invalidabile con logout.
+- Il backend è in ascolto su **127.0.0.1** per default: la dashboard non è
+  raggiungibile dalla rete locale.
+
+### Cosa mostra la dashboard
+
+- **AI ENGINE**: JEV / STATISTICS FALLBACK, latenza ultima, fallback rate
+- **Stato di ATMO**: frontend, push-server, Jev (online/offline/disabled),
+  statistics engine, cache, notifiche
+- **Jev**: enabled, API key configurata, API reachable, modello, source attuale,
+  cache (hit/miss, TTL), ultimo successo/errore, latenza
+- **Circuit breaker**: stato (closed/open/half-open), errori consecutivi, retry
+- **Richieste e costi**: richieste, riuscite, fallite, timeout, fallback,
+  token input ultima/totali, prezzo, costo stimato (o "N/D" se non disponibile)
+- **Test**: "Testa Jev" (chiamata reale con payload minimo) e "Testa fallback"
+  (errore Jev simulato → risultato con `source = statistics`; configurazione
+  invariata e ripristino automatico)
+- **Dati meteo e debug**: località, coordinate, fonti, modelli, timestamp,
+  orizzonte e **payload aggregato** inviato a Jev (mai il forecast completo)
+- **Eventi recenti**: ultimi 100 eventi (request/success/timeout/fallback/cache)
+
+### Come testare il Developer Mode
+
+```bash
+# Sessione e protezione endpoint
+curl -s http://127.0.0.1:4174/api/developer/stats                       # 401
+curl -s -X POST http://127.0.0.1:4174/api/developer/login \
+  -H "Content-Type: application/json" -d "{\"password\":\"QUELLA_GIUSTA\"}"   # -> token
+curl -s http://127.0.0.1:4174/api/developer/stats \
+  -H "Authorization: Bearer IL_TOKEN"                                   # 200
+curl -s -X POST http://127.0.0.1:4174/api/developer/logout \
+  -H "Authorization: Bearer IL_TOKEN"                                   # 200
+```
+
+Poi ripeti `stats` con lo stesso token: deve tornare **401**.
+Imposta `JEV_ENABLED=false` per testare il percorso "Jev disabilitato".
+
+---
+
 ## 🔒 Privacy
 
 Nessun account, nessun tracciamento, niente analytics o pubblicità. La

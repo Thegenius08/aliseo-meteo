@@ -1,10 +1,10 @@
-// Aliseo Service Worker — v5
+// Aliseo Service Worker — v6
 // - app shell in precache, navigazioni network-first con fallback offline
 // - cache runtime same-origin con potatura (non cresce all'infinito)
 // - cleanup delle cache di versioni precedenti su activate
 // NOTA: attivo solo su HTTPS o localhost. Su HTTP da IP di rete il browser lo ignora.
 
-const CACHE_NAME = 'aliseo-v5';
+const CACHE_NAME = 'aliseo-v6';
 const RUNTIME_LIMIT = 80; // voci massime nella cache runtime
 const PRECACHE_URLS = [
   './',

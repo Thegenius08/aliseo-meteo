@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Settings as SettingsIcon, Droplets, Sparkles, MonitorSmartphone } from 'lucide-react';
+import { AlertCircle, Settings as SettingsIcon, Droplets, Sparkles, MonitorSmartphone, Terminal } from 'lucide-react';
 import Sheet from '../Sheet';
 import { useLiquidGlass } from '../glass/index.js';
 
@@ -18,6 +18,7 @@ export default function SettingsSheet({
   onOpenA11y,
   onOpenInfo,
   onOpenPrivacy,
+  onOpenDeveloper,
 }) {
   const alertsSubtitle = alertsEnabled
     ? notifPermission === 'granted'
@@ -169,6 +170,19 @@ export default function SettingsSheet({
           </span>
           <span aria-hidden="true" className="text-slate-500">›</span>
         </button>
+
+        {onOpenDeveloper && (
+          <button type="button" onClick={onOpenDeveloper} className="ds-row-btn opacity-70">
+            <span className="p-2 rounded-xl bg-slate-500/20 text-slate-300 border border-white/15 flex-shrink-0">
+              <Terminal size={16} />
+            </span>
+            <span className="flex-1 min-w-0 text-left">
+              <span className="block text-sm font-bold text-white">Sviluppatori</span>
+              <span className="block text-[11px] text-slate-400">Diagnostica locale (accesso protetto)</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-500">›</span>
+          </button>
+        )}
       </div>
     </Sheet>
   );

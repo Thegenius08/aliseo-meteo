@@ -6,9 +6,11 @@
   "description": "Mini server Web Push per le allerte Aliseo (funziona anche a web app chiusa).",
   "scripts": {
     "start": "node server.mjs",
-    "gen-vapid": "node -e \"import('web-push').then(m => console.log(JSON.stringify(m.generateVAPIDKeys(), null, 2)))\""
+    "gen-vapid": "node -e \"import('web-push').then(m => console.log(JSON.stringify(m.generateVAPIDKeys(), null, 2)))\"",
+    "dev-password": "node set-developer-password.mjs"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.2",
     "web-push": "^3.6.7"
   }
 }

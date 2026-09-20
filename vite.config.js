@@ -4,6 +4,14 @@ import { readFileSync } from 'node:fs'
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'))
 
+// Timbro build visibile nel footer: identifica la build in esecuzione
+// (debug "che build hai?" via screenshot, senza aprire la console).
+const now = new Date();
+const pad = (n) => String(n).padStart(2, '0');
+const buildId =
+  `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+  `-${pad(now.getHours())}${pad(now.getMinutes())}`;
+
 // https://vite.dev/config/
 export default defineConfig({
   // Base relativa: la build funziona anche in sottocartelle e l'Add to Home
@@ -12,5 +20,6 @@ export default defineConfig({
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_ID__: JSON.stringify(buildId),
   },
 })
