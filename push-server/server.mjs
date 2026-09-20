@@ -23,7 +23,8 @@ import {
   JEV_DEFAULT_COOLDOWN_MS,
 } from '../src/types/jev.js';
 import { createDevMetrics } from '../src/services/developer/devMetrics.js';
-import { createDeveloperAuth } from '../src/services/developer/developerAuth.js';
+import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
+import bcryptModule from 'bcryptjs';
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
 
@@ -92,11 +93,15 @@ const jevBreaker = createJevCircuitBreaker({
 
 // --- Metriche/eventi + autenticazione Developer (solo in memoria) ---
 const metrics = createDevMetrics({ pricePerMTok: config.JEV_PRICE_PER_MTOK });
+const bcrypt = bcryptModule.default || bcryptModule;
 const developerAuth = createDeveloperAuth({
   passwordHash: config.DEVELOPER_PASSWORD_HASH,
   sessionTtlMs: config.DEVELOPER_SESSION_TTL_MS,
   maxAttempts: config.DEVELOPER_MAX_ATTEMPTS,
   lockoutMs: config.DEVELOPER_LOCKOUT_MS,
+  verify: (password, hash) => verifyPassword(password, hash, {
+    bcryptCompare: (value, digest) => bcrypt.compare(value, digest),
+  }),
 });
 const serverStartedAt = Date.now();
 
