@@ -40,4 +40,25 @@ describe('estimateCurrentState', () => {
     expect(state.rainLast30m).toBeCloseTo(0.5, 2);
     expect(state.rainLast1h).toBeCloseTo(0.7, 2);
   });
+
+  it('radar/nowcast UNAVAILABLE non contano come dry (null, non 1)', () => {
+    const state = estimateCurrentState({
+      observations: { temperature: 20, cloudCover: 0, precipitation: 0 },
+      nowcastSource: null,
+      radarSignal: { available: false, signal: 'unavailable' },
+      ensembleAt0: { precipitationProbability: { mean: 5 }, cloudCover: { median: 0 } },
+    });
+    expect(state.radarState).toBe('unavailable');
+    expect(state.nowcastState).toBe('unavailable');
+    expect(state.radarAvailable).toBe(false);
+    expect(state.nowcastAvailable).toBe(false);
+    expect(state.dryScores.radar).toBeNull();
+    expect(state.dryScores.nowcast).toBeNull();
+    // le evidenze disponibili restano valide
+    expect(state.dryScores.observation).toBe(1);
+    expect(state.dryScores.cloud).toBe(1);
+    // nessuna componente radar/nowcast nel dry score
+    expect(state.dryComponents.some((c) => c.name === 'radar')).toBe(false);
+    expect(state.dryComponents.some((c) => c.name === 'nowcast')).toBe(false);
+  });
 });

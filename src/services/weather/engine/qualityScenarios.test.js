@@ -167,7 +167,12 @@ describe('cambio regime e robustezza fonti', () => {
       });
       expect(['advanced', 'legacy']).toContain(result.engine);
       if (result.engine === 'advanced') {
-        expect(result.advanced.diagnostics.audit.requested).toBe(ids.length);
+        const audit = result.advanced.diagnostics.audit;
+        expect(audit.requested).toBeLessThanOrEqual(audit.eligible);
+        expect(audit.invariantViolated).toBe(false);
+        expect(audit.used).toBeLessThanOrEqual(audit.valid);
+        expect(audit.valid).toBeLessThanOrEqual(audit.successful);
+        expect(audit.successful).toBeLessThanOrEqual(audit.requested);
       }
     }
     const empty = await runForecastOrchestrator({

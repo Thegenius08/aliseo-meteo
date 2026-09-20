@@ -24,11 +24,6 @@ import {
   JEV_DEFAULT_COOLDOWN_MS,
 } from '../src/types/jev.js';
 import { createDevMetrics } from '../src/services/developer/devMetrics.js';
-<<<<<<< HEAD
-import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
-import bcryptModule from 'bcryptjs';
-=======
->>>>>>> e6df258 (Aggiornamento progetto)
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js';
 import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
@@ -100,25 +95,17 @@ const jevBreaker = createJevCircuitBreaker({
 
 // --- Metriche/eventi Developer (solo in memoria) ---
 const metrics = createDevMetrics({ pricePerMTok: config.JEV_PRICE_PER_MTOK });
-<<<<<<< HEAD
-const bcrypt = bcryptModule.default || bcryptModule;
-=======
 const serverStartedAt = Date.now();
 
 // Autenticazione Developer (verifica SOLO lato backend; nessuna password nel frontend).
->>>>>>> e6df258 (Aggiornamento progetto)
 const developerAuth = createDeveloperAuth({
   passwordHash: config.DEVELOPER_PASSWORD_HASH,
   sessionTtlMs: config.DEVELOPER_SESSION_TTL_MS,
   maxAttempts: config.DEVELOPER_MAX_ATTEMPTS,
   lockoutMs: config.DEVELOPER_LOCKOUT_MS,
   verify: (password, hash) => verifyPassword(password, hash, {
-<<<<<<< HEAD
-    bcryptCompare: (value, digest) => bcrypt.compare(value, digest),
-=======
     loadBcrypt: () => import('bcryptjs'),
     loadArgon2: () => import('argon2'),
->>>>>>> e6df258 (Aggiornamento progetto)
   }),
 });
 

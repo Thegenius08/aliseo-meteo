@@ -175,7 +175,9 @@ export function adaptForecast(input = {}) {
   }
 
   const baseCurrent = base.current || {};
-  const a0 = byTime.get(baseCurrent.time) || advanced.hourly[0] || {};
+  // "Adesso" = ora valida piu' vicina al momento della richiesta (non la prima riga).
+  const nowIndex = Number.isInteger(advanced.nowIndex) ? advanced.nowIndex : 0;
+  const a0 = advanced.hourly[nowIndex] || byTime.get(baseCurrent.time) || advanced.hourly[0] || {};
   const sourceCount = advanced.diagnostics?.sourcesAvailable ?? 0;
 
   const current = {
@@ -197,6 +199,10 @@ export function adaptForecast(input = {}) {
     freezingLevel: pick(a0.freezingLevel, baseCurrent.freezingLevel),
     confidence: confidenceDescriptor(advanced.confidence?.score, sourceCount),
     forecastConfidence: advanced.confidence?.score ?? null,
+    time: a0.time ?? baseCurrent.time ?? null,
+    forecastValidTime: a0.time ?? null,
+    requestTime: advanced.diagnostics?.timestamps?.requestTime ?? null,
+    currentObservationTime: advanced.diagnostics?.timestamps?.currentObservationTime ?? null,
   };
 
   const daily = buildDaily(base.daily, hourly);

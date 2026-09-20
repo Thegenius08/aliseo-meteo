@@ -33,6 +33,31 @@ function round2(n) {
  * @param {number} input.horizonHours orizzonte in ore dell'istante
  * @param {number|null} input.cape CAPE dell'istante (J/kg)
  */
+const DRY_LABELS = {
+  observation: 'observations',
+  radar: 'radar',
+  nowcast: 'nowcast',
+  cloud: 'cloud cover',
+  nwp: 'model agreement',
+};
+
+/**
+ * Spiega il motivo della calibrazione leggendo SOLO le evidenze disponibili.
+ * Non cita mai una fonte non disponibile (es. radar/nowcast assenti).
+ */
+export function buildEvidenceExplanation(dryComponents = [], { drySuppression = 0, wetEvidence = 0 } = {}) {
+  const available = (dryComponents || []).filter((c) => c && typeof c.dry === 'number');
+  if (wetEvidence >= 0.5) {
+    const wetNames = available.filter((c) => c.dry < 0.5).map((c) => DRY_LABELS[c.name] || c.name);
+    return `wet evidence from ${wetNames.length ? wetNames.join(' + ') : 'observations'}`;
+  }
+  if (drySuppression > 0.3) {
+    const dryNames = available.filter((c) => c.dry >= 0.5).map((c) => DRY_LABELS[c.name] || c.name);
+    return dryNames.length ? `strong dry evidence from ${dryNames.join(' + ')}` : 'strong dry evidence';
+  }
+  return 'ensemble-driven';
+}
+
 export function calibratePrecipitationStep(input = {}) {
   const {
     probabilityStats = null,
@@ -121,8 +146,6 @@ export function calibratePrecipitationStep(input = {}) {
     amountCalibrated,
     radarState: currentState.radarState ?? 'unavailable',
     nowcastState: currentState.nowcastState ?? 'unavailable',
-    reason: drySuppression > 0.3
-      ? 'strong dry evidence (observations + radar + nowcast + agreement)'
-      : 'ensemble-driven',
+    reason: buildEvidenceExplanation(currentState.dryComponents, { drySuppression, wetEvidence }),
   };
 }

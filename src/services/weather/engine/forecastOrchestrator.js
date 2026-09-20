@@ -108,6 +108,7 @@ export async function runForecastOrchestrator(input = {}) {
     skill = null,
     jevTransport,
     request = null,
+    requestTime = null,
     lastCalibrationAt = null,
     now,
   } = input;
@@ -131,7 +132,7 @@ export async function runForecastOrchestrator(input = {}) {
 
     // Sintesi delle fonti italiane derivate (3B Meteo, Aeronautica) sul modello
     // reale che copre l'Italia: cosi' contribuiscono davvero al consenso avanzato.
-    synthesizeDerivedItalian(merged.sources);
+    const derivedIds = synthesizeDerivedItalian(merged.sources);
 
     const requestedSources = buildRequestedSources(request, { coreRaw, extendedRaw, minutelyRaw });
 
@@ -145,6 +146,8 @@ export async function runForecastOrchestrator(input = {}) {
       skill,
       jevTransport,
       requestedSources,
+      derivedIds,
+      requestTime,
       lastCalibrationAt,
       now,
     });

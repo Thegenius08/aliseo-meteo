@@ -23,15 +23,21 @@ describe('buildSourceAudit', () => {
     });
 
     expect(audit.configured).toBe(WEATHER_SOURCES.length);
+    expect(audit.eligible).toBe(WEATHER_SOURCES.length);
     expect(audit.requested).toBe(3);
     expect(audit.successful).toBe(2);
+    expect(audit.valid).toBe(2);
     expect(audit.used).toBe(2);
+    expect(audit.failed).toBe(1);
     expect(audit.excluded).toBe(WEATHER_SOURCES.length - 2);
+    expect(audit.invariantViolated).toBe(false);
+    expect(audit.used).toBeLessThanOrEqual(audit.valid);
+    expect(audit.valid).toBeLessThanOrEqual(audit.successful);
 
     const jma = audit.rows.find((r) => r.sourceId === 'jma_msm');
     expect(jma.requested).toBe(true);
     expect(jma.responseReceived).toBe(false);
-    expect(jma.exclusionReason).toBe('no_valid_data');
+    expect(jma.exclusionReason).toBe('failed_no_data');
 
     const ecmwf = audit.rows.find((r) => r.sourceId === 'ecmwf_ifs025');
     expect(ecmwf.weightAfter).toBeCloseTo(0.6, 3);

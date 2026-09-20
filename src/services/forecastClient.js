@@ -73,6 +73,7 @@ function writeForecastCache(loc, payload) {
  */
 export async function loadForecastData(loc) {
   const tz = loc.timezone || 'auto';
+  const requestTime = new Date().toISOString();
   let forecast;
   let stale = false;
   const coreStartedAt = Date.now();
@@ -128,6 +129,7 @@ export async function loadForecastData(loc) {
         location: loc,
         horizonHours: 72,
         flags,
+        requestTime,
         request: {
           core: { ids: modelIds(), latencyMs: coreLatencyMs },
           extended: extendedRaw ? { ids: extendedModelIds(), latencyMs: extendedLatencyMs } : null,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calibratePrecipitationStep } from './precipitationCalibration.js';
+import { calibratePrecipitationStep, buildEvidenceExplanation } from './precipitationCalibration.js';
 
 const clearState = { dryScore: 0.95, radarState: 'dry', nowcastState: 'dry', dryComponents: [{ name: 'cloud', dry: 0.97, weight: 0.25 }, { name: 'radar', dry: 1, weight: 0.2 }, { name: 'nowcast', dry: 1, weight: 0.2 }, { name: 'observation', dry: 1, weight: 0.2 }, { name: 'nwp', dry: 0.75, weight: 0.15 }] };
 const wetState = { dryScore: 0.1, radarState: 'wet', nowcastState: 'wet', dryComponents: [{ name: 'radar', dry: 0, weight: 0.2 }, { name: 'observation', dry: 0, weight: 0.2 }] };
@@ -44,5 +44,28 @@ describe('calibratePrecipitationStep', () => {
     const out = calibratePrecipitationStep({ probabilityStats: null });
     expect(out.calibratedProbability).toBeNull();
     expect(out.weightedProbability).toBeNull();
+  });
+});
+
+describe('buildEvidenceExplanation', () => {
+  it('cita SOLO le evidenze realmente disponibili (mai radar/nowcast assenti)', () => {
+    const reason = buildEvidenceExplanation(
+      [{ name: 'cloud', dry: 1 }, { name: 'observation', dry: 1 }, { name: 'nwp', dry: 0.8 }],
+      { drySuppression: 0.5 }
+    );
+    expect(reason).toMatch(/dry evidence/i);
+    expect(reason).toContain('observations');
+    expect(reason).toContain('model agreement');
+    expect(reason).not.toMatch(/radar/);
+    expect(reason).not.toMatch(/nowcast/);
+  });
+
+  it('include radar/nowcast solo se presenti tra le componenti', () => {
+    const reason = buildEvidenceExplanation(
+      [{ name: 'observation', dry: 1 }, { name: 'radar', dry: 1 }, { name: 'nowcast', dry: 1 }],
+      { drySuppression: 0.6 }
+    );
+    expect(reason).toContain('radar');
+    expect(reason).toContain('nowcast');
   });
 });

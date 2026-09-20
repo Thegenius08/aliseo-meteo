@@ -97,6 +97,15 @@ export function estimateCurrentState(input = {}) {
   const cape = ensembleAt0.cape?.mean ?? null;
   const stormSignal = (cape ?? 0) >= 1000 || rainNow > 2;
 
+  // Dry score per singola evidenza: null = fonte NON disponibile (mai "dry").
+  const dryScores = {
+    observation: obsDry ? 1 : 0,
+    cloud: cloudDry === null ? null : Math.round(cloudDry * 1000) / 1000,
+    radar: radarDry === null ? null : (radarDry ? 1 : 0),
+    nowcast: nowcastDry === null ? null : (nowcastDry ? 1 : 0),
+    model: nwpDryAgreement === null ? null : Math.round(nwpDryAgreement * 1000) / 1000,
+  };
+
   return {
     temperature,
     cloudCover,
@@ -111,10 +120,13 @@ export function estimateCurrentState(input = {}) {
     observationPrecipitation: obsPrecip,
     radarSignal,
     radarState: radarDry === null ? 'unavailable' : (radarDry ? 'dry' : 'wet'),
+    radarAvailable: radarDry !== null,
     nowcastState: nowcastDry === null ? 'unavailable' : (nowcastDry ? 'dry' : 'wet'),
+    nowcastAvailable: nowcastDry !== null,
     stormSignal: Boolean(stormSignal),
     observationAgreement: observationAgreement === null ? null : Math.round(observationAgreement * 1000) / 1000,
     dryScore: dryScore === null ? null : Math.round(dryScore * 1000) / 1000,
+    dryScores,
     dryComponents: components,
   };
 }

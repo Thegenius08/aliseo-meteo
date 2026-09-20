@@ -15,7 +15,8 @@ const minutelyRaw = {
 };
 
 function jsonResponse(obj) {
-  return { ok: true, status: 200, json: async () => obj };
+  const body = JSON.stringify(obj);
+  return { ok: true, status: 200, text: async () => body, json: async () => obj };
 }
 
 beforeEach(() => {

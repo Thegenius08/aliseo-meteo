@@ -218,3 +218,24 @@ export function describeTerritorialWeight(source, location) {
   };
   return labels[tier] || tier;
 }
+
+/**
+ * Fonti realmente APPLICABILI alla posizione (ELEGIBLE): copertura globale o
+ * area di copertura raggiunta. Serve a NON richiedere modelli fuori dominio.
+ */
+export function eligibleModelIds(lat, lon, ids, threshold = 0.05) {
+  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return ids.slice();
+  return ids.filter((id) => {
+    const source = getSource(id);
+    if (!source) return true;
+    if (source.coverage?.type === 'global') return true;
+    return coverageAffinity(source.coverage, Number(lat), Number(lon), 600) > threshold;
+  });
+}
+
+export function isSourceEligible(source, lat, lon, threshold = 0.05) {
+  if (!source) return false;
+  if (source.coverage?.type === 'global') return true;
+  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return true;
+  return coverageAffinity(source.coverage, Number(lat), Number(lon), 600) > threshold;
+}

@@ -28,7 +28,7 @@ export function buildRaw(modelIds, opts = {}) {
   const hours = opts.hours ?? 72;
   const temp = opts.temp ?? 20;
   const modelSpread = opts.modelSpread ?? 0.6;
-  const time = buildTimes(hours);
+  const time = buildTimes(hours, opts.startIso);
   const hourly = { time };
 
   modelIds.forEach((model, index) => {

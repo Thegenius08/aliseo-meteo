@@ -29,6 +29,27 @@ export function recencyWeight(source, freshness = 1) {
   return Math.max(0.2, Math.min(1.2, freshness));
 }
 
+// Famiglia/provider di modello: varianti dello stesso provider NON sono del tutto
+// indipendenti (ICON Global/Seamless/EU/D2; GFS Global/Seamless; GEM ...). Vengono
+// mantenute ma il loro peso e' ridotto con un correlationFactor.
+const FAMILY_ALIASES = {
+  ecmwf: 'ecmwf', gfs: 'noaa', ncep: 'noaa', icon: 'dwd', dmi: 'dmi', knmi: 'knmi',
+  metno: 'metno', meteofrance: 'meteofrance', gem: 'cmc', jma: 'jma', kma: 'kma',
+  meteoswiss: 'meteoswiss', geosphere: 'geosphere', chmi: 'chmi', cma: 'cma', bom: 'bom',
+  ukmo: 'ukmo', italia: 'italia_meteo',
+};
+
+export function familyOf(sourceId) {
+  const prefix = String(sourceId).split('_')[0];
+  return FAMILY_ALIASES[prefix] || prefix;
+}
+
+/** Fattore di correlazione: 1/sqrt(numero di varianti della stessa famiglia). */
+export function correlationFactor(sourceId, familyCounts) {
+  const count = familyCounts?.[familyOf(sourceId)] || 1;
+  return count > 1 ? 1 / Math.sqrt(count) : 1;
+}
+
 function availabilityWeight(source, variable) {
   const availability = source?.availability;
   if (availability && typeof availability === 'object') {
@@ -66,6 +87,14 @@ export function computeVariableWeights({
   const raw = {};
   const reasonById = {};
 
+  // Conteggio varianti per famiglia (per il correlationFactor).
+  const familyCounts = {};
+  for (const [id, source] of Object.entries(sources || {})) {
+    if (!source?.hasAny) continue;
+    const family = familyOf(id);
+    familyCounts[family] = (familyCounts[family] || 0) + 1;
+  }
+
   for (const [id, source] of Object.entries(sources || {})) {
     if (!source?.hasAny) continue;
     const base = source.defaultWeight ?? source.reliability ?? 0.5;
@@ -78,8 +107,9 @@ export function computeVariableWeights({
     const skillScore = skill ? skill(id, variable, source.reliability ?? 0.7) : (source.reliability ?? 0.7);
     const vSkill = variableSkill(id, variable);
     const temporal = temporalWeight(source, horizonHours);
+    const correlation = correlationFactor(id, familyCounts);
 
-    const weight = base * geo * resolution * skillScore * availability * vSkill * temporal;
+    const weight = base * geo * resolution * skillScore * availability * vSkill * temporal * correlation;
     if (!(weight > 0)) continue;
 
     raw[id] = weight;

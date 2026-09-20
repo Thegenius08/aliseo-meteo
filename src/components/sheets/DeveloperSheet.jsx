@@ -433,44 +433,83 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
             )}
           </Panel>
 
-          {/* REAL SOURCE AUDIT — quante fonti sono state davvero usate e perché */}
-          <Panel title="Real source audit">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-2 text-center">
-              <div><p className="text-[10px] text-slate-400 uppercase">Configured</p><p className="font-black text-white">{nd(diag?.audit?.configured)}</p></div>
-              <div><p className="text-[10px] text-slate-400 uppercase">Requested</p><p className="font-black text-white">{nd(diag?.audit?.requested)}</p></div>
-              <div><p className="text-[10px] text-slate-400 uppercase">Successful</p><p className="font-black text-white">{nd(diag?.audit?.successful)}</p></div>
-              <div><p className="text-[10px] text-slate-400 uppercase">Used</p><p className="font-black text-emerald-300">{nd(diag?.audit?.used)}</p></div>
-              <div><p className="text-[10px] text-slate-400 uppercase">Excluded</p><p className="font-black text-amber-300">{nd(diag?.audit?.excluded)}</p></div>
+          {/* REAL SOURCE AUDIT — ciclo di vita completo + invarianti */}
+          <Panel title="Source audit">
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 mb-2 text-center">
+              {[
+                ['Configured', diag?.audit?.configured, 'text-white'],
+                ['Eligible', diag?.audit?.eligible, 'text-white'],
+                ['Requested', diag?.audit?.requested, 'text-white'],
+                ['Successful', diag?.audit?.successful, 'text-white'],
+                ['Valid', diag?.audit?.valid, 'text-white'],
+                ['Used', diag?.audit?.used, 'text-emerald-300'],
+                ['Failed', diag?.audit?.failed, 'text-rose-300'],
+                ['Excluded', diag?.audit?.excluded, 'text-amber-300'],
+              ].map(([label, value, tone]) => (
+                <div key={label}>
+                  <p className="text-[10px] text-slate-400 uppercase">{label}</p>
+                  <p className={`font-black ${tone}`}>{nd(value)}</p>
+                </div>
+              ))}
+            </div>
+            {diag?.audit?.invariantViolated && (
+              <p className="mb-2 text-[11px] font-bold text-rose-300">
+                INVARIANTE VIOLATO: conteggi incoerenti (used ≤ valid ≤ successful ≤ requested ≤ eligible ≤ configured). Riportati i valori reali.
+              </p>
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 text-center">
+              {['nwp', 'observations', 'radar', 'nowcast', 'derived', 'ensemble', 'satellite', 'reanalysis'].map((cat) => (
+                <div key={cat} className="px-2 py-1 rounded-lg bg-slate-900/50 border border-white/10">
+                  <p className="text-[10px] text-slate-400 uppercase">{cat}</p>
+                  <p className="text-[11px] font-bold text-white">
+                    {nd(diag?.byCategory?.[cat]?.used)} / {nd(diag?.byCategory?.[cat]?.configured)}
+                  </p>
+                </div>
+              ))}
             </div>
             <div className="overflow-x-auto max-h-72 overflow-y-auto custom-scrollbar">
               <table className="w-full text-[10px] font-mono text-slate-300">
                 <thead>
                   <tr className="text-slate-400 text-left sticky top-0 bg-slate-950/80">
                     <th className="pr-2">SOURCE</th>
-                    <th className="pr-2">TYPE</th>
+                    <th className="pr-2">CAT</th>
+                    <th className="pr-2">ELIG</th>
+                    <th className="pr-2">REQ</th>
+                    <th className="pr-2">VAL</th>
+                    <th className="pr-2">USED</th>
                     <th className="pr-2">WEIGHT</th>
-                    <th className="pr-2">SKILL</th>
-                    <th className="pr-2">CONTRIB</th>
                     <th>EXCLUSION</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(diag?.audit?.rows || []).slice(0, 24).map((r) => (
+                  {(diag?.audit?.rows || []).map((r) => (
                     <tr key={r.sourceId} className="border-t border-white/5">
                       <td className="pr-2">{r.sourceId}</td>
-                      <td className="pr-2">{r.sourceType}</td>
+                      <td className="pr-2">{r.category}</td>
+                      <td className="pr-2">{r.eligible ? 'y' : 'n'}</td>
+                      <td className="pr-2">{r.requested ? 'y' : 'n'}</td>
+                      <td className="pr-2">{r.valid ? 'y' : 'n'}</td>
+                      <td className={`pr-2 ${r.used ? 'text-emerald-300' : 'text-slate-500'}`}>{r.used ? 'y' : 'n'}</td>
                       <td className="pr-2">{r.weightAfter}</td>
-                      <td className="pr-2">{nd(r.skill)}</td>
-                      <td className="pr-2">{r.contribution}</td>
                       <td className="text-amber-200">{r.exclusionReason || ''}</td>
                     </tr>
                   ))}
                   {(!diag?.audit || diag.audit.rows.length === 0) && (
-                    <tr><td colSpan={6} className="text-slate-500 py-1">Nessun audit disponibile.</td></tr>
+                    <tr><td colSpan={8} className="text-slate-500 py-1">Nessun audit disponibile.</td></tr>
                   )}
                 </tbody>
               </table>
             </div>
+          </Panel>
+
+          {/* Timestamps separati */}
+          <Panel title="Timestamps">
+            <Row label="Request time" value={dateTime(diag?.timestamps?.requestTime)} />
+            <Row label="Forecast valid time" value={diag?.timestamps?.forecastValidTime || 'N/D'} />
+            <Row label="Model run time" value={diag?.timestamps?.modelRunTime ? dateTime(diag.timestamps.modelRunTime) : 'N/D'} />
+            <Row label="Current observation time" value={diag?.timestamps?.currentObservationTime ? dateTime(diag.timestamps.currentObservationTime) : 'N/D'} />
+            <Row label="Data freshness" value={nd(diag?.freshness)} />
+            <Row label="nowIndex" value={nd(diag?.nowIndex)} />
           </Panel>
 
           {/* Stato corrente, regime e calibrazione pioggia (debug) */}
@@ -498,8 +537,8 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Località" value={location?.label || location?.name || 'N/D'} />
           <Row label="Coordinate" value={location?.latitude != null ? `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}` : 'N/D'} />
           <Row label="Fonti attive" value={nd(sourceCount)} />
-          <Row label="Modelli nel payload" value={nd(payloadPreview?.models)} />
-          <Row label="Forecast timestamp" value={weatherData?.hourly?.[0]?.time || 'N/D'} />
+          <Row label="Models in payload (runtime)" value={nd(diag?.audit?.used)} />
+          <Row label="Forecast valid time" value={diag?.timestamps?.forecastValidTime || 'N/D'} />
           <Row label="Orizzonte" value={nd(payloadPreview?.forecast_horizon_hours, ' h')} />
           {payloadPreview && (
             <pre className="mt-2 p-2.5 rounded-xl bg-slate-950/70 border border-white/10 text-[11px] text-slate-300 overflow-x-auto">

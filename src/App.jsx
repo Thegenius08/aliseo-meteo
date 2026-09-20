@@ -22,7 +22,7 @@ import useAlerts from './hooks/useAlerts';
 import useForecastConfidence from './hooks/useForecastConfidence';
 import LazyMount from './components/LazyMount';
 import Footer from './components/Footer';
-import { countConfiguredSources } from './services/sources';
+import { countActiveSources } from './services/sources';
 import { LiquidGlassProvider } from './components/glass/index.js';
 import { resolveWeatherTheme } from './services/liquidGlass.js';
 
@@ -237,9 +237,13 @@ export default function App() {
     }
   }, []);
 
-  // Pool di fonti configurate (50) mostrato in UI; il dettaglio onesto
-  // requested/successful/used resta nella Developer Dashboard.
-  const sourceCount = useMemo(() => countConfiguredSources(), []);
+  // Fonti ATTIVE = quelle realmente usate dal runtime (audit). Mai il totale del
+  // registry: se il runtime ne usa 20, la UI deve dire 20.
+  const sourceCount = useMemo(() => {
+    const used = weatherData?.advanced?.diagnostics?.audit?.used;
+    if (typeof used === 'number' && used > 0) return used;
+    return countActiveSources(weatherData);
+  }, [weatherData]);
 
   // Orologio condiviso: un solo timer per HourlyForecast + PrecipNowcast,
   // allineato al minuto e in pausa quando la scheda è in background.

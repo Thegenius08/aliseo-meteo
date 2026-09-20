@@ -1,4 +1,4 @@
-import { processMultiModelPayload } from './statisticalEngine';
+import { processMultiModelPayload } from './statisticalEngine.js';
 
 const GEOCODING_BASE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const WEATHER_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -125,11 +125,36 @@ export async function reverseGeocode(latitude, longitude) {
 }
 
 /**
- * Recupera le previsioni multi-modello per le 20 fonti
+ * Parser JSON tollerante: Open-Meteo a volte restituisce `nan` (non valido in
+ * JSON) per latitude/longitude quando alcuni modelli non coprono la posizione.
+ * Senza questo, `res.json()` lancia e intere richieste multi-modello vengono perse.
+ */
+export function parseTolerantJson(text) {
+  const cleaned = String(text)
+    .replace(/:\s*(-?nan|NaN|-?Infinity)\b/g, ':null')
+    .replace(/,\s*(-?nan|NaN|-?Infinity)\b/g, ',null')
+    .replace(/\[\s*(-?nan|NaN|-?Infinity)\b/g, '[null');
+  return JSON.parse(cleaned);
+}
+
+/** GET + status check + parsing tollerante. */
+async function fetchJson(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return parseTolerantJson(await res.text());
+}
+
+/**
+ * Recupera le previsioni multi-modello (fonti core).
  */
 export async function fetchMultiModelForecast(latitude, longitude, timezone = 'auto') {
   try {
-    const modelsParam = API_MODELS.join(',');
+    const models = eligibleModelIds(latitude, longitude, API_MODELS);
+    const modelsParam = models.join(',');
     const hourlyParams = [
       'temperature_2m',
       'relative_humidity_2m',
@@ -183,10 +208,7 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
 
     const url = `${WEATHER_BASE_URL}?latitude=${latitude}&longitude=${longitude}&models=${modelsParam}&hourly=${hourlyParams}&daily=${dailyParams}&current=${currentParams}&timezone=${encodeURIComponent(timezone)}&forecast_days=10`;
 
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Weather API error: ${res.statusText}`);
-
-    const rawData = await res.json();
+    const rawData = await fetchJson(url);
     return processMultiModelPayload(rawData);
   } catch (err) {
     console.error('Errore durante il recupero delle previsioni multi-modello:', err);
@@ -202,6 +224,7 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
 // stabilita' (le regionali non supportano tutte le variabili).
 
 import { extendedModelIds } from './weather/sources/weatherSources.js';
+import { eligibleModelIds } from './weather/weighting/geographicWeights.js';
 
 const EXTENDED_HOURLY = [
   'temperature_2m',
@@ -242,7 +265,8 @@ const EXTENDED_CURRENT = [
  * Best-effort: ritorna null (mai throw bloccante) se non disponibile.
  */
 export async function fetchExtendedForecast(latitude, longitude, timezone = 'auto', options = {}) {
-  const models = options.models || extendedModelIds();
+  const requested = options.models || extendedModelIds();
+  const models = eligibleModelIds(latitude, longitude, requested);
   if (!models || models.length === 0) return null;
   const forecastDays = options.forecastDays ?? 3;
   const timeoutMs = options.timeoutMs ?? 9000;
@@ -263,7 +287,7 @@ export async function fetchExtendedForecast(latitude, longitude, timezone = 'aut
       }),
     ]);
     if (!res.ok) return null;
-    return await res.json();
+    return parseTolerantJson(await res.text());
   } catch {
     return null;
   } finally {
@@ -284,10 +308,10 @@ export async function fetchMinutely15(latitude, longitude, timezone = 'auto') {
     `&minutely_15=${MINUTELY_VARS}&forecast_minutely_15=96&past_minutely_15=4` +
     `&timezone=${encodeURIComponent(timezone)}&forecast_days=3`;
 
-  // 1. Tentativo multi-modello (stesse 18 fonti del consenso)
+  // 1. Tentativo multi-modello (stesse fonti del consenso)
   try {
     const res = await fetch(`${base}&models=${API_MODELS.join(',')}`);
-    if (res.ok) return await res.json();
+    if (res.ok) return parseTolerantJson(await res.text());
   } catch (e) {
     console.warn('Minutely15 multi-modello non riuscito, provo best-match:', e?.message || e);
   }
@@ -295,7 +319,7 @@ export async function fetchMinutely15(latitude, longitude, timezone = 'auto') {
   // 2. Fallback best-match (serie singola di consenso automatico)
   try {
     const res = await fetch(base);
-    if (res.ok) return await res.json();
+    if (res.ok) return parseTolerantJson(await res.text());
   } catch (e) {
     console.warn('Minutely15 non disponibile:', e?.message || e);
   }
@@ -310,7 +334,7 @@ export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
     const url = `${AIR_QUALITY_BASE_URL}?latitude=${latitude}&longitude=${longitude}&current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=${encodeURIComponent(timezone)}`;
     const res = await fetch(url);
     if (!res.ok) return null;
-    const data = await res.json();
+    const data = parseTolerantJson(await res.text());
     return data.current || null;
   } catch (err) {
     console.warn('Errore recupero qualità aria:', err);

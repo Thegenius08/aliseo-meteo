@@ -31,7 +31,9 @@ import { classifyRegime, regimeStability } from '../regime/regimeClassifier.js';
 import { calibratePrecipitationStep } from '../calibration/precipitationCalibration.js';
 import { buildSourceAudit } from '../audit/sourceAudit.js';
 import { summarizeTerritorial } from '../weighting/territorialSummary.js';
-import { VARIABLES } from '../sources/weatherSources.js';
+import { coverageAffinity } from '../weighting/geographicWeights.js';
+import { nearestIndex, freshnessScore } from '../normalization/temporalAlignment.js';
+import { VARIABLES, WEATHER_SOURCES } from '../sources/weatherSources.js';
 
 const OUTPUT_VARIABLES = [
   VARIABLES.TEMPERATURE,
@@ -148,12 +150,21 @@ export async function runAdvancedEnsemble(input = {}) {
     jevCache,
     jevBreaker,
     requestedSources = [],
+    derivedIds = [],
+    requestTime = null,
     lastCalibrationAt = null,
     now = () => Date.now(),
   } = input;
 
   const length = Math.max(0, Math.min(times.length, horizonHours));
   const buckets = Object.keys(REPRESENTATIVE_HOURS);
+
+  // --- Allineamento temporale: usa l'ora CORRENTE, non la prima riga ---
+  const requestDate = requestTime ? new Date(requestTime) : new Date(now());
+  const nowIndex = requestTime ? nearestIndex(times, location?.timezone, requestDate) : 0;
+  const forecastValidTime = times[nowIndex] ?? times[0] ?? null;
+  // Senza requestTime non penalizziamo la freschezza (nessun istante di riferimento noto).
+  const dataFreshness = requestTime ? freshnessScore(forecastValidTime, location?.timezone, requestDate) : 1;
 
   // Pesi per bucket temporale e variabile (geografici calcolati una volta).
   const weightsByBucket = {};
@@ -204,7 +215,7 @@ export async function runAdvancedEnsemble(input = {}) {
 
   // --- Bias correction osservativa (solo osservazioni reali) ---
   const ensembleAt0 = {};
-  for (const variable of OUTPUT_VARIABLES) ensembleAt0[variable] = series[variable]?.[0] || null;
+  for (const variable of OUTPUT_VARIABLES) ensembleAt0[variable] = series[variable]?.[nowIndex] || null;
   const { biasModel, applied: obsApplied } = flags.ENABLE_OBSERVATION_CORRECTION === false
     ? { biasModel: null, applied: {} }
     : estimateObservationBias(observations, ensembleAt0);
@@ -232,9 +243,9 @@ export async function runAdvancedEnsemble(input = {}) {
   const stability = regimeStability(regime);
 
   // --- Accordo modelli robusto (MAD robusta: ignora gli outlier) ---
-  const temp0 = series[VARIABLES.TEMPERATURE]?.[0] || null;
+  const temp0 = series[VARIABLES.TEMPERATURE]?.[nowIndex] || null;
   const modelAgreement = temp0 ? agreementFromMad(temp0, SPREAD_SCALE[VARIABLES.TEMPERATURE]) : null;
-  const tempWeights = weightsAt(0, VARIABLES.TEMPERATURE);
+  const tempWeights = weightsAt(nowIndex, VARIABLES.TEMPERATURE);
   const dryAgreement = currentState.dryScore;
 
   const preConfidence = computeConfidence({
@@ -242,7 +253,7 @@ export async function runAdvancedEnsemble(input = {}) {
     sourceReliability: weightedReliability(sources, tempWeights),
     observationAgreement: observationAgreementFromBias(obsApplied),
     regionalSkill: weightedReliability(sources, tempWeights),
-    dataFreshness: 1,
+    dataFreshness,
     ensembleSpread: modelAgreement,
     radarAgreement: radar.available ? 0.7 : null,
     regimeStability: stability,
@@ -256,8 +267,8 @@ export async function runAdvancedEnsemble(input = {}) {
   const divergence = temp0?.spread ?? 0;
   const jevWanted = flags.ENABLE_JEV_MICRO_CALIBRATION !== false && !simpleStable;
 
-  const precipProb0 = series[VARIABLES.PRECIPITATION_PROBABILITY]?.[0]?.median
-    ?? series[VARIABLES.PRECIPITATION_PROBABILITY]?.[0]?.mean ?? null;
+  const precipProb0 = series[VARIABLES.PRECIPITATION_PROBABILITY]?.[nowIndex]?.median
+    ?? series[VARIABLES.PRECIPITATION_PROBABILITY]?.[nowIndex]?.mean ?? null;
   const topSignals = [];
   const radarSignal = radarTopSignal(radar);
   if (radarSignal) topSignals.push(radarSignal);
@@ -371,7 +382,7 @@ export async function runAdvancedEnsemble(input = {}) {
     sourceReliability: weightedReliability(sources, tempWeights),
     observationAgreement: observationAgreementFromBias(obsApplied),
     regionalSkill: weightedReliability(sources, tempWeights),
-    dataFreshness: 1,
+    dataFreshness,
     ensembleSpread: modelAgreement,
     radarAgreement: radar.available ? 0.7 : null,
     regimeStability: stability,
@@ -389,14 +400,26 @@ export async function runAdvancedEnsemble(input = {}) {
   const sourcesUsed = Object.keys(tempWeights).length;
 
   // --- Contributi reali alla temperatura (chi ha spostato il valore) ---
-  const tempPoints = pointsFromSources(sources, VARIABLES.TEMPERATURE, 0, tempWeights);
+  const tempPoints = pointsFromSources(sources, VARIABLES.TEMPERATURE, nowIndex, tempWeights);
   const tempMean = temp0?.mean ?? 0;
   const contributions = {};
   for (const p of tempPoints) contributions[p.sourceId] = round(p.weight * (p.value - tempMean));
 
-  // --- REAL SOURCE AUDIT ---
+  // --- Fonti ELEGGIBILI per questa posizione (indipendenti dai dati ricevuti) ---
+  const eligibleIds = new Set();
+  for (const source of WEATHER_SOURCES) {
+    if (source.coverage?.type === 'global' || !Number.isFinite(location?.latitude)) {
+      eligibleIds.add(source.id);
+    } else if (coverageAffinity(source.coverage, location.latitude, location.longitude, 600) > 0.05) {
+      eligibleIds.add(source.id);
+    }
+  }
+
+  // --- REAL SOURCE AUDIT (ciclo di vita completo + invarianti) ---
   const audit = buildSourceAudit({
+    eligibleIds,
     requested: requestedSources,
+    derivedIds,
     sources,
     weightsByVariable: { temperature: tempWeights },
     contributions,
@@ -422,6 +445,27 @@ export async function runAdvancedEnsemble(input = {}) {
       regimes: outlierDiag[VARIABLES.TEMPERATURE]?.regimes || [],
       observationBias: biasModel ? biasModel.snapshot() : {},
       preConfidence: preConfidence.score,
+      nowIndex,
+      timestamps: {
+        requestTime: requestDate.toISOString(),
+        forecastValidTime,
+        modelRunTime: null, // Open-Meteo forecast API non espone il run time
+        currentObservationTime: observations?.time ?? null,
+      },
+      freshness: dataFreshness,
+      eligibleSources: audit.eligible,
+      sourceLifecycle: {
+        configured: audit.configured,
+        eligible: audit.eligible,
+        requested: audit.requested,
+        successful: audit.successful,
+        valid: audit.valid,
+        used: audit.used,
+        failed: audit.failed,
+        excluded: audit.excluded,
+        invariantViolated: audit.invariantViolated,
+      },
+      byCategory: audit.byCategory,
       regime,
       regimeStability: stability,
       modelAgreement,
