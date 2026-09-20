@@ -34,6 +34,7 @@ export function createDevMetrics({
     calibrationSuccess: 0,
     calibrationFailure: 0,
     calibrationLatencyLast: null,
+    usageSeen: false,
     loginSuccess: 0,
     loginFailure: 0,
   };
@@ -74,10 +75,12 @@ export function createDevMetrics({
     const inTok = usage?.input_tokens;
     const outTok = usage?.output_tokens;
     if (Number.isFinite(inTok)) {
+      state.usageSeen = true;
       state.inputTokensLast = inTok;
       state.inputTokensTotal += inTok;
     }
     if (Number.isFinite(outTok)) {
+      state.usageSeen = true;
       state.outputTokensTotal += outTok;
     }
   }
@@ -110,28 +113,43 @@ export function createDevMetrics({
   }
 
   function noteCalibrationRequest() {
+    // La micro-calibrazione e' una VERA richiesta Jev: aggiorna anche le
+    // statistiche generali (un solo sistema di telemetria, nessun doppione).
     state.calibrationRequests += 1;
+    state.requests += 1;
   }
 
   function noteCalibrationSuccess({ latencyMs, usage } = {}) {
     state.calibrationSuccess += 1;
+    // Aggiorna la telemetria generale riusando la stessa semantica di noteSuccess.
+    state.success += 1;
     state.lastSource = 'jev';
     state.lastSuccessAt = new Date(now()).toISOString();
     if (Number.isFinite(latencyMs)) state.calibrationLatencyLast = Math.round(latencyMs);
+    trackLatency(latencyMs);
     const inTok = usage?.input_tokens;
     if (Number.isFinite(inTok)) {
+      state.usageSeen = true;
       state.inputTokensLast = inTok;
       state.inputTokensTotal += inTok;
     }
     const outTok = usage?.output_tokens;
-    if (Number.isFinite(outTok)) state.outputTokensTotal += outTok;
+    if (Number.isFinite(outTok)) {
+      state.usageSeen = true;
+      state.outputTokensTotal += outTok;
+    }
   }
 
   function noteCalibrationFailure({ reason = 'error', latencyMs } = {}) {
     state.calibrationFailure += 1;
-    if (Number.isFinite(latencyMs)) state.calibrationLatencyLast = Math.round(latencyMs);
+    // Fallimento reale della calibrazione: aggiorna le statistiche generali.
+    state.failure += 1;
+    if (reason === 'timeout') state.timeouts += 1;
+    state.lastSource = 'statistics';
     state.lastFailureAt = new Date(now()).toISOString();
     state.lastFailureReason = reason;
+    if (Number.isFinite(latencyMs)) state.calibrationLatencyLast = Math.round(latencyMs);
+    trackLatency(latencyMs);
   }
 
   function noteLogin(ok) {
@@ -146,9 +164,12 @@ export function createDevMetrics({
       : null;
     return {
       ...state,
+      // Token/costo: N/D finche' una risposta Jev non fornisce davvero l'usage.
+      inputTokensTotal: state.usageSeen ? state.inputTokensTotal : null,
+      outputTokensTotal: state.usageSeen ? state.outputTokensTotal : null,
+      estimatedCostUsd: state.usageSeen ? estimateJevCostUsd(state.inputTokensTotal, pricePerMTok) : null,
       avgLatencyMs: avg,
       fallbackRate,
-      estimatedCostUsd: estimateJevCostUsd(state.inputTokensTotal, pricePerMTok),
       pricePerMTok,
       cache: { hits: state.cacheHits, misses: state.cacheMisses },
     };

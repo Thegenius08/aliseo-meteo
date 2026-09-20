@@ -146,7 +146,6 @@ export async function handleRequest(req, res) {
     }
 
     if (method === 'POST' && path === '/api/jev/analyze') {
-      metrics.noteRequest();
       if (!jev.enabled) { metrics.noteFallback({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
       if (!jev.apiKey) { metrics.noteFallback({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
@@ -154,7 +153,9 @@ export async function handleRequest(req, res) {
       if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') return send(res, 400, { ok: false, reason: 'invalid_request' });
       const key = buildJevCacheKey(meta);
       const cached = jevCache.get(key);
+      // Cache HIT: nessuna richiesta API reale -> non incrementa "Richieste".
       if (cached) { metrics.noteCacheHit(); metrics.log('Cache hit'); return send(res, 200, { ok: true, ...cached }); }
+      metrics.noteRequest();
       metrics.noteCacheMiss();
       if (!jevBreaker.canAttempt()) { metrics.noteFallback({ reason: 'circuit_open' }); return send(res, 503, { ok: false, reason: 'circuit_open' }); }
       const started = Date.now();
@@ -178,7 +179,6 @@ export async function handleRequest(req, res) {
     }
 
     if (method === 'POST' && path === '/api/jev/calibrate') {
-      metrics.noteCalibrationRequest();
       if (!jev.enabled) { metrics.noteCalibrationFailure({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
       if (!jev.apiKey) { metrics.noteCalibrationFailure({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
@@ -186,7 +186,10 @@ export async function handleRequest(req, res) {
       if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') return send(res, 400, { ok: false, reason: 'invalid_request' });
       const key = buildJevCacheKey(meta);
       const cached = jevCache.get(key);
+      // Cache HIT: nessuna richiesta API reale -> solo hit/miss coerenti.
       if (cached) { metrics.noteCacheHit(); return send(res, 200, { ok: true, ...cached }); }
+      metrics.noteCalibrationRequest();
+      metrics.noteCacheMiss();
       if (!jevBreaker.canAttempt()) { metrics.noteCalibrationFailure({ reason: 'circuit_open' }); return send(res, 503, { ok: false, reason: 'circuit_open' }); }
       const started = Date.now();
       try {

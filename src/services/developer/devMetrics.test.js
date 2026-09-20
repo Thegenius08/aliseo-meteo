@@ -63,4 +63,80 @@ describe('createDevMetrics', () => {
     expect(s).not.toMatch(/authorization/i);
     expect(s).not.toMatch(/password/i);
   });
+
+  it('token/costo sono N/D finche\' una risposta non fornisce davvero l\'usage', () => {
+    const m = createDevMetrics();
+    const s = m.snapshot();
+    expect(s.inputTokensTotal).toBeNull();
+    expect(s.outputTokensTotal).toBeNull();
+    expect(s.estimatedCostUsd).toBeNull();
+    expect(s.usageSeen).toBe(false);
+  });
+
+  describe('micro-calibrazione Jev -> telemetria generale (Advanced Ensemble)', () => {
+    it('successo: requests+1, success+1, latenza/lastSuccess/token/costo valorizzati', () => {
+      let now = 1000;
+      const m = createDevMetrics({ pricePerMTok: 0.042, now: () => now });
+      m.noteCalibrationRequest();
+      now = 1646;
+      m.noteCalibrationSuccess({ latencyMs: 646, usage: { input_tokens: 764, output_tokens: 74 } });
+
+      const s = m.snapshot();
+      expect(s.requests).toBe(1);
+      expect(s.success).toBe(1);
+      expect(s.failure).toBe(0);
+      expect(s.timeouts).toBe(0);
+      expect(s.fallbacks).toBe(0);
+      expect(s.lastLatencyMs).toBe(646);
+      expect(s.avgLatencyMs).toBe(646);
+      expect(s.lastSuccessAt).toBe(new Date(1646).toISOString());
+      expect(s.lastFailureReason).toBeNull();
+      expect(s.lastSource).toBe('jev');
+      expect(s.inputTokensLast).toBe(764);
+      expect(s.inputTokensTotal).toBe(764);
+      expect(s.outputTokensTotal).toBe(74);
+      expect(s.estimatedCostUsd).toBeCloseTo((764 / 1_000_000) * 0.042, 10);
+      // contatori specifici della calibrazione mantenuti
+      expect(s.calibrationRequests).toBe(1);
+      expect(s.calibrationSuccess).toBe(1);
+      expect(s.calibrationLatencyLast).toBe(646);
+    });
+
+    it('fallimento: requests+1, failure+1, success invariato, lastFailure valorizzato', () => {
+      const m = createDevMetrics();
+      m.noteCalibrationRequest();
+      m.noteCalibrationFailure({ reason: 'http_error', latencyMs: 300 });
+      const s = m.snapshot();
+      expect(s.requests).toBe(1);
+      expect(s.success).toBe(0);
+      expect(s.failure).toBe(1);
+      expect(s.timeouts).toBe(0);
+      expect(s.lastFailureReason).toBe('http_error');
+      expect(s.lastFailureAt).not.toBeNull();
+      expect(s.avgLatencyMs).toBe(300);
+      expect(s.calibrationFailure).toBe(1);
+    });
+
+    it('timeout: requests+1, timeout+1 e failure coerente', () => {
+      const m = createDevMetrics();
+      m.noteCalibrationRequest();
+      m.noteCalibrationFailure({ reason: 'timeout', latencyMs: 1500 });
+      const s = m.snapshot();
+      expect(s.requests).toBe(1);
+      expect(s.failure).toBe(1);
+      expect(s.timeouts).toBe(1);
+      expect(s.lastFailureReason).toBe('timeout');
+    });
+
+    it('una singola chiamata Jev produce UNA sola registrazione generale', () => {
+      const m = createDevMetrics();
+      m.noteCalibrationRequest();
+      m.noteCalibrationSuccess({ latencyMs: 100 });
+      const s = m.snapshot();
+      expect(s.requests).toBe(1);
+      expect(s.success).toBe(1);
+      expect(s.calibrationRequests).toBe(1);
+      expect(s.calibrationSuccess).toBe(1);
+    });
+  });
 });

@@ -40,6 +40,19 @@ function validDecision() {
   };
 }
 
+function validCalibration() {
+  return {
+    model: 'jev-1.13.0',
+    answers: {
+      temperatureCorrection: { type: 'score', score: 3 },
+      precipitationCorrection: { type: 'score', score: 2 },
+      windCorrection: { type: 'score', score: 2 },
+      confidenceAdjustment: { type: 'score', score: 2 },
+    },
+    usage: { input_tokens: 200, output_tokens: 8 },
+  };
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -82,6 +95,28 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     const res = makeRes();
     await handler(makeReq('GET', '/api/jev/status'), res);
     expect(res.body || '').not.toContain('test-key');
+  });
+
+  it('POST /api/jev/calibrate aggiorna la telemetria GENERALE JEV (una sola registrazione)', async () => {
+    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => validCalibration() }));
+    const res = makeRes();
+    await handler(makeReq('POST', '/api/jev/calibrate', {
+      payload: { location: { lat: 45.6, lon: 9.26 }, leadHours: 6, ensemble: { temperature: { p10: 19, p50: 20, p90: 21 } }, confidence: 0.8 },
+      meta: { latitude: 45.6, longitude: 9.26, forecastTime: '2030-07-01T12:00', analysisType: 'calibration', payloadVersion: 1 },
+    }), res);
+    expect(res.statusCode).toBe(200);
+    expect(parse(res).ok).toBe(true);
+
+    const statsRes = makeRes();
+    await handler(makeReq('GET', '/api/developer/stats'), statsRes);
+    const m = parse(statsRes).metrics;
+    // La calibrazione e' una vera chiamata Jev: deve riflettersi nelle statistiche generali.
+    expect(m.calibrationRequests).toBeGreaterThanOrEqual(1);
+    expect(m.requests).toBeGreaterThanOrEqual(1);
+    expect(m.success).toBeGreaterThanOrEqual(1);
+    expect(m.usageSeen).toBe(true);
+    expect(m.inputTokensTotal).toBeGreaterThanOrEqual(200);
+    expect(m.estimatedCostUsd).not.toBeNull();
   });
 
   it('endpoint sconosciuto -> 404', async () => {

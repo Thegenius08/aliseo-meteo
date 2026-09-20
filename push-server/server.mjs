@@ -218,8 +218,6 @@ function jevStatusPayload() {
 // Qui NON vengono duplicate.
 
 async function handleJevAnalyze(req, res) {
-  metrics.noteRequest();
-
   if (!config.JEV_ENABLED) {
     metrics.noteFallback({ reason: 'disabled' });
     metrics.log('Jev disabled -> fallback statistics');
@@ -244,6 +242,8 @@ async function handleJevAnalyze(req, res) {
     metrics.log('Cache hit');
     return sendJson(res, 200, { ok: true, ...cached });
   }
+  // Cache miss: questa e' una VERA richiesta Jev -> conteggio una sola volta.
+  metrics.noteRequest();
   metrics.noteCacheMiss();
 
   if (!jevBreaker.canAttempt()) {
@@ -275,8 +275,6 @@ async function handleJevAnalyze(req, res) {
 
 // --- Micro-calibrazione Jev (ultimo livello del motore avanzato) ---
 async function handleJevCalibrate(req, res) {
-  metrics.noteCalibrationRequest();
-
   if (!config.JEV_ENABLED) {
     metrics.noteCalibrationFailure({ reason: 'disabled' });
     return sendJson(res, 503, { ok: false, reason: 'disabled' });
@@ -299,6 +297,9 @@ async function handleJevCalibrate(req, res) {
     metrics.log('Calibration cache hit');
     return sendJson(res, 200, { ok: true, ...cached });
   }
+  // Cache miss: vera richiesta Jev di calibrazione -> aggiorna telemetria generale.
+  metrics.noteCalibrationRequest();
+  metrics.noteCacheMiss();
 
   if (!jevBreaker.canAttempt()) {
     metrics.noteCalibrationFailure({ reason: 'circuit_open' });
