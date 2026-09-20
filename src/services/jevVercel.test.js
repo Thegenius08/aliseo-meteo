@@ -5,7 +5,7 @@ process.env.JEV_ENABLED = 'true';
 process.env.JEV_API_KEY = 'test-key';
 process.env.JEV_MODEL = 'jev-latest';
 
-const { default: handler } = await import('../../api/[...route].js');
+const { default: handler } = await import('./jev/jevVercel.js');
 
 function makeRes() {
   return {
@@ -44,7 +44,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Vercel serverless function (api/[...route].js)', () => {
+describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
   it('GET /api/status riporta backend vercel e JEV configurato', async () => {
     const res = makeRes();
     await handler(makeReq('GET', '/api/status'), res);

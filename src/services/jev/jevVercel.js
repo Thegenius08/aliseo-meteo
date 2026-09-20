@@ -5,15 +5,15 @@
 // riusando i moduli condivisi in src/services/jev e src/services/developer.
 // La JEV_API_KEY vive SOLO qui (Environment Variable Vercel), mai nel frontend.
 
-import { readJevEnv, buildJevQuestions, buildJevCalibrationQuestions, callJev } from '../src/services/jev/jevServerCore.js';
-import { createJevCache, buildJevCacheKey } from '../src/services/jev/jevCache.js';
-import { createJevCircuitBreaker } from '../src/services/jev/jevCircuitBreaker.js';
-import { parseJevResponse } from '../src/services/jev/jevSchema.js';
-import { parseJevCalibration } from '../src/services/jev/jevCalibrationSchema.js';
-import { createDevMetrics } from '../src/services/developer/devMetrics.js';
-import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
-import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js';
-import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
+import { readJevEnv, buildJevQuestions, buildJevCalibrationQuestions, callJev } from './jevServerCore.js';
+import { createJevCache, buildJevCacheKey } from './jevCache.js';
+import { createJevCircuitBreaker } from './jevCircuitBreaker.js';
+import { parseJevResponse } from './jevSchema.js';
+import { parseJevCalibration } from './jevCalibrationSchema.js';
+import { createDevMetrics } from '../developer/devMetrics.js';
+import { createDeveloperAuth, verifyPassword } from '../developer/developerAuth.js';
+import { JEV_DEFAULT_PRICE_PER_MTOK } from '../developer/jevCost.js';
+import { deriveStatisticalDecision } from './jevFallback.js';
 
 const jev = readJevEnv(process.env);
 const cacheTtlMs = Number(process.env.JEV_CACHE_TTL_MS || 12 * 60 * 1000);
@@ -127,7 +127,7 @@ async function callTypeSafe(payload, questions) {
   });
 }
 
-export default async function handler(req, res) {
+export async function handleRequest(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -275,3 +275,5 @@ export default async function handler(req, res) {
     return send(res, 400, { ok: false, error: err?.message || 'Bad request' });
   }
 }
+
+export default handleRequest;
