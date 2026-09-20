@@ -35,12 +35,22 @@ export default function ConsensusSheet({
   unit,
   sourceCount,
   decision = null,
+  territorial = null,
   onOpenInfo,
 }) {
   const agreement = computeAgreement(current);
   const dispersion = describeDispersion(current?.tempStdDev);
   const disagreements = disagreementList(current);
   const score = current?.confidence?.score;
+  const tierRows = territorial
+    ? [
+      ['local', `Locali (${territorial.homeLabel})`],
+      ['near', 'Vicine'],
+      ['continental', 'Continentali'],
+      ['global', 'Globali'],
+      ['remote', 'Altre regioni'],
+    ].filter(([tier]) => territorial.tiers?.[tier]?.count > 0)
+    : [];
 
   return (
     <Sheet
@@ -112,6 +122,40 @@ export default function ConsensusSheet({
             </div>
           )}
         </section>
+
+        {/* Priorità territoriale: quali fonti pesano di più per questa posizione */}
+        {territorial && tierRows.length > 0 && (
+          <section className="liquid-glass rounded-2xl p-4 space-y-2" aria-label="Priorità territoriale delle fonti">
+            <p className="text-xs font-black uppercase tracking-widest text-slate-400">Priorità territoriale</p>
+            <p className="text-sm font-black text-white">
+              {territorial.dominant === 'local'
+                ? `Le fonti locali (${territorial.homeLabel}) hanno il peso maggiore`
+                : `Le fonti ${territorial.dominantLabel} hanno il peso maggiore`}
+            </p>
+            <ul className="space-y-1.5">
+              {tierRows.map(([tier, label]) => {
+                const t = territorial.tiers[tier];
+                return (
+                  <li key={tier} className="flex items-center gap-2 text-xs">
+                    <span className="w-32 flex-shrink-0 text-slate-300 font-bold truncate">{label}</span>
+                    <span className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
+                      <span
+                        className={`block h-full ${tier === territorial.dominant ? 'bg-sky-400' : 'bg-slate-500'}`}
+                        style={{ width: `${Math.round(t.share * 100)}%` }}
+                      />
+                    </span>
+                    <span className="w-24 flex-shrink-0 text-right text-slate-400">
+                      {Math.round(t.share * 100)}% {'\u00b7'} {t.count} fonti
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="text-[11px] text-slate-400">
+              In Italia le fonti italiane sono le più pesate; all&apos;estero pesano di più le fonti di quel territorio.
+            </p>
+          </section>
+        )}
 
         <ConsensusGauge
           confidence={current?.confidence}

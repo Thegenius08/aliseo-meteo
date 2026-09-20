@@ -53,7 +53,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
         <button
           onClick={onOpenInfo}
           className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/60 hover:bg-sky-600/30 border border-white/15 text-slate-300 hover:text-white transition text-xs font-bold flex-shrink-0"
-          title="Guida ai 21 modelli"
+          title="Guida alle 50 fonti"
         >
           <HelpCircle size={15} />
         </button>
@@ -197,7 +197,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
               className="text-xs font-bold text-slate-300 hover:text-white px-3 py-1 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-white/15 transition flex items-center gap-1"
             >
               <ChevronUp size={14} />
-              <span>Nascondi dettaglio 21 modelli</span>
+              <span>Nascondi dettaglio fonti</span>
             </button>
           </div>
         </div>

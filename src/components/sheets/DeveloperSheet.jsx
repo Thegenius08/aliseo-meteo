@@ -1,27 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Terminal,
-  Lock,
-  LogOut,
   RefreshCw,
   Play,
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  Lock,
+  LogOut,
 } from 'lucide-react';
 import Sheet from '../Sheet';
 import { buildJevPayload } from '../../services/jev/jevPayload';
 import { formatUsd } from '../../services/developer/jevCost';
 import {
-  developerLogin,
-  developerLogout,
+  getForecastTelemetry,
+  telemetrySummary,
+  clearForecastTelemetry,
+} from '../../services/weather/telemetry/forecastTelemetry';
+import {
   developerStats,
   developerSystem,
   developerLogs,
   developerJev,
   developerTestJev,
   developerTestFallback,
-  getDeveloperToken,
+  developerLogin,
+  developerLogout,
 } from '../../services/developerClient';
 
 const nd = (v, suffix = '') => (v === null || v === undefined ? 'N/D' : `${v}${suffix}`);
@@ -66,9 +70,6 @@ function Panel({ title, icon, children }) {
 }
 
 export default function DeveloperSheet({ open, onClose, weatherData, location, sourceCount }) {
-  const [authed, setAuthed] = useState(() => Boolean(getDeveloperToken()));
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [stats, setStats] = useState(null);
   const [system, setSystem] = useState(null);
@@ -77,9 +78,13 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
   const [testResult, setTestResult] = useState(null);
   const [testBusy, setTestBusy] = useState(null);
   const [tick, setTick] = useState(0);
+  const [authed, setAuthed] = useState(true);
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState(null);
 
   useEffect(() => {
-    if (!open || !authed) return undefined;
+    if (!open) return undefined;
     let alive = true;
     const load = async () => {
       try {
@@ -99,10 +104,10 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         if (!alive) return;
         if (err?.status === 401) {
           setAuthed(false);
-          setError('Sessione scaduta. Accedi di nuovo.');
-        } else {
-          setError(err?.message || 'Backend non raggiungibile');
+          setError(null);
+          return;
         }
+        setError(err?.message || 'Backend non raggiungibile');
       }
     };
     load();
@@ -111,7 +116,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
       alive = false;
       clearInterval(id);
     };
-  }, [open, authed, tick]);
+  }, [open, tick]);
 
   const payloadPreview = useMemo(() => {
     try {
@@ -120,37 +125,6 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
       return null;
     }
   }, [weatherData]);
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await developerLogin(password);
-      setPassword('');
-      setAuthed(true);
-      setTick((t) => t + 1);
-    } catch (err) {
-      setError(err?.status === 503 ? 'Developer mode non configurato.' : 'Autenticazione fallita.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    try {
-      await developerLogout();
-    } finally {
-      setAuthed(false);
-      setStats(null);
-      setSystem(null);
-      setJevStatus(null);
-      setLogsData(null);
-      setTestResult(null);
-      setError(null);
-    }
-  };
 
   const runTest = async (kind) => {
     setTestBusy(kind);
@@ -166,17 +140,55 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
     }
   };
 
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const result = await developerLogin(password);
+      setPassword('');
+      if (result?.open || result?.token) {
+        setAuthed(true);
+        setTick((t) => t + 1);
+      }
+    } catch (err) {
+      setAuthError(err?.status === 429 ? 'Troppi tentativi, riprova tra poco.' : 'Autenticazione fallita.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await developerLogout();
+    setAuthed(false);
+  };
+
   const metrics = stats?.metrics || null;
   const lastSource = metrics?.lastSource || jevStatus?.source || null;
   const isJevSource = lastSource === 'jev';
   const breaker = system?.breaker || null;
+  const advanced = weatherData?.advanced || null;
+  const diag = advanced?.diagnostics || null;
+  const engineIsAdvanced = weatherData?.engine === 'advanced';
+  const engineLabel = weatherData?.engine === 'advanced'
+    ? 'Advanced Ensemble'
+    : weatherData?.engine === 'legacy'
+      ? 'Legacy Fallback'
+      : 'IN ATTESA';
+  const jevState = diag?.jev
+    ? (diag.jev.applied
+      ? (diag.jev.cache === 'hit' ? 'Cached' : 'Active')
+      : (diag.jev.reason === 'disabled' ? 'Disabled' : 'Fallback'))
+    : 'N/D';
+  const telemetry = getForecastTelemetry();
+  const tSummary = telemetrySummary();
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title="Sviluppatori"
-      subtitle="Diagnostica locale — accesso protetto"
+      subtitle="Diagnostica locale — accesso libero"
       wide
       icon={(
         <span className="p-2 rounded-xl bg-slate-500/20 text-slate-200 border border-white/20 flex-shrink-0">
@@ -198,183 +210,324 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
             placeholder="Password"
             className="w-full px-3 py-2.5 rounded-xl bg-slate-900/70 border border-white/20 text-white text-sm focus:outline-none focus:border-sky-400/60 min-h-[44px]"
           />
-          {error && (
-            <p className="flex items-center gap-1.5 text-xs text-rose-300 font-bold">
-              <AlertTriangle size={14} />
-              {error}
-            </p>
-          )}
+          {authError && <p className="text-xs text-rose-300 font-bold">{authError}</p>}
           <button
             type="submit"
-            disabled={busy || password.length === 0}
+            disabled={authBusy || password.length === 0}
             className="ds-btn-primary w-full disabled:opacity-50 min-h-[44px]"
           >
-            {busy ? 'Verifica…' : 'Accedi'}
+            {authBusy ? 'Verifica…' : 'Accedi'}
           </button>
         </form>
       ) : (
-        <div className="space-y-3">
-          {/* AI ENGINE — indicatore reale dell'ultima decisione */}
-          <section className="liquid-glass rounded-2xl p-4 flex items-center gap-3">
-            <span className={`p-2.5 rounded-2xl border flex-shrink-0 ${isJevSource ? 'bg-sky-500/20 text-sky-300 border-sky-400/40' : 'bg-amber-500/20 text-amber-300 border-amber-400/40'}`}>
-              <Cpu size={18} />
-            </span>
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">AI Engine</p>
-              <p className="text-sm font-black text-white">
-                {lastSource === 'jev' ? 'JEV' : lastSource === 'statistics' ? 'STATISTICS FALLBACK' : 'IN ATTESA'}
-              </p>
-              <p className="text-[11px] text-slate-400">
-                Last request: {ms(metrics?.lastLatencyMs)} · Fallback rate: {pct(metrics?.fallbackRate)}
-              </p>
-            </div>
-            <StatusPill ok={isJevSource} label={lastSource === 'jev' ? 'online' : lastSource === 'statistics' ? 'fallback' : 'n/d'} />
-          </section>
+      <div className="space-y-3">
+        {/* AI ENGINE — indicatore reale dell'ultima decisione */}
+        <section className="liquid-glass rounded-2xl p-4 flex items-center gap-3">
+          <span className={`p-2.5 rounded-2xl border flex-shrink-0 ${isJevSource ? 'bg-sky-500/20 text-sky-300 border-sky-400/40' : 'bg-amber-500/20 text-amber-300 border-amber-400/40'}`}>
+            <Cpu size={18} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">AI Engine</p>
+            <p className="text-sm font-black text-white">
+              {lastSource === 'jev' ? 'JEV' : lastSource === 'statistics' ? 'STATISTICS FALLBACK' : 'IN ATTESA'}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Last request: {ms(metrics?.lastLatencyMs)} · Fallback rate: {pct(metrics?.fallbackRate)}
+            </p>
+          </div>
+          <StatusPill ok={isJevSource} label={lastSource === 'jev' ? 'online' : lastSource === 'statistics' ? 'fallback' : 'n/d'} />
+        </section>
 
-          {/* Stato ATMO */}
-          <Panel title="Stato di ATMO">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <StatusPill ok={true} label="Frontend online" />
-              <StatusPill ok={system?.pushServer === 'online'} label={`Push ${system?.pushServer || 'N/D'}`} />
-              <StatusPill
-                ok={system?.jev === 'online'}
-                label={`Jev ${system?.jev === 'disabled' ? 'disabled' : system?.jev || 'N/D'}`}
-              />
-              <StatusPill ok={true} label="Statistics ready" />
-              <StatusPill ok={true} label="Cache ready" />
-              <StatusPill ok={system?.notifications === 'ready'} label={`Notifiche ${system?.notifications || 'N/D'}`} />
-            </div>
-            <div className="mt-2">
-              <Row label="Uptime" value={system?.uptimeSeconds != null ? `${system.uptimeSeconds} s` : 'N/D'} />
-              <Row label="Backend" value={`${system?.host || 'N/D'}:${system?.port || 'N/D'}`} />
-              <Row label="Node" value={system?.node || 'N/D'} />
-            </div>
-          </Panel>
+        {/* ENGINE + JEV: quale motore ha prodotto la previsione mostrata */}
+        <Panel title="Engine">
+          <Row label="ENGINE" value={engineLabel} />
+          <Row label="JEV" value={jevState} />
+          <Row label="Fonte previsione UI" value={engineIsAdvanced ? 'forecast avanzato (unificato)' : 'legacy (fallback)'} />
+          <Row label="Fallback" value={weatherData?.advancedFallback ? `sì (${weatherData.advancedFallback})` : 'no'} />
+          <Row label="Forecast confidence" value={nd(weatherData?.forecastConfidence, '/100')} />
+          <Row label="Sources available" value={nd(diag?.sourcesAvailable)} />
+          <Row label="Sources used" value={nd(diag?.sourcesUsed)} />
+          <Row label="Weather regime" value={diag?.regime || 'N/D'} />
+          <Row label="Regime stability" value={nd(diag?.regimeStability)} />
+          <Row label="Dry score" value={nd(diag?.dryAgreement)} />
+          <Row label="Historical accuracy" value={diag?.historicalAccuracy != null ? `${diag.historicalAccuracy}%` : 'N/D'} />
+          <Row label="JEV latency" value={ms(diag?.jev?.latencyMs)} />
+        </Panel>
 
-          {/* JEV */}
-          <Panel title="Jev">
-            <Row label="Enabled" value={boolLabel(jevStatus?.enabled)} />
-            <Row label="API key configurata" value={boolLabel(jevStatus?.configured)} />
-            <Row label="API reachable" value={boolLabel(jevStatus?.available)} />
-            <Row label="Modello" value={jevStatus?.model || 'N/D'} />
-            <Row label="Source attuale" value={lastSource || 'N/D'} />
-            <Row label="Cache" value={`${jevStatus?.cacheEnabled ? 'attiva' : 'off'} · TTL ${nd(jevStatus?.cacheTtlSeconds, ' s')}`} />
-            <Row label="Hit / Miss" value={`${nd(metrics?.cacheHits)} / ${nd(metrics?.cacheMisses)}`} />
-            <Row label="Ultimo successo" value={dateTime(jevStatus?.lastSuccess)} />
-            <Row label="Ultimo errore" value={jevStatus?.lastFailure || 'N/D'} />
-            <Row label="Latenza ultima" value={ms(jevStatus?.lastLatencyMs)} />
-            <Row label="Latenza media" value={ms(metrics?.avgLatencyMs)} />
-          </Panel>
-
-          {/* Circuit breaker */}
-          <Panel title="Circuit breaker">
-            <Row label="Stato" value={breaker?.state || jevStatus?.circuitBreaker || 'N/D'} />
-            <Row label="Errori consecutivi" value={nd(breaker?.failures)} />
-            <Row
-              label="Prossimo retry"
-              value={breaker?.retryAt ? dateTime(new Date(breaker.retryAt).toISOString()) : 'N/D'}
-            />
-          </Panel>
-
-          {/* Richieste e costi */}
-          <Panel title="Richieste e costi">
-            <Row label="Richieste" value={nd(metrics?.requests)} />
-            <Row label="Riuscite" value={nd(metrics?.success)} />
-            <Row label="Fallite" value={nd(metrics?.failure)} />
-            <Row label="Timeout" value={nd(metrics?.timeouts)} />
-            <Row label="Fallback usati" value={nd(metrics?.fallbacks)} />
-            <Row label="Token input (ultima)" value={nd(metrics?.inputTokensLast)} />
-            <Row label="Token input (totale)" value={nd(metrics?.inputTokensTotal)} />
-            <Row label="Token output (totale)" value={nd(metrics?.outputTokensTotal)} />
-            <Row label="Prezzo" value={metrics?.pricePerMTok != null ? `$${metrics.pricePerMTok}/Mtok` : 'N/D'} />
-            <Row label="Costo stimato" value={formatUsd(metrics?.estimatedCostUsd)} />
-          </Panel>
-
-          {/* Test */}
-          <Panel title="Test">
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => runTest('jev')}
-                disabled={testBusy !== null}
-                className="ds-btn-primary flex items-center gap-2 disabled:opacity-50 min-h-[40px]"
-              >
-                <Play size={14} />
-                {testBusy === 'jev' ? 'Testo…' : 'Testa Jev'}
-              </button>
-              <button
-                type="button"
-                onClick={() => runTest('fallback')}
-                disabled={testBusy !== null}
-                className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-xs disabled:opacity-50 min-h-[40px]"
-              >
-                {testBusy === 'fallback' ? 'Testo…' : 'Testa fallback'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTick((t) => t + 1)}
-                className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 min-h-[40px]"
-              >
-                <RefreshCw size={13} />
-                Aggiorna
-              </button>
-            </div>
-
-            {testResult && (
-              <div className={`mt-3 rounded-xl border p-3 text-xs ${testResult.ok ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-rose-400/40 bg-rose-500/10'}`}>
-                <p className="flex items-center gap-1.5 font-black text-white">
-                  {testResult.ok ? <CheckCircle2 size={14} className="text-emerald-400" /> : <AlertTriangle size={14} className="text-rose-400" />}
-                  {testResult.kind === 'jev' ? 'Test Jev' : 'Test fallback'}: {testResult.ok ? 'SUCCESSO' : 'ERRORE'}
-                </p>
-                <p className="mt-1 text-slate-300">
-                  source: <strong className="text-white">{testResult.source || 'N/D'}</strong>
-                  {' · '}latenza: <strong className="text-white">{ms(testResult.latencyMs)}</strong>
-                  {testResult.reason ? <> · motivo: <strong className="text-white">{testResult.reason}</strong></> : null}
-                </p>
-                {testResult.decision && (
-                  <p className="mt-1 text-slate-400">
-                    confidence {testResult.decision.forecast_confidence} · agreement {testResult.decision.model_agreement} ·
-                    {' '}rischio {testResult.decision.severe_weather_risk} · notifica {testResult.decision.notification_priority}
-                  </p>
-                )}
-              </div>
+        {/* Telemetria locale (anonima, nessun dato personale) */}
+        <Panel title="Telemetria forecast">
+          <Row label="Esecuzioni registrate" value={nd(tSummary.runs)} />
+          <Row label="Advanced / Legacy" value={`${nd(tSummary.advanced)} / ${nd(tSummary.legacy)}`} />
+          <Row label="Volte con JEV" value={nd(tSummary.jevUsed)} />
+          <Row label="Fallback rate" value={pct(tSummary.fallbackRate)} />
+          <Row label="Confidence media" value={nd(tSummary.avgConfidence, '/100')} />
+          <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto custom-scrollbar">
+            {telemetry.slice().reverse().slice(0, 12).map((r, i) => (
+              <li key={`${r.timestamp}_${i}`} className="text-[11px] font-mono text-slate-300">
+                {dateTime(r.timestamp)} · {r.engineUsed || 'N/D'} · conf {nd(r.confidence)} ·{' '}
+                {r.jevUsed ? `JEV ${ms(r.jevLatency)}` : 'no JEV'} · {r.fallbackUsed ? 'fallback' : 'ok'}
+              </li>
+            ))}
+            {telemetry.length === 0 && (
+              <li className="text-[11px] text-slate-500">Nessuna esecuzione registrata.</li>
             )}
+          </ul>
+          {telemetry.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { clearForecastTelemetry(); setTick((t) => t + 1); }}
+              className="mt-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-[11px]"
+            >
+              Pulisci telemetria
+            </button>
+          )}
+        </Panel>
+
+        {/* Stato ATMO */}
+        <Panel title="Stato di ATMO">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <StatusPill ok={true} label="Frontend online" />
+            <StatusPill ok={system?.pushServer === 'online'} label={`Push ${system?.pushServer || 'N/D'}`} />
+            <StatusPill
+              ok={system?.jev === 'online'}
+              label={`Jev ${system?.jev === 'disabled' ? 'disabled' : system?.jev || 'N/D'}`}
+            />
+            <StatusPill ok={true} label="Statistics ready" />
+            <StatusPill ok={true} label="Cache ready" />
+            <StatusPill ok={system?.notifications === 'ready'} label={`Notifiche ${system?.notifications || 'N/D'}`} />
+          </div>
+          <div className="mt-2">
+            <Row label="Uptime" value={system?.uptimeSeconds != null ? `${system.uptimeSeconds} s` : 'N/D'} />
+            <Row label="Backend" value={`${system?.host || 'N/D'}:${system?.port || 'N/D'}`} />
+            <Row label="Node" value={system?.node || 'N/D'} />
+          </div>
+        </Panel>
+
+        {/* JEV */}
+        <Panel title="Jev">
+          <Row label="Enabled" value={boolLabel(jevStatus?.enabled)} />
+          <Row label="API key configurata" value={boolLabel(jevStatus?.configured)} />
+          <Row label="API reachable" value={boolLabel(jevStatus?.available)} />
+          <Row label="Modello" value={jevStatus?.model || 'N/D'} />
+          <Row label="Source attuale" value={lastSource || 'N/D'} />
+          <Row label="Cache" value={`${jevStatus?.cacheEnabled ? 'attiva' : 'off'} · TTL ${nd(jevStatus?.cacheTtlSeconds, ' s')}`} />
+          <Row label="Hit / Miss" value={`${nd(metrics?.cacheHits)} / ${nd(metrics?.cacheMisses)}`} />
+          <Row label="Ultimo successo" value={dateTime(jevStatus?.lastSuccess)} />
+          <Row label="Ultimo errore" value={jevStatus?.lastFailure || 'N/D'} />
+          <Row label="Latenza ultima" value={ms(jevStatus?.lastLatencyMs)} />
+          <Row label="Latenza media" value={ms(metrics?.avgLatencyMs)} />
+        </Panel>
+
+        {/* Circuit breaker */}
+        <Panel title="Circuit breaker">
+          <Row label="Stato" value={breaker?.state || jevStatus?.circuitBreaker || 'N/D'} />
+          <Row label="Errori consecutivi" value={nd(breaker?.failures)} />
+          <Row
+            label="Prossimo retry"
+            value={breaker?.retryAt ? dateTime(new Date(breaker.retryAt).toISOString()) : 'N/D'}
+          />
+        </Panel>
+
+        {/* Richieste e costi */}
+        <Panel title="Richieste e costi">
+          <Row label="Richieste" value={nd(metrics?.requests)} />
+          <Row label="Riuscite" value={nd(metrics?.success)} />
+          <Row label="Fallite" value={nd(metrics?.failure)} />
+          <Row label="Timeout" value={nd(metrics?.timeouts)} />
+          <Row label="Fallback usati" value={nd(metrics?.fallbacks)} />
+          <Row label="Token input (ultima)" value={nd(metrics?.inputTokensLast)} />
+          <Row label="Token input (totale)" value={nd(metrics?.inputTokensTotal)} />
+          <Row label="Token output (totale)" value={nd(metrics?.outputTokensTotal)} />
+          <Row label="Prezzo" value={metrics?.pricePerMTok != null ? `$${metrics.pricePerMTok}/Mtok` : 'N/D'} />
+          <Row label="Costo stimato" value={formatUsd(metrics?.estimatedCostUsd)} />
+        </Panel>
+
+        {/* Test */}
+        <Panel title="Test">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => runTest('jev')}
+              disabled={testBusy !== null}
+              className="ds-btn-primary flex items-center gap-2 disabled:opacity-50 min-h-[40px]"
+            >
+              <Play size={14} />
+              {testBusy === 'jev' ? 'Testo…' : 'Testa Jev'}
+            </button>
+            <button
+              type="button"
+              onClick={() => runTest('fallback')}
+              disabled={testBusy !== null}
+              className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-xs disabled:opacity-50 min-h-[40px]"
+            >
+              {testBusy === 'fallback' ? 'Testo…' : 'Testa fallback'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTick((t) => t + 1)}
+              className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 min-h-[40px]"
+            >
+              <RefreshCw size={13} />
+              Aggiorna
+            </button>
+          </div>
+
+          {testResult && (
+            <div className={`mt-3 rounded-xl border p-3 text-xs ${testResult.ok ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-rose-400/40 bg-rose-500/10'}`}>
+              <p className="flex items-center gap-1.5 font-black text-white">
+                {testResult.ok ? <CheckCircle2 size={14} className="text-emerald-400" /> : <AlertTriangle size={14} className="text-rose-400" />}
+                {testResult.kind === 'jev' ? 'Test Jev' : 'Test fallback'}: {testResult.ok ? 'SUCCESSO' : 'ERRORE'}
+              </p>
+              <p className="mt-1 text-slate-300">
+                source: <strong className="text-white">{testResult.source || 'N/D'}</strong>
+                {' · '}latenza: <strong className="text-white">{ms(testResult.latencyMs)}</strong>
+                {testResult.reason ? <> · motivo: <strong className="text-white">{testResult.reason}</strong></> : null}
+              </p>
+              {testResult.decision && (
+                <p className="mt-1 text-slate-400">
+                  confidence {testResult.decision.forecast_confidence} · agreement {testResult.decision.model_agreement} ·
+                  {' '}rischio {testResult.decision.severe_weather_risk} · notifica {testResult.decision.notification_priority}
+                </p>
+              )}
+            </div>
+          )}
+        </Panel>
+
+          {/* Motore avanzato: ensemble ~50 fonti, pesi, eventi, contributo JEV */}
+          <Panel title="Motore avanzato (ensemble)">
+            {advanced ? (
+              <>
+                <Row label="Sources available" value={`${nd(diag?.sourcesAvailable)} / 47`} />
+                <Row label="Sources used" value={nd(diag?.sourcesUsed)} />
+                <Row label="Models in ensemble" value={nd(diag?.modelCount)} />
+                <Row label="Ensemble agreement" value={pct(advanced.confidence?.factors?.modelAgreement)} />
+                <Row label="Forecast confidence" value={nd(advanced.confidence?.score, '%')} />
+                <Row label="Ensemble spread (°C)" value={nd(diag?.spread)} />
+                <Row label="Eventi rilevati" value={nd(advanced.events?.length)} />
+                <Row label="Bias osservativo (n)" value={nd(Object.keys(diag?.observationBias || {}).length)} />
+                <Row
+                  label="Radar / nowcast"
+                  value={diag?.radar?.available ? `${diag.radar.signal} · ${nd(diag.radar.maxIntensityMm)} mm/15m` : 'N/D'}
+                />
+                <Row label="Satellite" value={diag?.satellite?.available ? 'disponibile' : 'non integrato'} />
+                <Row
+                  label="JEV contribution"
+                  value={diag?.jev?.applied
+                    ? `applicata (ΔT ${nd(diag.jev.corrections?.temperatureCorrection)}°C, ${ms(diag.jev.latencyMs)})`
+                    : `no${diag?.jev?.reason ? ` (${diag.jev.reason})` : ''}`}
+                />
+                <Row label="Fallback" value={weatherData?.advancedFallback ? `sì (${weatherData.advancedFallback})` : 'no'} />
+                <div className="mt-2">
+                  <p className="text-[11px] text-slate-400 mb-1">Top weighted sources</p>
+                  <ul className="space-y-1">
+                    {(diag?.topWeights || []).map((t, i) => (
+                      <li key={t.id} className="text-[11px] font-mono text-slate-300">
+                        {i + 1}. {t.id} — {t.weight} · {t.reason || ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-slate-400">Motore avanzato non attivo o non ancora calcolato.</p>
+            )}
+          </Panel>
+
+          {/* REAL SOURCE AUDIT — quante fonti sono state davvero usate e perché */}
+          <Panel title="Real source audit">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-2 text-center">
+              <div><p className="text-[10px] text-slate-400 uppercase">Configured</p><p className="font-black text-white">{nd(diag?.audit?.configured)}</p></div>
+              <div><p className="text-[10px] text-slate-400 uppercase">Requested</p><p className="font-black text-white">{nd(diag?.audit?.requested)}</p></div>
+              <div><p className="text-[10px] text-slate-400 uppercase">Successful</p><p className="font-black text-white">{nd(diag?.audit?.successful)}</p></div>
+              <div><p className="text-[10px] text-slate-400 uppercase">Used</p><p className="font-black text-emerald-300">{nd(diag?.audit?.used)}</p></div>
+              <div><p className="text-[10px] text-slate-400 uppercase">Excluded</p><p className="font-black text-amber-300">{nd(diag?.audit?.excluded)}</p></div>
+            </div>
+            <div className="overflow-x-auto max-h-72 overflow-y-auto custom-scrollbar">
+              <table className="w-full text-[10px] font-mono text-slate-300">
+                <thead>
+                  <tr className="text-slate-400 text-left sticky top-0 bg-slate-950/80">
+                    <th className="pr-2">SOURCE</th>
+                    <th className="pr-2">TYPE</th>
+                    <th className="pr-2">WEIGHT</th>
+                    <th className="pr-2">SKILL</th>
+                    <th className="pr-2">CONTRIB</th>
+                    <th>EXCLUSION</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(diag?.audit?.rows || []).slice(0, 24).map((r) => (
+                    <tr key={r.sourceId} className="border-t border-white/5">
+                      <td className="pr-2">{r.sourceId}</td>
+                      <td className="pr-2">{r.sourceType}</td>
+                      <td className="pr-2">{r.weightAfter}</td>
+                      <td className="pr-2">{nd(r.skill)}</td>
+                      <td className="pr-2">{r.contribution}</td>
+                      <td className="text-amber-200">{r.exclusionReason || ''}</td>
+                    </tr>
+                  ))}
+                  {(!diag?.audit || diag.audit.rows.length === 0) && (
+                    <tr><td colSpan={6} className="text-slate-500 py-1">Nessun audit disponibile.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          {/* Stato corrente, regime e calibrazione pioggia (debug) */}
+          <Panel title="Stato corrente · regime · pioggia">
+            <Row label="Weather regime" value={diag?.regime || 'N/D'} />
+            <Row label="Radar" value={diag?.currentState?.radarState || 'N/D'} />
+            <Row label="Nowcast" value={diag?.currentState?.nowcastState || 'N/D'} />
+            <Row label="Pioggia ora" value={nd(diag?.currentState?.rainNow, ' mm')} />
+            <Row label="Pioggia ultima 1h" value={nd(diag?.currentState?.rainLast1h, ' mm')} />
+            <Row label="Pioggia ultime 3h" value={nd(diag?.currentState?.rainLast3h, ' mm')} />
+            <Row label="Observation agreement" value={nd(diag?.currentState?.observationAgreement)} />
+            <Row label="Storm signal" value={boolLabel(diag?.currentState?.stormSignal)} />
+            <Row label="P(ensemble grezza)" value={nd(diag?.precipitationDebug0?.rawProbability, '%')} />
+            <Row label="P(weighted)" value={nd(diag?.precipitationDebug0?.weightedProbability, '%')} />
+            <Row label="Dry suppression" value={nd(diag?.precipitationDebug0?.drySuppression)} />
+            <Row label="Radar adj" value={nd(diag?.precipitationDebug0?.radarAdjustment)} />
+            <Row label="Nowcast adj" value={nd(diag?.precipitationDebug0?.nowcastAdjustment)} />
+            <Row label="Obs adj" value={nd(diag?.precipitationDebug0?.observationAdjustment)} />
+            <Row label="P(calibrata)" value={nd(diag?.precipitationDebug0?.calibratedProbability, '%')} />
+            <Row label="Motivo" value={diag?.precipitationDebug0?.reason || 'N/D'} />
           </Panel>
 
           {/* Dati meteo e debug (solo aggregati, mai il forecast completo) */}
-          <Panel title="Dati meteo e debug">
-            <Row label="Località" value={location?.label || location?.name || 'N/D'} />
-            <Row label="Coordinate" value={location?.latitude != null ? `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}` : 'N/D'} />
-            <Row label="Fonti attive" value={nd(sourceCount)} />
-            <Row label="Modelli nel payload" value={nd(payloadPreview?.models)} />
-            <Row label="Forecast timestamp" value={weatherData?.hourly?.[0]?.time || 'N/D'} />
-            <Row label="Orizzonte" value={nd(payloadPreview?.forecast_horizon_hours, ' h')} />
-            {payloadPreview && (
-              <pre className="mt-2 p-2.5 rounded-xl bg-slate-950/70 border border-white/10 text-[11px] text-slate-300 overflow-x-auto">
-                {JSON.stringify(payloadPreview, null, 2)}
-              </pre>
-            )}
-          </Panel>
-
-          {/* Eventi recenti */}
-          <Panel title="Eventi recenti">
-            <ul className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
-              {(logsData?.events || []).slice().reverse().map((line, i) => (
-                <li key={`${line}_${i}`} className="text-[11px] font-mono text-slate-300">{line}</li>
-              ))}
-              {(!logsData?.events || logsData.events.length === 0) && (
-                <li className="text-[11px] text-slate-500">Nessun evento registrato.</li>
-              )}
-            </ul>
-          </Panel>
-
-          {error && (
-            <p className="flex items-center gap-1.5 text-xs text-rose-300 font-bold">
-              <AlertTriangle size={14} />
-              {error}
-            </p>
+        <Panel title="Dati meteo e debug">
+          <Row label="Località" value={location?.label || location?.name || 'N/D'} />
+          <Row label="Coordinate" value={location?.latitude != null ? `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}` : 'N/D'} />
+          <Row label="Fonti attive" value={nd(sourceCount)} />
+          <Row label="Modelli nel payload" value={nd(payloadPreview?.models)} />
+          <Row label="Forecast timestamp" value={weatherData?.hourly?.[0]?.time || 'N/D'} />
+          <Row label="Orizzonte" value={nd(payloadPreview?.forecast_horizon_hours, ' h')} />
+          {payloadPreview && (
+            <pre className="mt-2 p-2.5 rounded-xl bg-slate-950/70 border border-white/10 text-[11px] text-slate-300 overflow-x-auto">
+              {JSON.stringify(payloadPreview, null, 2)}
+            </pre>
           )}
+        </Panel>
 
+        {/* Eventi recenti */}
+        <Panel title="Eventi recenti">
+          <ul className="space-y-1 max-h-64 overflow-y-auto custom-scrollbar">
+            {(logsData?.events || []).slice().reverse().map((line, i) => (
+              <li key={`${line}_${i}`} className="text-[11px] font-mono text-slate-300">{line}</li>
+            ))}
+            {(!logsData?.events || logsData.events.length === 0) && (
+              <li className="text-[11px] text-slate-500">Nessun evento registrato.</li>
+            )}
+          </ul>
+        </Panel>
+
+        {error && (
+          <p className="flex items-center gap-1.5 text-xs text-rose-300 font-bold">
+            <AlertTriangle size={14} />
+            {error}
+          </p>
+        )}
+
+        {stats?.developerProtection && (
           <button
             type="button"
             onClick={handleLogout}
@@ -383,7 +536,8 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
             <LogOut size={15} />
             Esci dalla sessione developer
           </button>
-        </div>
+        )}
+      </div>
       )}
     </Sheet>
   );

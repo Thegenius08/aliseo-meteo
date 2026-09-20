@@ -1,5 +1,7 @@
 // Client Developer Mode: parla SOLO con il push-server locale.
-// Il token di sessione vive in memoria (mai in localStorage) e non e' mai persistito.
+// Se il backend ha abilitato la protezione (DEVELOPER_PASSWORD_HASH), usa un
+// token di sessione tenuto in memoria (mai in localStorage). Se la protezione è
+// spenta, gli endpoint rispondono normalmente e nessun login è richiesto.
 
 import { getPushServerUrl } from './pushClient.js';
 
@@ -11,10 +13,6 @@ export function getDeveloperToken() {
 
 export function setDeveloperToken(token) {
   sessionToken = token || null;
-}
-
-export function clearDeveloperToken() {
-  sessionToken = null;
 }
 
 function backendRoot() {

@@ -183,7 +183,7 @@ export default function Navbar({
           <button
             onClick={onOpenInfo}
             className="h-10 min-w-[44px] px-3 sm:px-3.5 rounded-full bg-gradient-to-r from-sky-400/25 to-indigo-500/25 hover:from-sky-400/35 hover:to-indigo-500/35 border border-sky-400/40 text-xs font-bold text-sky-200 flex items-center justify-center space-x-1.5 shadow-md transition active:scale-90 touch-manipulation select-none"
-            title="Come calcoliamo la statistica su 21 fonti"
+            title="Come calcoliamo la statistica su 50 fonti"
             aria-label="Guida algoritmo"
           >
             <HelpCircle size={15} className="flex-shrink-0" />
@@ -322,7 +322,7 @@ export default function Navbar({
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-white">Come funziona</span>
-                    <span className="block text-[11px] text-slate-300">Statistica su {sourceCount || 21} fonti</span>
+                    <span className="block text-[11px] text-slate-300">Statistica su {sourceCount || 50} fonti</span>
                   </span>
                 </button>
 

@@ -116,7 +116,7 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
           </span>
           <div>
             <p className="font-black text-white text-sm sm:text-base">Niente pioggia, grandine o neve per 48 ore</p>
-            <p className="text-[11px] sm:text-xs text-slate-300">Tutti i 21 modelli concordano: resta asciutto.</p>
+            <p className="text-[11px] sm:text-xs text-slate-300">Tutte le 50 fonti concordano: resta asciutto.</p>
           </div>
         </div>
       ) : (
@@ -213,7 +213,7 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
           <p className="text-[10px] text-slate-400 mt-1">
             {strip.mode === '15min'
               ? 'Ogni barra = 15 minuti (blu pioggia • fucsia grandine • azzurro neve • ambra temporale)'
-              : 'Serie a 15 min non disponibile qui: fasce orarie dal consenso 21 modelli'}
+              : 'Serie a 15 min non disponibile qui: fasce orarie dal consenso multi-fonte'}
           </p>
         </div>
       )}

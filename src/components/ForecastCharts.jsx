@@ -35,7 +35,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
   const sliceHourly = hourly.slice(0, 30);
   const labels = sliceHourly.map(h => formatHour(h.time));
 
-  // 1. Dati Temperatura Multi-Modello (21 Fonti)
+  // 1. Dati Temperatura Multi-Modello (50 Fonti)
   const consensusTempData = sliceHourly.map(h => formatTempNumber(h.temperature, unit));
 
   const modelDatasets = MODEL_KEYS.map(key => {
@@ -62,7 +62,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
     labels,
     datasets: [
       {
-        label: '⭐ Consenso 21 Fonti',
+        label: '⭐ Consenso 50 Fonti',
         data: consensusTempData,
         borderColor: '#FFFFFF',
         backgroundColor: 'rgba(56, 189, 248, 0.18)',

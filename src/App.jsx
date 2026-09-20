@@ -22,7 +22,7 @@ import useAlerts from './hooks/useAlerts';
 import useForecastConfidence from './hooks/useForecastConfidence';
 import LazyMount from './components/LazyMount';
 import Footer from './components/Footer';
-import { countActiveSources } from './services/sources';
+import { countConfiguredSources } from './services/sources';
 import { LiquidGlassProvider } from './components/glass/index.js';
 import { resolveWeatherTheme } from './services/liquidGlass.js';
 
@@ -179,6 +179,9 @@ export default function App() {
   // statistiche subito, Jev in background quando disponibile.
   const { decision: jevDecision } = useForecastConfidence(weatherData, location);
 
+  // Riepilogo territoriale dei pesi (quali fonti pesano di più per questa zona).
+  const territorial = weatherData?.advanced?.diagnostics?.territorial || null;
+
   // Allerte: permessi, push e notifiche di sistema gestiti nell'hook dedicato
   const {
     alertsEnabled,
@@ -234,8 +237,9 @@ export default function App() {
     }
   }, []);
 
-  // Derivati di vista: fonti davvero attive dal consenso
-  const sourceCount = useMemo(() => countActiveSources(weatherData), [weatherData]);
+  // Pool di fonti configurate (50) mostrato in UI; il dettaglio onesto
+  // requested/successful/used resta nella Developer Dashboard.
+  const sourceCount = useMemo(() => countConfiguredSources(), []);
 
   // Orologio condiviso: un solo timer per HourlyForecast + PrecipNowcast,
   // allineato al minuto e in pausa quando la scheda è in background.
@@ -445,7 +449,7 @@ export default function App() {
               </div>
               <div className="text-center space-y-1 px-4">
                 <h3 className="font-extrabold text-base sm:text-lg text-white">
-                  Consenso Statistico 21 Fonti in Corso...
+                  Consenso Statistico 50 Fonti in Corso...
                 </h3>
                 <p className="text-xs text-slate-300">
                   Interrogazione di 3BMeteo, Aeronautica Militare, ItaliaMeteo 2km, ECMWF, ICON, GFS, Météo-France, UKMO, KNMI, JMA...
@@ -555,6 +559,7 @@ export default function App() {
                   hourly={weatherData?.hourly}
                   sourceCount={sourceCount}
                   decision={jevDecision}
+                  territorial={territorial}
                   onOpen={() => setSheet('consensus')}
                 />
 
@@ -652,6 +657,7 @@ export default function App() {
         unit={unit}
         sourceCount={sourceCount}
         decision={jevDecision}
+        territorial={territorial}
         onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
       />
 

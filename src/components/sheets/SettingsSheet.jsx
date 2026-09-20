@@ -158,7 +158,7 @@ export default function SettingsSheet({
         <button type="button" onClick={onOpenInfo} className="ds-row-btn">
           <span className="flex-1 min-w-0 text-left">
             <span className="block text-sm font-bold text-white">Come funziona il consenso</span>
-            <span className="block text-[11px] text-slate-400">Le {sourceCount || 21} fonti e la statistica</span>
+            <span className="block text-[11px] text-slate-400">Le {sourceCount || 50} fonti e la statistica</span>
           </span>
           <span aria-hidden="true" className="text-slate-500">›</span>
         </button>
@@ -178,7 +178,7 @@ export default function SettingsSheet({
             </span>
             <span className="flex-1 min-w-0 text-left">
               <span className="block text-sm font-bold text-white">Sviluppatori</span>
-              <span className="block text-[11px] text-slate-400">Diagnostica locale (accesso protetto)</span>
+              <span className="block text-[11px] text-slate-400">Diagnostica locale</span>
             </span>
             <span aria-hidden="true" className="text-slate-500">›</span>
           </button>

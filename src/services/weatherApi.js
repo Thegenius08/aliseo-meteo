@@ -194,6 +194,83 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
   }
 }
 
+// =========================================================================
+// MOTORE AVANZATO — fetch best-effort delle fonti estese (~40 modelli reali)
+// =========================================================================
+// Richiesta SEPARATA e opzionale: se una fonte/il fetch falliscono, il motore
+// avanzato continua con le fonti core. Variabili ridotte per contenere peso e
+// stabilita' (le regionali non supportano tutte le variabili).
+
+import { extendedModelIds } from './weather/sources/weatherSources.js';
+
+const EXTENDED_HOURLY = [
+  'temperature_2m',
+  'relative_humidity_2m',
+  'precipitation',
+  'precipitation_probability',
+  'weather_code',
+  'cloud_cover',
+  'wind_speed_10m',
+  'wind_direction_10m',
+  'wind_gusts_10m',
+  'pressure_msl',
+  'snowfall',
+].join(',');
+
+const EXTENDED_DAILY = [
+  'weather_code',
+  'temperature_2m_max',
+  'temperature_2m_min',
+  'precipitation_sum',
+  'precipitation_probability_max',
+  'wind_speed_10m_max',
+].join(',');
+
+const EXTENDED_CURRENT = [
+  'temperature_2m',
+  'relative_humidity_2m',
+  'precipitation',
+  'weather_code',
+  'pressure_msl',
+  'wind_speed_10m',
+  'wind_gusts_10m',
+  'cloud_cover',
+].join(',');
+
+/**
+ * Recupera le fonti estese in un'unica richiesta Open-Meteo.
+ * Best-effort: ritorna null (mai throw bloccante) se non disponibile.
+ */
+export async function fetchExtendedForecast(latitude, longitude, timezone = 'auto', options = {}) {
+  const models = options.models || extendedModelIds();
+  if (!models || models.length === 0) return null;
+  const forecastDays = options.forecastDays ?? 3;
+  const timeoutMs = options.timeoutMs ?? 9000;
+  const url = `${WEATHER_BASE_URL}?latitude=${latitude}&longitude=${longitude}` +
+    `&models=${models.join(',')}&hourly=${EXTENDED_HOURLY}&daily=${EXTENDED_DAILY}` +
+    `&current=${EXTENDED_CURRENT}&timezone=${encodeURIComponent(timezone)}&forecast_days=${forecastDays}`;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer;
+  try {
+    const res = await Promise.race([
+      fetch(url, controller ? { signal: controller.signal } : undefined),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          try { controller?.abort(); } catch { /* gia' annullato */ }
+          reject(new Error('extended forecast timeout'));
+        }, timeoutMs);
+      }),
+    ]);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const MINUTELY_VARS = ['temperature_2m', 'precipitation', 'weather_code'].join(',');
 
 /**

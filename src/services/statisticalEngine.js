@@ -1,7 +1,37 @@
-// Motore Statistico di Aggregazione e Consenso Meteorologico Avanzato (21 Fonti)
+// Motore Statistico di Aggregazione e Consenso Meteorologico Avanzato (fino a 50 fonti)
 // Pesi calibrati: somma totale = 1.00
-// 3 fonti italiane (2 sintetiche + ItaliaMeteo ARPAE 2km reale) + 18 modelli globali/europei
-// Pesi differenziati per skill: TEMP_SKILL / PRECIP_SKILL / WIND_SKILL / CLOUD_SKILL
+// Fonti italiane, europee e internazionali; i modelli reali arrivano dal registry
+// condiviso (weather/sources/weatherSources.js) e i loro pesi vengono adattati
+// alla POSIZIONE dell'utente tramite una funzione geografica continua.
+
+import {
+  MODEL_SOURCES as ADVANCED_MODEL_SOURCES,
+  getSource,
+} from './weather/sources/weatherSources.js';
+import { geographicWeight, territorialWeight } from './weather/weighting/geographicWeights.js';
+
+// Visual per i provider (bandiera/colore/paese) usati dalle nuove fonti aggiunte.
+const PROVIDER_VISUALS = {
+  ECMWF: { flag: '🇪🇺', country: 'Europa', color: '#3B82F6' },
+  DWD: { flag: '🇩🇪', country: 'Germania', color: '#10B981' },
+  NOAA: { flag: '🇺🇸', country: 'Stati Uniti', color: '#F59E0B' },
+  'Meteo-France': { flag: '🇫🇷', country: 'Francia', color: '#8B5CF6' },
+  CMC: { flag: '🇨🇦', country: 'Canada', color: '#EC4899' },
+  JMA: { flag: '🇯🇵', country: 'Giappone', color: '#EF4444' },
+  'UK Met Office': { flag: '🇬🇧', country: 'Regno Unito', color: '#6366F1' },
+  KNMI: { flag: '🇳🇱', country: 'Paesi Bassi', color: '#F97316' },
+  DMI: { flag: '🇩🇰', country: 'Danimarca', color: '#14B8A6' },
+  'MET Norway': { flag: '🇳🇴', country: 'Norvegia', color: '#06B6D4' },
+  MeteoSwiss: { flag: '🇨🇭', country: 'Svizzera', color: '#EF4444' },
+  'GeoSphere Austria': { flag: '🇦🇹', country: 'Austria', color: '#DC2626' },
+  CHMI: { flag: '🇨🇿', country: 'Rep. Ceca', color: '#0EA5E9' },
+  'ItaliaMeteo/ARPAE': { flag: '🇮🇹', country: 'Italia', color: '#A3E635' },
+  CMA: { flag: '🇨🇳', country: 'Cina', color: '#F43F5E' },
+};
+
+function providerVisual(provider) {
+  return PROVIDER_VISUALS[provider] || { flag: '🌍', country: 'Internazionale', color: '#64748B' };
+}
 
 export const MODEL_METADATA = {
   treb_meteo: {
@@ -258,6 +288,36 @@ export const MODEL_METADATA = {
   }
 };
 
+// --- Estensione automatica dal registry condiviso (single source of truth) ---
+// Aggiunge i modelli reali (italiani/europei/internazionali) non ancora presenti,
+// cosi' il motore statistico passa da 21 a ~50 fonti senza duplicare i dati.
+for (const source of ADVANCED_MODEL_SOURCES) {
+  if (source.providerType === 'derived' || MODEL_METADATA[source.id]) continue;
+  const visual = providerVisual(source.provider);
+  MODEL_METADATA[source.id] = {
+    id: source.id,
+    key: source.id,
+    name: source.name,
+    agency: source.provider,
+    country: visual.country,
+    flag: visual.flag,
+    weight: source.defaultWeight,
+    color: visual.color,
+    description: `${source.name} di ${source.provider} (${source.resolution} km).`,
+    resolution: `${source.resolution} km`,
+    region: source.region,
+    openMeteoModel: source.openMeteoModel,
+  };
+}
+
+// Normalizza i pesi affinche' la somma sia esattamente 1.
+const _totalBaseWeight = Object.values(MODEL_METADATA).reduce((sum, m) => sum + m.weight, 0);
+if (_totalBaseWeight > 0) {
+  for (const meta of Object.values(MODEL_METADATA)) {
+    meta.weight = Math.round((meta.weight / _totalBaseWeight) * 100000) / 100000;
+  }
+}
+
 export const MODEL_KEYS = Object.keys(MODEL_METADATA);
 
 // Skill per variabile: non tutti i modelli sono bravi in tutto.
@@ -282,10 +342,34 @@ const CLOUD_SKILL = {
 };
 const SKILL_TABLES = { temp: TEMP_SKILL, precip: PRECIP_SKILL, wind: WIND_SKILL, cloud: CLOUD_SKILL };
 
+// Peso geografico corrente (impostato all'inizio di processMultiModelPayload).
+let _currentLocation = null;
+let _geoCache = new Map();
+
+/** Fattore geografico continuo per una fonte, in base alla posizione utente. */
+function geoFactorFor(modelKey) {
+  if (!_currentLocation) return 1;
+  if (!_geoCache.has(modelKey)) {
+    let factor = 1;
+    try {
+      const source = getSource(modelKey);
+      if (source && Number.isFinite(_currentLocation.latitude) && Number.isFinite(_currentLocation.longitude)) {
+        // Distanza continua * priorità territoriale (nazione > continente > globale).
+        factor = geographicWeight(source, _currentLocation.latitude, _currentLocation.longitude)
+          * territorialWeight(source, _currentLocation);
+      }
+    } catch {
+      factor = 1; // posizione non valida: nessuna pesatura geografica, mai un crash
+    }
+    _geoCache.set(modelKey, factor);
+  }
+  return _geoCache.get(modelKey);
+}
+
 export function weightFor(modelKey, group = 'temp') {
   const base = MODEL_METADATA[modelKey]?.weight ?? 0;
   const table = SKILL_TABLES[group] || {};
-  return base * (table[modelKey] ?? 1);
+  return base * (table[modelKey] ?? 1) * geoFactorFor(modelKey);
 }
 
 // Calcolo media aritmetica semplice
@@ -425,8 +509,12 @@ export function detectOutliers(modelValues, paramName = 'temperatura') {
 }
 
 // Funzione principale di elaborazione dati Multi-Modello
-export function processMultiModelPayload(apiData) {
+// `options.location` ({latitude, longitude}) attiva la pesatura geografica continua.
+export function processMultiModelPayload(apiData, options = {}) {
   if (!apiData) return null;
+
+  _currentLocation = options.location || null;
+  _geoCache = new Map();
 
   const { hourly, daily, current } = apiData;
 
@@ -525,13 +613,13 @@ export function processMultiModelPayload(apiData) {
       if (rain !== undefined && rain !== null) rainItems.push({ value: rain, weight: weightFor(key, 'precip'), modelKey: key });
       if (rainProb !== undefined && rainProb !== null) rainProbItems.push({ value: rainProb, weight: weightFor(key, 'precip'), modelKey: key });
       if (wind !== undefined && wind !== null) windItems.push({ value: wind, weight: weightFor(key, 'wind'), modelKey: key });
-      if (code !== undefined && code !== null) weatherCodeItems.push({ code, weight: meta.weight, modelKey: key });
+      if (code !== undefined && code !== null) weatherCodeItems.push({ code, weight: meta.weight * geoFactorFor(key), modelKey: key });
       if (cloud !== undefined && cloud !== null) cloudCoverItems.push({ value: cloud, weight: weightFor(key, 'cloud'), modelKey: key });
       if (rainMm !== undefined && rainMm !== null) rainMmItems.push({ value: rainMm, weight: weightFor(key, 'precip'), modelKey: key });
       if (showers !== undefined && showers !== null) showerItems.push({ value: showers, weight: weightFor(key, 'precip'), modelKey: key });
       if (snowfall !== undefined && snowfall !== null) snowfallItems.push({ value: snowfall, weight: weightFor(key, 'precip'), modelKey: key });
       if (cape !== undefined && cape !== null) capeItems.push({ value: cape, weight: weightFor(key, 'precip'), modelKey: key });
-      if (freezing !== undefined && freezing !== null) freezingItems.push({ value: freezing, weight: meta.weight, modelKey: key });
+      if (freezing !== undefined && freezing !== null) freezingItems.push({ value: freezing, weight: meta.weight * geoFactorFor(key), modelKey: key });
       if (visibility !== undefined && visibility !== null) visibilityItems.push({ value: visibility, weight: weightFor(key, 'cloud'), modelKey: key });
 
       modelDetails[key] = {
@@ -677,7 +765,7 @@ export function processMultiModelPayload(apiData) {
       if (rainSum !== undefined && rainSum !== null) rainSumItems.push({ value: rainSum, weight: weightFor(key, 'precip'), modelKey: key });
       if (rainProb !== undefined && rainProb !== null) rainProbMaxItems.push({ value: rainProb, weight: weightFor(key, 'precip'), modelKey: key });
       if (windMax !== undefined && windMax !== null) windMaxItems.push({ value: windMax, weight: weightFor(key, 'wind'), modelKey: key });
-      if (code !== undefined && code !== null) weatherCodeItems.push({ code, weight: meta.weight, modelKey: key });
+      if (code !== undefined && code !== null) weatherCodeItems.push({ code, weight: meta.weight * geoFactorFor(key), modelKey: key });
       if (rainMmSum !== undefined && rainMmSum !== null) rainSumMmItems.push({ value: rainMmSum, weight: weightFor(key, 'precip'), modelKey: key });
       if (showerSum !== undefined && showerSum !== null) showerSumItems.push({ value: showerSum, weight: weightFor(key, 'precip'), modelKey: key });
       if (snowfallSum !== undefined && snowfallSum !== null) snowfallSumItems.push({ value: snowfallSum, weight: weightFor(key, 'precip'), modelKey: key });
@@ -795,6 +883,9 @@ export function categorizePrecip(code) {
  */
 export function processMinutely15Consensus(raw) {
   if (!raw || !raw.minutely_15) return null;
+  // Il nowcast non usa la pesatura geografica: azzera lo stato condiviso.
+  _currentLocation = null;
+  _geoCache = new Map();
   const m = raw.minutely_15;
   const times = m.time || [];
   if (times.length === 0) return null;

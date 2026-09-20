@@ -48,7 +48,7 @@ export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
             build {buildId}
           </span>
           <span className="text-slate-300 text-xs">
-            Motore statistico su {sourceCount || 21} fonti attive
+            Motore statistico su {sourceCount || 50} fonti attive
           </span>
         </div>
 

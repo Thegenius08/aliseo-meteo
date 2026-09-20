@@ -30,6 +30,10 @@ export function createDevMetrics({
     outputTokensTotal: 0,
     testJevRuns: 0,
     testFallbackRuns: 0,
+    calibrationRequests: 0,
+    calibrationSuccess: 0,
+    calibrationFailure: 0,
+    calibrationLatencyLast: null,
     loginSuccess: 0,
     loginFailure: 0,
   };
@@ -105,6 +109,31 @@ export function createDevMetrics({
     state.lastSource = 'statistics';
   }
 
+  function noteCalibrationRequest() {
+    state.calibrationRequests += 1;
+  }
+
+  function noteCalibrationSuccess({ latencyMs, usage } = {}) {
+    state.calibrationSuccess += 1;
+    state.lastSource = 'jev';
+    state.lastSuccessAt = new Date(now()).toISOString();
+    if (Number.isFinite(latencyMs)) state.calibrationLatencyLast = Math.round(latencyMs);
+    const inTok = usage?.input_tokens;
+    if (Number.isFinite(inTok)) {
+      state.inputTokensLast = inTok;
+      state.inputTokensTotal += inTok;
+    }
+    const outTok = usage?.output_tokens;
+    if (Number.isFinite(outTok)) state.outputTokensTotal += outTok;
+  }
+
+  function noteCalibrationFailure({ reason = 'error', latencyMs } = {}) {
+    state.calibrationFailure += 1;
+    if (Number.isFinite(latencyMs)) state.calibrationLatencyLast = Math.round(latencyMs);
+    state.lastFailureAt = new Date(now()).toISOString();
+    state.lastFailureReason = reason;
+  }
+
   function noteLogin(ok) {
     if (ok) state.loginSuccess += 1;
     else state.loginFailure += 1;
@@ -135,6 +164,9 @@ export function createDevMetrics({
     noteFallback,
     noteTestJev,
     noteTestFallback,
+    noteCalibrationRequest,
+    noteCalibrationSuccess,
+    noteCalibrationFailure,
     noteLogin,
     snapshot,
     getEvents: () => events.slice(),

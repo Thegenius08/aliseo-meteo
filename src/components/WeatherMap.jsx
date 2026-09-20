@@ -901,7 +901,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
               <div className="p-1 text-slate-900 font-sans">
                 <strong className="text-sm block">{location?.name}</strong>
                 <span className="text-xs text-slate-700 block">
-                  Consenso 21 Fonti: <strong>{formatTemp(current?.temperature, unit)}</strong>
+                  Consenso 50 Fonti: <strong>{formatTemp(current?.temperature, unit)}</strong>
                 </span>
                 <span className="text-[11px] text-emerald-700 block">
                   Accordo: {current?.confidence?.score || 95}%

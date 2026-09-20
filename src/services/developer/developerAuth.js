@@ -56,6 +56,7 @@ function verifyScrypt(password, hash) {
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
+<<<<<<< HEAD
 async function defaultVerify(password, hash) {
   return verifyPassword(password, hash);
 }
@@ -66,6 +67,17 @@ async function defaultVerify(password, hash) {
  * dal proprio percorso node_modules: in produzione bcryptjs vive in push-server/.
  */
 export async function verifyPassword(password, hash, loaders = {}) {
+=======
+/**
+ * Verifica una password contro un hash. I loader di bcrypt/argon2 sono
+ * iniettabili cosi' il backend puo' risolverli dal proprio node_modules
+ * (es. push-server) invece che da questa cartella.
+ */
+export async function verifyPassword(password, hash, options = {}) {
+  const loadBcrypt = options.loadBcrypt || (() => import('bcryptjs'));
+  const loadArgon2 = options.loadArgon2 || (() => import('argon2'));
+
+>>>>>>> e6df258 (Aggiornamento progetto)
   if (typeof hash !== 'string' || hash.length === 0) return false;
   if (hash.startsWith('$2a
 
@@ -96,6 +108,7 @@ export function createDeveloperAuth({
     }
     let valid = false;
     try {
+<<<<<<< HEAD
       valid = verify ? await verify(password, passwordHash) : await defaultVerify(password, passwordHash);
     } catch {
       valid = false;
@@ -331,6 +344,9 @@ export function createDeveloperAuth({
         return await loaders.bcryptCompare(String(password), hash);
       }
       const mod = await import('bcryptjs');
+=======
+      const mod = await loadBcrypt();
+>>>>>>> e6df258 (Aggiornamento progetto)
       const bcrypt = mod.default || mod;
       return await bcrypt.compare(String(password), hash);
     } catch {
@@ -339,10 +355,14 @@ export function createDeveloperAuth({
   }
   if (hash.startsWith('$argon2')) {
     try {
+<<<<<<< HEAD
       if (typeof loaders.argon2Verify === 'function') {
         return await loaders.argon2Verify(hash, String(password));
       }
       const mod = await import('argon2');
+=======
+      const mod = await loadArgon2();
+>>>>>>> e6df258 (Aggiornamento progetto)
       const argon2 = mod.default || mod;
       return await argon2.verify(hash, String(password));
     } catch {
@@ -379,7 +399,7 @@ export function createDeveloperAuth({
     }
     let valid = false;
     try {
-      valid = verify ? await verify(password, passwordHash) : await defaultVerify(password, passwordHash);
+      valid = verify ? await verify(password, passwordHash) : await verifyPassword(password, passwordHash);
     } catch {
       valid = false;
     }

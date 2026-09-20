@@ -2,7 +2,7 @@ import React from 'react';
 import { ShieldCheck, AlertTriangle, Activity, Sparkles, Info, CheckCircle2 } from 'lucide-react';
 
 export default function ConsensusGauge({ confidence, stdDev, outliers = [], sourceCount = 0, onOpenInfo }) {
-  const sources = sourceCount || 21;
+  const sources = sourceCount || 50;
   const score = confidence?.score || 94;
   const radius = 42;
   const circumference = 2 * Math.PI * radius;

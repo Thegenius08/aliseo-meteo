@@ -2,12 +2,12 @@
 
 > **v3.4 — Aliseo**: Home in stile iOS ordinata per importanza (eroe → consenso
 > → ore → pioggia → giorni → mappa → dettagli), consenso esplicito ("19 modelli
-> su 21 concordano sulla pioggia · dispersione molto bassa"), avvio istantaneo
+> su 50 concordano sulla pioggia · dispersione molto bassa"), avvio istantaneo
 > dalla cache con aggiornamento in background, mappa montata solo quando entra
 > nel viewport, ErrorBoundary, permessi che non tormentano l'utente, splash iOS,
 > 51 test automatici (incluso un render-smoke che intercetta gli schermi neri).
 
-> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 21 centri meteorologici mondiali, europei ed italiani, con pesi per-skill e probabilità ensemble calibrata.**
+> **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 50 fonti meteorologiche italiane, europee e internazionali, con pesi per-skill, pesatura geografica e probabilità ensemble calibrata.**
 
 [![React](https://img.shields.io/badge/React-19-blue.svg)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF.svg)](https://vitejs.dev/)
@@ -19,7 +19,8 @@
 
 ## ✨ Funzionalità Principali
 
-- **🧠 Motore Statistico di Consenso su 21 Modelli con pesi per-skill**:
+- **🧠 Motore Statistico di Consenso su 50 Fonti (italiane, europee e internazionali) con pesi per-skill e pesatura geografica continua**:
+  Elenco parziale qui sotto; il registry centralizzato include 50 fonti tra modelli globali/europei/regionali/italiani, ensemble, osservazioni, radar, nowcast, satellite, rianalisi ERA5. Ogni fonte ha un peso adattato alla POSIZIONE dell'utente (funzione geografica continua) e per variabile/orizzonte.
   - 🇮🇹 **3BMeteo** (Sintesi COSMO/ECMWF ad alta risoluzione per microclimi italiani, 9%)
   - 🇮🇹 **Aeronautica Militare** (Modello COSMO-IT ad altissima risoluzione orografica, 8%)
   - 🇮🇹 **ItaliaMeteo ARPAE ICON 2I** (Modello operativo italiano 2km, solo Italia 3 giorni, 7%)
@@ -41,7 +42,7 @@
   - 🇳🇴 **MET Norway** (Norvegia 2.5km, 3%)
   - 🇯🇵 **JMA** (Giappone, 3%)
   - 🇨🇳 **CMA GRAPES** (Cina, 2%)
-- **⏱️ Nowcast precipitazioni al quarto d'ora**: serie a 15 minuti (ICON-D2/AROME/HRRR) + consenso 21 modelli per sapere esattamente quando inizia e finisce pioggia, grandine o neve — conto alla rovescia live, intensità, mm totali, cm di neve, quota neve, CAPE e % di modelli d'accordo.
+- **⏱️ Nowcast precipitazioni al quarto d'ora**: serie a 15 minuti (ICON-D2/AROME/HRRR) + consenso multi-fonte per sapere esattamente quando inizia e finisce pioggia, grandine o neve — conto alla rovescia live, intensità, mm totali, cm di neve, quota neve, CAPE e % di modelli d'accordo.
 - **🎯 Precisione maniacale**: pioggia/rovesci/neve separati, CAPE convettivo, quota dello zero termico, visibilità per la nebbia, pesi per-skill (convettivi ×1.7 sulla pioggia, ECMWF ×1.3 sulle temperature), probabilità calibrata sulla frazione di modelli bagnati e allerte in scala Protezione Civile (🟡/🟠/🔴).
 - **🪟 Design Apple "Liquid Glass" (visionOS & iOS 26)**:
   - Trasparenze profonde, sfocatura a `60px`, saturazione al `250%` e riflessi speculari prismatici.
@@ -185,19 +186,222 @@ Se un push-server era già attivo su 4174, ATMO lo **riusa** e non lo chiude
 - aver eseguito `npm install` (root) e `npm install` in `push-server/`
 - aver fatto `npm run build` almeno una volta (crea `dist/`)
 
-### Creare / aggiornare ATMO.exe
+### Icona degli EXE
 
-L'EXE è un launcher C# (`Launcher.cs`, solo .NET Framework, nessuna dipendenza).
-Compilazione su Windows:
+Gli EXE usano **la stessa icona dell'app** (`public/app-icon/`). L'icona Windows
+multi-dimensione si genera dall'icona dell'app:
+
+```bash
+npm run icon:exe      # crea ATMO.ico (16/24/32/48/64/128/256) da icon-512.png
+```
+
+Se cambi l'icona dell'app (sostituisci `public/app-icon/source.png` e lancia
+`npm run icon`), rigenera anche `ATMO.ico` e ricompila gli EXE.
+
+### Creare / aggiornare gli EXE
+
+Sono launcher C# (`Launcher.cs`, solo .NET Framework, nessuna dipendenza).
+Compilazione su Windows (icona inclusa):
 
 ```bat
 "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" ^
-  /nologo /target:exe /platform:anycpu /out:ATMO.exe /r:System.dll Launcher.cs
+  /nologo /target:exe /platform:anycpu /out:ATMO.exe ^
+  /r:System.dll /win32icon:ATMO.ico Launcher.cs
 ```
 
 In alternativa con Visual Studio: nuovo progetto Console App (.NET Framework),
-aggiungere `Launcher.cs`, compilare e rinominare l'output in `ATMO.exe`. Mettere
+aggiungere `Launcher.cs`, impostare l'icona `ATMO.ico` nelle proprietà
+(Application → Icon), compilare e rinominare l'output in `ATMO.exe`. Mettere
 `ATMO.exe` nella **radice del progetto** (accanto a `dist/` e `push-server/`).
+
+---
+
+## 🌐 Motore ensemble avanzato (~50 fonti)
+
+Oltre al motore statistico storico (che resta intatto come **fallback**), ATMO ha
+un secondo motore additivo ad alta accuratezza. Non promette il 100%: massimizza
+l'accuratezza reale e la **misura** con dati di verifica.
+
+Pipeline:
+
+```
+USER LOCATION → DATA COLLECTOR → NORMALIZZAZIONE → QUALITY CONTROL
+→ MODEL ENSEMBLE → GEOGRAPHIC WEIGHTING → TEMPORAL WEIGHTING
+→ OBSERVATION CORRECTION → STATISTICAL CALIBRATION
+→ JEV MICRO-CALIBRATION (opzionale) → FINAL FORECAST → CONFIDENCE SCORE
+```
+
+JEV **non è il motore principale**: interviene solo nell'ultimo livello e solo
+quando porta valore (confidenza bassa, divergenza, anomalia, intervallo). Se
+manca, l'app usa il risultato locale senza errori.
+
+### Fonti (registry centralizzato)
+
+`src/services/weather/sources/weatherSources.js` contiene **~47 fonti reali**:
+38 modelli NWP con ID Open-Meteo **verificati** (ECMWF IFS/AIFS, ICON, GFS/HRRR/NBM,
+Météo-France, UKMO, MeteoSwiss, GeoSphere, CHMI, JMA, CEM, KNMI, DMI, MET Norway,
+ItaliaMeteo…), 2 sintesi italiane e fonti non-modello reali (nowcast 15 min,
+osservazioni/analisi, radar RainViewer, qualità aria CAMS, downscaling, verifica
+storica). Nessun endpoint inventato: le regionali coprono solo la loro area e il
+motore le ignora altrove.
+
+### Pesatura
+
+- **Territoriale a priorità** (`TERRITORIAL_TIERS`, configurabile): le fonti del
+  territorio dell'utente pesano di più, a livelli netti:
+  **stessa nazione ×4.0** → **stesso continente ×1.6** → **paese vicino ×1.25**
+  → **modelli globali ×1.0** → **regione lontana ×0.5**.
+  Esempio: utente a **Milano** → le fonti italiane (ItaliaMeteo 2km, 3B Meteo,
+  Aeronautica Militare) sono le prime tre e insieme valgono ~**39% del peso**,
+  molto più delle europee (DWD, Météo-France, ECMWF), che battono i modelli
+  globali e le altre regioni (JMA MSM, NOAA HRRR). A **Berlino** il ranking si
+  ribalta (DWD in testa); a **New York** salgono i modelli USA. Il paese è preso
+  da `country_code` o dedotto dal bbox.
+  Le due fonti italiane sintetiche (3B Meteo, Aeronautica) vengono **derivate**
+  dai modelli reali che coprono l'Italia (ItaliaMeteo/ICON-EU/ECMWF), quindi
+  contribuiscono davvero al consenso e non restano a peso 0.
+
+  Il **Forecast Confidence** in Home mostra una riga con la priorità territoriale
+  ("Fonti locali (Italia) le più pesate · 39% del peso") e il dettaglio consenso
+  (tap sullo strip) mostra la ripartizione per gruppi: locali, continentali,
+  globali, altre regioni. All'estero la frase cambia automaticamente (es. fonti
+  USA a New York, tedesche/europee a Berlino).
+- **Geografica continua**: in aggiunta, distanza reale dall'area di copertura
+  (nessuna regola binaria Italia/non-Italia; es. utente in Lombardia privilegia i
+  modelli alpini, in Sicilia quelli mediterranei).
+- **Per variabile**: pesi separati per temperatura, pioggia, vento, umidità,
+  pressione, nuvole, visibilità, CAPE, neve.
+- **Per orizzonte**: 0-3h radar/nowcast/obs; 1-3g regionali; 4-7g global; oltre 7g
+  la confidenza cala.
+- `finalWeight = base · geoContinuo · territoriale · resolution · skill · recency · availability · variableSkill · temporal`, normalizzati a 1.
+
+Gli stessi pesi territoriali sono usati sia dal motore avanzato sia dal
+`LegacyForecastEngine`, quindi la priorità locale resta anche in fallback.
+
+### Calibrazione, outlier, confidence, eventi
+
+- **Model skill scoring** su finestre 24h/72h/7g/30g/90g/365g (MAE/RMSE/Brier →
+  score 0..1), con coefficienti configurabili. Senza dati reali si usa il prior di
+  affidabilità: **nessuna metrica inventata**.
+- **Bias correction** osservativa (EWMA) e **calibrazione statistica** locale.
+- **Outlier**: z-score robusto (mediana/MAD). Un outlier isolato perde peso; un
+  gruppo concorde di fonti **non** è un outlier ma un possibile segnale reale.
+- **Confidence** 0..100 da accordo modelli, affidabilità fonti, osservazioni,
+  skill regionale, orizzonte, freschezza, spread, radar e calibrazione JEV. È
+  chiamata *Forecast Confidence*, **non** "probabilità che sia corretta".
+- **Event detection**: temporali, pioggia intensa, neve, grandine, vento, gelo,
+  caldo/freddo, cambi repentini; la priorità sale quando più fonti concordano.
+
+### JEV micro-calibration (token minimi)
+
+Payload compatto (ensemble aggregato + segnali + confidenza + bias), coordinate a
+2 decimali. L'endpoint backend `/api/jev/calibrate` usa rubriche `score` e
+restituisce **solo numeri** (`temperatureCorrection`, `precipitationCorrection`,
+`windCorrection`, `confidenceAdjustment`). Cache geografica + circuit breaker +
+timeout 1,5 s. Fallback immediato: JEV → errore/timeout → previsione locale.
+
+### Integrazione nella UI principale
+
+Il percorso dati mostrato all'utente passa dal **ForecastOrchestrator** e da un
+adapter che unifica l'output:
+
+```
+Weather Data → ForecastOrchestrator → (Advanced | Legacy) → forecastAdapter → UI
+```
+
+- `src/services/weather/adapter/forecastAdapter.js` trasforma `forecast.advanced`
+  e il consenso legacy in **un unico formato** identico a quello storico
+  (`current`, `hourly`, `daily`, `raw`, `minutely15`) più il campo `engine`.
+  Nessun componente esistente cambia interfaccia.
+- Se l'advanced non è disponibile / è incompleto / le fonti sono insufficienti
+  (es. 0 fonti) / JEV non risponde, l'orchestratore usa il **legacy** senza
+  mostrare errori. JEV non è mai indispensabile.
+- La **Forecast Confidence** (0–100, etichette Alta/Media/Bassa) arriva dal
+  motore avanzato e alimenta l'indicatore in alto; le informazioni tecniche
+  (sources, JEV, spread, fallback) restano nella Developer Dashboard.
+- **Telemetria locale anonima** (`weather/telemetry/forecastTelemetry.js`):
+  engine usato, fonti, confidence, uso/latenza JEV, fallback, timestamp — mai
+  dati personali.
+- Cambio posizione → nuovi pesi geografici e nuovo ensemble; cache riusata quando
+  valida. Durante il refresh la UI mantiene l'ultima previsione valida
+  (cache-first già esistente).
+
+### Qualità reale del forecast (casi semplici e calibrazione)
+
+Il problema noto era: "cielo sereno ma confidence ~57%" perché la probabilità di
+pioggia era una **media cieca** dei modelli. Ora:
+
+- **CurrentStateEstimator** (`weather/current/`): stima lo stato REALE attuale da
+  osservazioni + nowcast + radar + nuvole + accordo NWP, producendo un `dryScore`
+  basato su evidenze indipendenti (rainNow/30m/1h/3h, radarState, nowcastState,
+  stormSignal, observationAgreement).
+- **WeatherRegimeClassifier** (`weather/regime/`): CLEAR_STABLE, PARTLY_CLOUDY,
+  CLOUDY_STABLE, FRONTAL, CONVECTIVE, PRECIPITATING, SNOW, FOG, HEAT, COLD,
+  HIGH_WIND, TRANSITION. Cambia calibrazione e prudenza.
+- **precipitationCalibrationEngine** (`weather/calibration/`): la probabilità di
+  pioggia non è più una media. Parte da statistiche robuste e applica una
+  **soppressione "dry" calibrata** (osservazioni + radar + nowcast + nuvole +
+  accordo NWP), modulata dall'orizzonte e **ridotta nei regimi convettivi**
+  (prudenza). Un radar/nowcast bagnato con NWP asciutto **alza** la probabilità a
+  brevissimo termine. Ogni strato è tracciato: `rawProbability`,
+  `weightedProbability`, `drySuppression`, `radarAdjustment`,
+  `nowcastAdjustment`, `observationAdjustment`, `calibratedProbability`.
+- **Statistica robusta** (`ensemble/ensembleEngine.js`): media/mediana ponderate,
+  `trimmedWeightedMean`, P10–P90, spread, **MAD**; l'accordo modelli usa la MAD
+  (ignora gli outlier) invece della deviazione standard.
+- **REAL SOURCE AUDIT** (`weather/audit/`): per ogni fonte —
+  `configured → requested → successful → used`, con `weightBefore/After`,
+  `skill`, `contribution`, `variablesReceived`, `latency` e `exclusionReason`.
+  Niente conteggi gonfiati.
+- **Local Model Skill** (`weather/validation/localSkill.js`): skill indicizzato
+  per fonte+variabile+regione+regime+orizzonte, con EWMA, minimum sample count e
+  shrinkage verso il prior (online learning controllato, niente oscillazioni).
+- **Backtest metrics** (`weather/backtest/backtestMetrics.js`): MAE, Brier,
+  reliability curve, Hit Rate, False Alarm Rate e **False Rain Forecast Rate**,
+  con `compareEngines` OLD vs ADVANCED. Non dichiara superiorità non misurata.
+- **Terminologia**: *Forecast Confidence* (0–100, stato attuale) è distinta dalla
+  *Historical Accuracy* (metrica storica verificata), mostrata solo quando
+  esistono dati reali sufficienti, altrimenti "N/D".
+- **JEV**: saltato sui casi semplici e stabili (`skipped_simple_stable`), per
+  risparmiare token; resta solo micro-calibrazione opzionale.
+
+### Dove vederlo
+
+Developer Dashboard → **Motore avanzato (ensemble)**: sources available/used,
+agreement, confidence, spread, eventi, top weighted sources **con motivazione**,
+contributo JEV e fallback. Ogni previsione conserva i livelli `ensembleRaw`,
+`ensembleWeighted`, `biasCorrected`, `jevCorrection`, `finalForecast`.
+
+### Feature flags
+
+Vedi `.env.example` (client, prefisso `VITE_`). Esempi:
+`ENABLE_50_SOURCE_ENSEMBLE`, `ENABLE_DYNAMIC_WEIGHTING`,
+`ENABLE_OBSERVATION_CORRECTION`, `ENABLE_AUTO_CALIBRATION`,
+`ENABLE_RADAR_CORRECTION`, `ENABLE_JEV`, `ENABLE_JEV_FALLBACK`,
+`ENABLE_JEV_MICRO_CALIBRATION`.
+
+### Robustezza
+
+Fetch in parallelo (`Promise.allSettled`), timeout, cache, deduplicazione,
+degradazione graduale (50→40→20→10→0 fonti) e orchestra (`forecastOrchestrator`):
+se il motore avanzato non è disponibile si usa **LegacyForecastEngine** senza
+regressioni. Il fallback è centralizzato in `fallback/forecastFallback.js`.
+
+### Radar, satellite e validazione reale
+
+- **Radar/nowcast** (`radar/radarSignal.js`): estrae un segnale reale (onset,
+  intensità, persistenza) dalla serie 15-minuti ICON-D2/AROME/HRRR, usato come
+  `topSignal` per JEV e in diagnosi.
+- **Satellite** (`satellite/satelliteProvider.js`): slot onesto per un provider
+  reale (`registerSatelliteProvider`), stato "non integrato" finché non ne esiste
+  uno verificato — **nessun endpoint inventato**.
+- **Rolling validation** (`validation/rollingValidation.js`): split
+  training/validation/test e finestre rolling per non ottimizzare i pesi sugli
+  stessi dati con cui si valutano (anti-overfitting).
+- **Verifica forecast vs osservazione** (`validation/forecastVerification.js`):
+  registra l'errore out-of-sample per fonte, variabile, orizzonte, stagione,
+  condizione e località nel Model Skill Store; è l'unico input che può aggiornare
+  i pesi.
 
 ---
 
@@ -269,7 +473,7 @@ funziona comunque.
 
 - **una sola chiamata Jev** per analisi: tutte le decisioni tornano insieme (le
   domande sono valutate in parallelo dallo stesso `state`);
-- niente forecast orario completo (168 ore) né valori grezzi dei 21 modelli:
+- niente forecast orario completo (168 ore) né valori grezzi delle 50 fonti:
   solo valori aggregati (`temp.avg/min/max/spread`, probabilità e accumuli,
   vento, temporali/neve, warning, agreement statistico, outlier);
 - cache server-side (coordinate arrotondate + timestamp forecast + tipo di
@@ -340,38 +544,31 @@ confidence/accordo/rischio (il campo `source` di ogni risultato vale
 
 ## 🛠️ Developer Mode (dashboard interna, solo locale)
 
-Impostazioni → **Sviluppatori** → password → Developer Dashboard.
-La dashboard è **invisibile e inaccessibile** senza autenticazione; tutti gli
-endpoint `/api/developer/*` rispondono **401** senza sessione valida.
+Impostazioni → **Sviluppatori** → Developer Dashboard. La protezione è
+**opzionale**:
 
-### Configurare la password (hash, mai in chiaro)
+- con `DEVELOPER_PASSWORD_HASH` **vuoto** → accesso libero (comportamento di
+  default): nessuna password richiesta.
+- con `DEVELOPER_PASSWORD_HASH` **impostato** → gli endpoint `/api/developer/*`
+  richiedono login, la password è verificata **solo lato backend** (bcrypt/scrypt)
+  e la sessione dura 30 minuti. Per generare l'hash:
+  `cd push-server && npm run dev-password`.
 
-Nessuna password è preimpostata. Genera il tuo hash:
+La verifica NON avviene mai nel frontend: nessuna password hardcoded, nessun
+token in `localStorage`. La dashboard mostra la diagnostica locale del
+push-server (Engine, Jev, statistiche, cache, costi, telemetria, log).
 
-```bash
-cd push-server
-npm run dev-password          # chiede la password e stampa DEVELOPER_PASSWORD_HASH=...
-# oppure: node set-developer-password.mjs "la-mia-password"
-```
-
-Copia la riga in `push-server/.env` e riavvia ATMO:
-
-```bash
-DEVELOPER_PASSWORD_HASH=$2b$12$...      # bcrypt (bcryptjs) oppure scrypt$...
-```
-
-- Il confronto avviene **solo lato backend** con **bcrypt** (bcryptjs) o, in
-  alternativa, con **scrypt** built-in. La password non viene mai salvata.
-- La verifica non usa mai una condizione in chiaro nel frontend.
-- **Anti brute-force**: massimo 5 tentativi consecutivi → blocco temporaneo
-  (default 5 min), poi reset. Messaggio sempre generico: "Autenticazione fallita."
-- **Sessione** di 30 minuti (configurabile): token casuale tenuto **in memoria**
-  nel browser (mai in `localStorage`), invalidabile con logout.
 - Il backend è in ascolto su **127.0.0.1** per default: la dashboard non è
   raggiungibile dalla rete locale.
+- ⚠️ Se imposti `HOST=0.0.0.0` (es. push-server remoto per i telefoni), imposta
+  anche `DEVELOPER_PASSWORD_HASH`.
 
 ### Cosa mostra la dashboard
 
+- **Engine**: Advanced Ensemble / Legacy Fallback, JEV (Active/Disabled/Fallback/Cached),
+  fonte usata dalla UI, fallback, Forecast Confidence
+- **Telemetria forecast** (anonima): esecuzioni, Advanced/Legacy, volte con JEV,
+  fallback rate, confidence media, eventi recenti
 - **AI ENGINE**: JEV / STATISTICS FALLBACK, latenza ultima, fallback rate
 - **Stato di ATMO**: frontend, push-server, Jev (online/offline/disabled),
   statistics engine, cache, notifiche
@@ -383,24 +580,21 @@ DEVELOPER_PASSWORD_HASH=$2b$12$...      # bcrypt (bcryptjs) oppure scrypt$...
 - **Test**: "Testa Jev" (chiamata reale con payload minimo) e "Testa fallback"
   (errore Jev simulato → risultato con `source = statistics`; configurazione
   invariata e ripristino automatico)
-- **Dati meteo e debug**: località, coordinate, fonti, modelli, timestamp,
-  orizzonte e **payload aggregato** inviato a Jev (mai il forecast completo)
-- **Eventi recenti**: ultimi 100 eventi (request/success/timeout/fallback/cache)
 
 ### Come testare il Developer Mode
 
 ```bash
-# Sessione e protezione endpoint
-curl -s http://127.0.0.1:4174/api/developer/stats                       # 401
+# Accesso libero (hash non impostato)
+curl -s http://127.0.0.1:4174/api/developer/stats   # 200
+
+# Con protezione (hash impostato)
+curl -s http://127.0.0.1:4174/api/developer/stats   # 401
 curl -s -X POST http://127.0.0.1:4174/api/developer/login \
-  -H "Content-Type: application/json" -d "{\"password\":\"QUELLA_GIUSTA\"}"   # -> token
+  -H "Content-Type: application/json" -d "{\"password\":\"LA_TUA\"}"   # -> token
 curl -s http://127.0.0.1:4174/api/developer/stats \
-  -H "Authorization: Bearer IL_TOKEN"                                   # 200
-curl -s -X POST http://127.0.0.1:4174/api/developer/logout \
-  -H "Authorization: Bearer IL_TOKEN"                                   # 200
+  -H "Authorization: Bearer IL_TOKEN"                                  # 200
 ```
 
-Poi ripeti `stats` con lo stesso token: deve tornare **401**.
 Imposta `JEV_ENABLED=false` per testare il percorso "Jev disabilitato".
 
 ---

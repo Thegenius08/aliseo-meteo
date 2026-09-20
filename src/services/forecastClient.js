@@ -7,9 +7,15 @@ import {
   fetchMultiModelForecast,
   fetchMinutely15,
   fetchAirQuality,
+  fetchExtendedForecast,
 } from './weatherApi';
 import { processMinutely15Consensus } from './statisticalEngine';
 import { KEYS, readJSON, writeJSON } from './storage.js';
+import { resolveFlags, resolveTuning } from './weather/config/featureFlags.js';
+import { runForecastOrchestrator } from './weather/engine/forecastOrchestrator.js';
+import { adaptForecast } from './weather/adapter/forecastAdapter.js';
+import { recordForecastTelemetry } from './weather/telemetry/forecastTelemetry.js';
+import { modelIds, extendedModelIds } from './weather/sources/weatherSources.js';
 
 const CACHE_TTL_MS = 3 * 60 * 60 * 1000; // 3 ore: oltre è troppo vecchia
 
@@ -69,6 +75,7 @@ export async function loadForecastData(loc) {
   const tz = loc.timezone || 'auto';
   let forecast;
   let stale = false;
+  const coreStartedAt = Date.now();
   try {
     forecast = await resilient(
       () => fetchMultiModelForecast(loc.latitude, loc.longitude, tz),
@@ -81,17 +88,89 @@ export async function loadForecastData(loc) {
     }
     throw err;
   }
+  const coreLatencyMs = Date.now() - coreStartedAt;
 
   // Arricchimenti non bloccanti in parallelo
-  const [minutelyRaw, aqi] = await Promise.all([
-    fetchMinutely15(loc.latitude, loc.longitude, tz).catch(() => null),
-    fetchAirQuality(loc.latitude, loc.longitude, tz).catch(() => null),
+  const flags = resolveFlags();
+  const tuning = resolveTuning();
+  const settled = await Promise.allSettled([
+    fetchMinutely15(loc.latitude, loc.longitude, tz),
+    fetchAirQuality(loc.latitude, loc.longitude, tz),
+    flags.ENABLE_50_SOURCE_ENSEMBLE
+      ? (async () => {
+        const started = Date.now();
+        const raw = await fetchExtendedForecast(loc.latitude, loc.longitude, tz, {
+          forecastDays: tuning.EXTENDED_FORECAST_DAYS,
+          timeoutMs: tuning.EXTENDED_FETCH_TIMEOUT_MS,
+        });
+        return { raw, latencyMs: Date.now() - started };
+      })()
+      : Promise.resolve(null),
   ]);
-  forecast.minutely15 = processMinutely15Consensus(minutelyRaw);
+  const settledValue = (r) => (r && r.status === 'fulfilled' ? r.value : null);
+  const minutelyRaw = settledValue(settled[0]);
+  const aqi = settledValue(settled[1]);
+  const extendedPayload = settledValue(settled[2]);
+  const extendedRaw = extendedPayload?.raw ?? null;
+  const extendedLatencyMs = extendedPayload?.latencyMs ?? null;
+  const minutely15 = processMinutely15Consensus(minutelyRaw);
+
+  // ForecastOrchestrator: decide tra Advanced Ensemble e Legacy.
+  // La UI riceve SEMPRE un unico formato; il motore usato resta nascosto.
+  let advanced = null;
+  let advancedFallback = null;
+  if (flags.ENABLE_50_SOURCE_ENSEMBLE) {
+    try {
+      const result = await runForecastOrchestrator({
+        coreRaw: forecast.raw,
+        extendedRaw,
+        minutelyRaw,
+        location: loc,
+        horizonHours: 72,
+        flags,
+        request: {
+          core: { ids: modelIds(), latencyMs: coreLatencyMs },
+          extended: extendedRaw ? { ids: extendedModelIds(), latencyMs: extendedLatencyMs } : null,
+          minutelyLatencyMs: null,
+        },
+      });
+      if (result.engine === 'advanced' && result.advanced) {
+        advanced = result.advanced;
+      } else {
+        advancedFallback = result.reason || 'legacy';
+      }
+    } catch {
+      advancedFallback = 'error';
+    }
+  } else {
+    advancedFallback = 'advanced_disabled';
+  }
+
+  const unified = adaptForecast({
+    consensus: forecast,
+    advanced,
+    raw: forecast.raw,
+    minutely15,
+    advancedFallback,
+  });
+
+  try {
+    recordForecastTelemetry({
+      engineUsed: unified.engine,
+      sourcesAvailable: advanced?.diagnostics?.sourcesAvailable ?? null,
+      sourcesUsed: advanced?.diagnostics?.sourcesUsed ?? null,
+      confidence: unified.current?.confidence?.score ?? null,
+      jevUsed: Boolean(advanced?.diagnostics?.jev?.applied),
+      jevLatency: advanced?.diagnostics?.jev?.latencyMs ?? null,
+      fallbackUsed: unified.engine !== 'advanced',
+    });
+  } catch {
+    // telemetria best-effort: non deve mai rompere il caricamento
+  }
 
   const updatedAt = Date.now();
-  writeForecastCache(loc, forecast);
-  return { forecast, aqi, updatedAt, stale };
+  writeForecastCache(loc, unified);
+  return { forecast: unified, aqi, updatedAt, stale };
 }
 
 export function formatDataAge(updatedAt) {
