@@ -485,6 +485,7 @@ export async function runAdvancedEnsemble(input = {}) {
         skipped: !jevWanted,
         source: jev.source,
         reason: jevReason,
+        httpStatus: jev.httpStatus ?? null,
         cache: jev.cache ?? null,
         latencyMs: jev.latencyMs ?? null,
         corrections: jev.corrections || null,

@@ -47,7 +47,12 @@ export async function serverCalibrationTransport(payload, meta, { signal } = {})
   } catch {
     body = null;
   }
-  if (!res.ok) throw new JevCalibrationTransportError(body?.reason || 'http_error', `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new JevCalibrationTransportError(body?.reason || 'http_error', `HTTP ${res.status}`);
+    err.status = res.status;
+    err.upstreamStatus = body?.upstreamStatus ?? null;
+    throw err;
+  }
   if (!body?.answers) throw new JevCalibrationTransportError('empty_response', 'risposta vuota');
   return body;
 }
@@ -165,6 +170,12 @@ export async function calibrateWithJev(input = {}, options = {}) {
     return result;
   } catch (err) {
     breaker.onFailure();
-    return { applied: false, source: 'local', reason: err?.code || 'jev_error', latencyMs: now() - started };
+    return {
+      applied: false,
+      source: 'local',
+      reason: err?.code || 'jev_error',
+      latencyMs: now() - started,
+      httpStatus: err?.upstreamStatus ?? err?.status ?? null,
+    };
   }
 }

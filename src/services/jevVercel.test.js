@@ -124,4 +124,18 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     await handler(makeReq('GET', '/api/nope'), res);
     expect(res.statusCode).toBe(404);
   });
+
+  it('POST /api/jev/calibrate con errore upstream 401 -> 502 auth_error (+ status reale)', async () => {
+    global.fetch = vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }));
+    const res = makeRes();
+    await handler(makeReq('POST', '/api/jev/calibrate', {
+      payload: { location: { lat: 1, lon: 2 }, leadHours: 6, ensemble: {}, confidence: 0.8 },
+      meta: { latitude: 1, longitude: 2, forecastTime: '2031-01-01T00:00', analysisType: 'calibration', payloadVersion: 1 },
+    }), res);
+    const body = parse(res);
+    expect(res.statusCode).toBe(502);
+    expect(body.ok).toBe(false);
+    expect(body.reason).toBe('auth_error');
+    expect(body.upstreamStatus).toBe(401);
+  });
 });

@@ -123,8 +123,16 @@ export async function callJev({
     });
 
     if (!res.ok) {
-      const err = new Error(`Jev HTTP ${res.status}`);
-      err.code = res.status === 429 ? 'rate_limit' : res.status >= 500 ? 'server_error' : 'http_error';
+      const status = res.status;
+      const code = status === 429 ? 'rate_limit'
+        : status === 401 || status === 403 ? 'auth_error'
+          : status === 400 || status === 422 ? 'bad_request'
+            : status === 404 ? 'not_found'
+              : status >= 500 ? 'server_error'
+                : 'http_error';
+      const err = new Error(`Jev HTTP ${status}`);
+      err.code = code;
+      err.status = status; // preserva lo status reale per diagnosi/telemetria
       throw err;
     }
     return await res.json();
@@ -140,13 +148,18 @@ export async function callJev({
   }
 }
 
-/** Legge la configurazione Jev dalgi env (Vercel o .env del push-server). */
+/** Legge la configurazione Jev dagli env (Vercel o .env del push-server). */
 export function readJevEnv(env = {}) {
-  const get = (key, fallback = '') => env[key] ?? fallback;
+  // .trim(): valori incollati nella dashboard Vercel possono avere spazi/newline
+  // finali -> un Bearer key con spazio causa 401 (auth_error) da TypeSafe.
+  const get = (key, fallback = '') => {
+    const raw = env[key];
+    return typeof raw === 'string' ? raw.trim() : (raw ?? fallback);
+  };
   return {
     enabled: String(get('JEV_ENABLED', 'true')) !== 'false',
     apiKey: get('JEV_API_KEY', ''),
-    baseUrl: get('JEV_BASE_URL', JEV_DEFAULT_BASE_URL),
+    baseUrl: get('JEV_BASE_URL', JEV_DEFAULT_BASE_URL).replace(/\/+$/, ''),
     model: get('JEV_MODEL', JEV_DEFAULT_MODEL),
     timeoutMs: Number(get('JEV_TIMEOUT_MS', JEV_DEFAULT_TIMEOUT_MS)) || JEV_DEFAULT_TIMEOUT_MS,
   };

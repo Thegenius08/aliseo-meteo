@@ -94,7 +94,8 @@ function developerSystemPayload() {
     jev: jev.enabled ? (available ? 'online' : 'offline') : 'disabled',
     statistics: 'ready',
     cache: 'ready',
-    notifications: 'unconfigured',
+    // Vercel non puo' ospitare il push-server persistente: il backend push NON e' disponibile.
+    pushBackend: 'unsupported',
     backend: 'vercel',
     uptimeSeconds: Math.round((Date.now() - serverStartedAt) / 1000),
     host: 'vercel',
@@ -174,7 +175,7 @@ export async function handleRequest(req, res) {
         const reason = err?.code || 'upstream_error';
         metrics.noteFailure({ reason, latencyMs });
         const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
-        return send(res, status, { ok: false, reason });
+        return send(res, status, { ok: false, reason, upstreamStatus: err?.status ?? null });
       }
     }
 
@@ -206,8 +207,9 @@ export async function handleRequest(req, res) {
         jevBreaker.onFailure();
         const reason = err?.code || 'upstream_error';
         metrics.noteCalibrationFailure({ reason, latencyMs });
+        metrics.log(`Jev calibration ${reason}${Number.isFinite(err?.status) ? ` (${err.status})` : ''}`);
         const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
-        return send(res, status, { ok: false, reason });
+        return send(res, status, { ok: false, reason, upstreamStatus: err?.status ?? null });
       }
     }
 

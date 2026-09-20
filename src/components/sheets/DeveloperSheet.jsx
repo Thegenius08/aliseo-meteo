@@ -27,6 +27,9 @@ import {
   developerLogin,
   developerLogout,
 } from '../../services/developerClient';
+import { pushConfigured, pushSupported, getPushSubscription } from '../../services/pushClient';
+import { getNotificationPermission } from '../../services/weatherAlerts';
+import { deriveNotificationState } from '../../services/notifications';
 
 const nd = (v, suffix = '') => (v === null || v === undefined ? 'N/D' : `${v}${suffix}`);
 const boolLabel = (v) => (v === true ? 'sì' : v === false ? 'no' : 'N/D');
@@ -82,6 +85,26 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [notif, setNotif] = useState({ supported: false, permission: 'default', serverConfigured: false, subscription: false });
+
+  // Stato notifiche lato CLIENT (il backend non puo' conoscere permesso/subscription).
+  useEffect(() => {
+    if (!open) return undefined;
+    let alive = true;
+    (async () => {
+      const supported = pushSupported();
+      const permission = getNotificationPermission();
+      const serverConfigured = pushConfigured();
+      let subscription = false;
+      try {
+        subscription = Boolean(await getPushSubscription());
+      } catch {
+        subscription = false;
+      }
+      if (alive) setNotif({ supported, permission, serverConfigured, subscription });
+    })();
+    return () => { alive = false; };
+  }, [open, tick]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -169,6 +192,13 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
   const breaker = system?.breaker || null;
   const advanced = weatherData?.advanced || null;
   const diag = advanced?.diagnostics || null;
+  const notificationState = deriveNotificationState({
+    pushBackend: system?.pushBackend,
+    supported: notif.supported,
+    permission: notif.permission,
+    serverConfigured: notif.serverConfigured,
+    subscription: notif.subscription,
+  });
   const engineIsAdvanced = weatherData?.engine === 'advanced';
   const engineLabel = weatherData?.engine === 'advanced'
     ? 'Advanced Ensemble'
@@ -251,7 +281,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Regime stability" value={nd(diag?.regimeStability)} />
           <Row label="Dry score" value={nd(diag?.dryAgreement)} />
           <Row label="Historical accuracy" value={diag?.historicalAccuracy != null ? `${diag.historicalAccuracy}%` : 'N/D'} />
-          <Row label="JEV latency" value={ms(diag?.jev?.latencyMs)} />
+          <Row label="JEV forecast latency" value={ms(diag?.jev?.latencyMs)} />
         </Panel>
 
         {/* Telemetria locale (anonima, nessun dato personale) */}
@@ -287,14 +317,17 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         <Panel title="Stato di ATMO">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <StatusPill ok={true} label="Frontend online" />
-            <StatusPill ok={system?.pushServer === 'online'} label={`Push ${system?.pushServer || 'N/D'}`} />
+            <StatusPill ok={system?.pushServer === 'online'} label={`Push server ${system?.pushServer || 'N/D'}`} />
             <StatusPill
               ok={system?.jev === 'online'}
               label={`Jev ${system?.jev === 'disabled' ? 'disabled' : system?.jev || 'N/D'}`}
             />
             <StatusPill ok={true} label="Statistics ready" />
             <StatusPill ok={true} label="Cache ready" />
-            <StatusPill ok={system?.notifications === 'ready'} label={`Notifiche ${system?.notifications || 'N/D'}`} />
+            <StatusPill
+              ok={system?.pushBackend === 'ready'}
+              label={`Push backend ${system?.pushBackend || 'N/D'}`}
+            />
           </div>
           <div className="mt-2">
             <Row label="Uptime" value={system?.uptimeSeconds != null ? `${system.uptimeSeconds} s` : 'N/D'} />
@@ -303,19 +336,37 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           </div>
         </Panel>
 
+        {/* Notifiche: il backend non conosce permesso/subscription (sono lato browser) */}
+        <Panel title="Notifiche">
+          <Row label="Push backend" value={system?.pushBackend || 'N/D'} />
+          <Row label="Browser supportato" value={boolLabel(notif.supported)} />
+          <Row label="Permesso (browser)" value={notif.permission} />
+          <Row label="Server URL configurato" value={boolLabel(notif.serverConfigured)} />
+          <Row label="Subscription" value={notif.subscription ? 'attiva' : 'assente'} />
+          <Row
+            label="Notifiche configurate"
+            value={`${notificationState.configured ? 'sì' : 'no'} — ${notificationState.label}`}
+          />
+          <p className="mt-2 text-[11px] text-slate-400">
+            Su Vercel il push a schermo spento non e&apos; disponibile (serve un server persistente):
+            restano banner in-app e notifiche ad app aperta. Il permesso non concesso o la subscription
+            assente sono stati normali, non errori.
+          </p>
+        </Panel>
+
         {/* JEV */}
         <Panel title="Jev">
           <Row label="Enabled" value={boolLabel(jevStatus?.enabled)} />
           <Row label="API key configurata" value={boolLabel(jevStatus?.configured)} />
-          <Row label="API reachable" value={boolLabel(jevStatus?.available)} />
+          <Row label="API pronta (config, non un ping)" value={boolLabel(jevStatus?.available)} />
           <Row label="Modello" value={jevStatus?.model || 'N/D'} />
           <Row label="Source attuale" value={lastSource || 'N/D'} />
           <Row label="Cache" value={`${jevStatus?.cacheEnabled ? 'attiva' : 'off'} · TTL ${nd(jevStatus?.cacheTtlSeconds, ' s')}`} />
           <Row label="Hit / Miss" value={`${nd(metrics?.cacheHits)} / ${nd(metrics?.cacheMisses)}`} />
-          <Row label="Ultimo successo" value={dateTime(jevStatus?.lastSuccess)} />
-          <Row label="Ultimo errore" value={jevStatus?.lastFailure || 'N/D'} />
-          <Row label="Latenza ultima" value={ms(jevStatus?.lastLatencyMs)} />
-          <Row label="Latenza media" value={ms(metrics?.avgLatencyMs)} />
+          <Row label="Ultimo successo (API Jev)" value={dateTime(jevStatus?.lastSuccess)} />
+          <Row label="Ultimo errore (API Jev)" value={jevStatus?.lastFailure || 'N/D'} />
+          <Row label="JEV API — ultima richiesta" value={ms(jevStatus?.lastLatencyMs)} />
+          <Row label="JEV API — media" value={ms(metrics?.avgLatencyMs)} />
         </Panel>
 
         {/* Circuit breaker */}
@@ -411,10 +462,10 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
                 />
                 <Row label="Satellite" value={diag?.satellite?.available ? 'disponibile' : 'non integrato'} />
                 <Row
-                  label="JEV contribution"
+                  label="JEV contribution (forecast)"
                   value={diag?.jev?.applied
                     ? `applicata (ΔT ${nd(diag.jev.corrections?.temperatureCorrection)}°C, ${ms(diag.jev.latencyMs)})`
-                    : `no${diag?.jev?.reason ? ` (${diag.jev.reason})` : ''}`}
+                    : `no${diag?.jev?.reason ? ` (${diag.jev.reason}${Number.isFinite(diag.jev.httpStatus) ? ` ${diag.jev.httpStatus}` : ''})` : ''}`}
                 />
                 <Row label="Fallback" value={weatherData?.advancedFallback ? `sì (${weatherData.advancedFallback})` : 'no'} />
                 <div className="mt-2">

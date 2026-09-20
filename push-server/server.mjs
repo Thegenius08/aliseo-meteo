@@ -340,7 +340,7 @@ function developerSystemPayload() {
     jev: config.JEV_ENABLED ? (available ? 'online' : 'offline') : 'disabled',
     statistics: 'ready',
     cache: 'ready',
-    notifications: pushEnabled ? 'ready' : 'unconfigured',
+    pushBackend: pushEnabled ? 'ready' : 'unconfigured',
     uptimeSeconds: Math.round((Date.now() - serverStartedAt) / 1000),
     host: config.HOST,
     port: config.PORT,
