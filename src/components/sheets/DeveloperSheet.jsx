@@ -29,26 +29,40 @@ import {
   developerResetMetrics,
   developerStorageTest,
 } from '../../services/developerClient';
+import {
+  auditRowState,
+  radarText,
+  nowcastText,
+  rainText,
+  modelRunTimeText,
+  observationTimeText,
+  forecastSourceText,
+  pushServerText,
+  pushBackendText,
+  jevPillState,
+} from '../../services/developer/diagnosticText';
 import { pushConfigured, pushSupported, getPushSubscription } from '../../services/pushClient';
 import { getNotificationPermission } from '../../services/weatherAlerts';
 import { deriveNotificationState } from '../../services/notifications';
 
-const nd = (v, suffix = '') => (v === null || v === undefined ? 'N/D' : `${v}${suffix}`);
-const boolLabel = (v) => (v === true ? 'sì' : v === false ? 'no' : 'N/D');
-const ms = (v) => (v === null || v === undefined ? 'N/D' : `${v} ms`);
-const pct = (v) => (v === null || v === undefined ? 'N/D' : `${(v * 100).toFixed(2)}%`);
-const dateTime = (v) => (typeof v === 'string' && v ? v.replace('T', ' ').slice(0, 19) : 'N/D');
+const nd = (v, suffix = '') => (v === null || v === undefined ? 'Nessun dato' : `${v}${suffix}`);
+const boolLabel = (v) => (v === true ? 'sì' : v === false ? 'no' : 'Non disponibile');
+const ms = (v) => (v === null || v === undefined ? 'Nessun dato' : `${v} ms`);
+const pct = (v) => (v === null || v === undefined ? 'Nessun dato' : `${(v * 100).toFixed(2)}%`);
+const dateTime = (v) => (typeof v === 'string' && v ? v.replace('T', ' ').slice(0, 19) : 'Nessun dato');
 
-function StatusPill({ ok, label }) {
-  // Tre stati: true = ok (verde), false = errore reale (rosso),
-  // null/undefined = neutro/informativo (grigio, mai rosso per "non configurato").
-  const tone = ok === true
-    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
-    : ok === false
-      ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
-      : 'bg-slate-500/20 text-slate-300 border-slate-400/40';
+function StatusPill({ ok, label, tone }) {
+  // ok: true = verde, false = rosso (errore reale).
+  // tone='warn' = giallo (degradato/attenzione), tone='neutral'/null = grigio.
+  const toneClass = tone === 'warn'
+    ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+    : ok === true
+      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+      : ok === false
+        ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+        : 'bg-slate-500/20 text-slate-300 border-slate-400/40';
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-black uppercase ${tone}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-black uppercase ${toneClass}`}>
       <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
       {label}
     </span>
@@ -252,6 +266,16 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
     : 'Non ancora disponibile';
   const telemetry = getForecastTelemetry();
   const tSummary = telemetrySummary();
+  // Righe audit per sorgente: guidano gli stati semantici (richiesto/fallito/usato).
+  const auditRows = diag?.audit?.rows || [];
+  const auditRow = (id) => auditRows.find((r) => r.sourceId === id) || null;
+  const radarRow = auditRow('radar_rainviewer');
+  const nowcastRow = auditRow('nowcast_minutely15');
+  const obsRow = auditRow('observation_current');
+  const pushSrv = pushServerText(system?.pushServer, system?.backend);
+  const pushBe = pushBackendText(system?.pushBackend);
+  const jevPill = jevPillState(system?.jev);
+  const lastForecastSource = forecastSourceText({ diag, engineIsAdvanced });
 
   return (
     <Sheet
@@ -305,7 +329,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
               Last request: {metrics?.lastLatencyMs != null ? ms(metrics.lastLatencyMs) : 'nessuna richiesta JEV registrata'} · Fallback rate: {metrics?.fallbackRate != null ? pct(metrics.fallbackRate) : 'nessuna richiesta'}
             </p>
           </div>
-          <StatusPill ok={lastSource === 'jev' ? true : lastSource === 'statistics' ? false : null} label={lastSource === 'jev' ? 'online' : lastSource === 'statistics' ? 'fallback' : 'in attesa'} />
+          <StatusPill ok={lastSource === 'jev' ? true : null} tone={lastSource === 'statistics' ? 'warn' : null} label={lastSource === 'jev' ? 'online' : lastSource === 'statistics' ? 'fallback statistico' : 'in attesa'} />
         </section>
 
         {/* ENGINE + JEV: quale motore ha prodotto la previsione mostrata */}
@@ -317,7 +341,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Forecast confidence" value={nd(weatherData?.forecastConfidence, '/100')} />
           <Row label="Sources available" value={nd(diag?.sourcesAvailable)} />
           <Row label="Sources used" value={nd(diag?.sourcesUsed)} />
-          <Row label="Weather regime" value={diag?.regime || 'N/D'} />
+          <Row label="Weather regime" value={diag?.regime || 'Non disponibile'} />
           <Row label="Regime stability" value={nd(diag?.regimeStability)} />
           <Row label="Dry score" value={nd(diag?.dryAgreement)} />
           <Row label="Historical accuracy" value={diag?.historicalAccuracy != null ? `${diag.historicalAccuracy}%` : 'Non disponibile (non calcolata)'} />
@@ -338,7 +362,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto custom-scrollbar">
             {telemetry.slice().reverse().slice(0, 12).map((r, i) => (
               <li key={`${r.timestamp}_${i}`} className="text-[11px] font-mono text-slate-300">
-                {dateTime(r.timestamp)} · {r.engineUsed || 'N/D'} · conf {nd(r.confidence)} ·{' '}
+                {dateTime(r.timestamp)} · {r.engineUsed || 'non registrato'} · conf {nd(r.confidence)} ·{' '}
                 {r.jevUsed ? `JEV ${ms(r.jevLatency)}` : 'no JEV'} · {r.fallbackUsed ? 'fallback' : 'ok'}
               </li>
             ))}
@@ -361,22 +385,22 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         <Panel title="Stato di ATMO">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <StatusPill ok={true} label="Frontend online" />
-            <StatusPill ok={system?.pushServer === 'online' ? true : system?.pushServer === 'offline' ? false : null} label={`Push server ${system?.pushServer === 'unavailable' ? 'non disponibile' : system?.pushServer || 'non ancora disponibile'}`} />
+            <StatusPill ok={pushSrv.tone === 'ok' ? true : pushSrv.tone === 'err' ? false : null} label={`Push server: ${pushSrv.text.toLowerCase()}`} />
             <StatusPill
-              ok={system?.jev === 'online' ? true : system?.jev === 'offline' ? false : null}
-              label={`Jev ${system?.jev || 'non ancora disponibile'}`}
+              ok={jevPill.tone === 'ok' ? true : jevPill.tone === 'err' ? false : null} tone={jevPill.tone === 'warn' ? 'warn' : null}
+              label={jevPill.label}
             />
             <StatusPill ok={true} label="Statistics ready" />
             <StatusPill ok={true} label="Cache ready" />
             <StatusPill
-              ok={system?.pushBackend === 'ready' ? true : system?.pushBackend === 'error' ? false : null}
-              label={`Push backend ${system?.pushBackend === 'unsupported' ? 'non supportato (Vercel)' : system?.pushBackend === 'unconfigured' ? 'non configurato' : system?.pushBackend || 'non ancora disponibile'}`}
+              ok={pushBe.tone === 'ok' ? true : pushBe.tone === 'err' ? false : null}
+              label={`Push backend: ${pushBe.text.toLowerCase()}`}
             />
           </div>
           <div className="mt-2">
-            <Row label="Uptime" value={system?.uptimeSeconds != null ? `${system.uptimeSeconds} s` : 'N/D'} />
-            <Row label="Backend" value={`${system?.host || 'N/D'}:${system?.port || 'N/D'}`} />
-            <Row label="Node" value={system?.node || 'N/D'} />
+            <Row label="Uptime" value={system?.uptimeSeconds != null ? `${system.uptimeSeconds} s` : 'In attesa'} />
+            <Row label="Backend" value={system?.host ? `${system.host}:${system?.port ?? ''}` : 'In attesa'} />
+            <Row label="Node" value={system?.node || 'In attesa'} />
           </div>
         </Panel>
 
@@ -404,8 +428,8 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Enabled" value={boolLabel(jevStatus?.enabled)} />
           <Row label="API key configurata" value={boolLabel(jevStatus?.configured)} />
           <Row label="API pronta (config, non un ping)" value={boolLabel(jevStatus?.available)} />
-          <Row label="Modello" value={jevStatus?.model || 'N/D'} />
-          <Row label="Source attuale" value={lastSource || 'Non ancora disponibile'} />
+          <Row label="Modello" value={jevStatus?.model || 'Non disponibile'} />
+          <Row label="Source ultima previsione" value={lastForecastSource} />
           <Row label="Cache" value={`${jevStatus?.cacheEnabled ? 'attiva' : 'off'} · TTL ${nd(jevStatus?.cacheTtlSeconds, ' s')}`} />
           <Row label="Hit / Miss" value={`${nd(metrics?.cacheHits)} / ${nd(metrics?.cacheMisses)}`} />
           <Row label="Ultimo successo (API Jev)" value={jevStatus?.lastSuccess ? dateTime(jevStatus.lastSuccess) : 'Nessuna richiesta'} />
@@ -416,7 +440,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
 
         {/* Circuit breaker */}
         <Panel title="Circuit breaker">
-          <Row label="Stato" value={breaker?.state || jevStatus?.circuitBreaker || 'N/D'} />
+          <Row label="Stato" value={breaker?.state || jevStatus?.circuitBreaker || 'Non ancora disponibile'} />
           <Row label="Errori consecutivi" value={nd(breaker?.failures)} />
           <Row
             label="Prossimo retry"
@@ -438,7 +462,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Token input (ultima)" value={metrics?.inputTokensLast ?? 'Nessun dato (usage non ricevuto)'} />
           <Row label="Token input (totale)" value={metrics?.inputTokensTotal ?? 'Nessun dato (usage non ricevuto)'} />
           <Row label="Token output (totale)" value={metrics?.outputTokensTotal ?? 'Nessun dato (usage non ricevuto)'} />
-          <Row label="Prezzo" value={metrics?.pricePerMTok != null ? `$${metrics.pricePerMTok}/Mtok` : 'N/D'} />
+          <Row label="Prezzo" value={metrics?.pricePerMTok != null ? `$${metrics.pricePerMTok}/Mtok` : 'Non disponibile'} />
           <Row label="Costo stimato" value={formatUsd(metrics?.estimatedCostUsd)} />
           <Row
             label="Telemetry storage"
@@ -508,7 +532,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
                 {testResult.kind === 'jev' ? 'Test Jev' : testResult.kind === 'storage' ? 'Test storage' : testResult.kind === 'reset' ? 'Reset metriche' : 'Test fallback'}: {testResult.ok ? 'SUCCESSO' : 'ERRORE'}
               </p>
               <p className="mt-1 text-slate-300">
-                source: <strong className="text-white">{testResult.source || 'N/D'}</strong>
+                source: <strong className="text-white">{testResult.source || 'non disponibile'}</strong>
                 {' · '}latenza: <strong className="text-white">{ms(testResult.latencyMs)}</strong>
                 {testResult.reason ? <> · motivo: <strong className="text-white">{testResult.reason}</strong></> : null}
               </p>
@@ -534,10 +558,8 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
                 <Row label="Ensemble spread (°C)" value={nd(diag?.spread)} />
                 <Row label="Eventi rilevati" value={nd(advanced.events?.length)} />
                 <Row label="Bias osservativo (n)" value={nd(Object.keys(diag?.observationBias || {}).length)} />
-                <Row
-                  label="Radar / nowcast"
-                  value={diag?.radar?.available ? `${diag.radar.signal} · ${nd(diag.radar.maxIntensityMm)} mm/15m` : 'N/D'}
-                />
+                <Row label="Radar" value={radarText(diag?.radar, radarRow)} />
+                <Row label="Nowcast" value={nowcastText(diag?.currentState?.nowcastState, nowcastRow)} />
                 <Row label="Satellite" value={diag?.satellite?.available ? 'disponibile' : 'non integrato'} />
                 <Row
                   label="JEV contribution (forecast)"
@@ -607,7 +629,8 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
                     <th className="pr-2">VAL</th>
                     <th className="pr-2">USED</th>
                     <th className="pr-2">WEIGHT</th>
-                    <th>EXCLUSION</th>
+                    <th className="pr-2">EXCLUSION</th>
+                    <th>STATO</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -620,35 +643,40 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
                       <td className="pr-2">{r.valid ? 'y' : 'n'}</td>
                       <td className={`pr-2 ${r.used ? 'text-emerald-300' : 'text-slate-500'}`}>{r.used ? 'y' : 'n'}</td>
                       <td className="pr-2">{r.weightAfter}</td>
-                      <td className="text-amber-200">{r.exclusionReason || ''}</td>
+                      <td className="pr-2 text-amber-200">{r.exclusionReason || ''}</td>
+                      <td className="text-slate-200">{auditRowState(r)}</td>
                     </tr>
                   ))}
                   {(!diag?.audit || diag.audit.rows.length === 0) && (
-                    <tr><td colSpan={8} className="text-slate-500 py-1">Nessun audit disponibile.</td></tr>
+                    <tr><td colSpan={9} className="text-slate-500 py-1">Nessun audit disponibile.</td></tr>
                   )}
                 </tbody>
               </table>
             </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              STATO per riga: Utilizzata · Disponibile, non utilizzata · Non richiesta ·
+              Nessun dato (richiesta senza risposta) · Dato non valido · Errore sorgente.
+            </p>
           </Panel>
 
           {/* Timestamps separati */}
           <Panel title="Timestamps">
             <Row label="Request time" value={dateTime(diag?.timestamps?.requestTime)} />
-            <Row label="Forecast valid time" value={diag?.timestamps?.forecastValidTime || 'N/D'} />
-            <Row label="Model run time" value={diag?.timestamps?.modelRunTime ? dateTime(diag.timestamps.modelRunTime) : 'N/D'} />
-            <Row label="Current observation time" value={diag?.timestamps?.currentObservationTime ? dateTime(diag.timestamps.currentObservationTime) : 'N/D'} />
+            <Row label="Forecast valid time" value={diag?.timestamps?.forecastValidTime || 'Non disponibile'} />
+            <Row label="Model run time" value={modelRunTimeText(diag?.timestamps?.modelRunTime)} />
+            <Row label="Current observation time" value={observationTimeText(diag?.timestamps?.currentObservationTime, obsRow)} />
             <Row label="Data freshness" value={nd(diag?.freshness)} />
             <Row label="nowIndex" value={nd(diag?.nowIndex)} />
           </Panel>
 
           {/* Stato corrente, regime e calibrazione pioggia (debug) */}
           <Panel title="Stato corrente · regime · pioggia">
-            <Row label="Weather regime" value={diag?.regime || 'N/D'} />
-            <Row label="Radar" value={diag?.currentState?.radarState || 'N/D'} />
-            <Row label="Nowcast" value={diag?.currentState?.nowcastState || 'N/D'} />
-            <Row label="Pioggia ora" value={nd(diag?.currentState?.rainNow, ' mm')} />
-            <Row label="Pioggia ultima 1h" value={nd(diag?.currentState?.rainLast1h, ' mm')} />
-            <Row label="Pioggia ultime 3h" value={nd(diag?.currentState?.rainLast3h, ' mm')} />
+            <Row label="Weather regime" value={diag?.regime || 'Non disponibile'} />
+            <Row label="Radar" value={nowcastText(diag?.currentState?.radarState, radarRow)} />
+            <Row label="Nowcast" value={nowcastText(diag?.currentState?.nowcastState, nowcastRow)} />
+            <Row label="Pioggia ora" value={diag?.currentState?.rainNow != null ? `${diag.currentState.rainNow} mm` : 'Nessun dato'} />
+            <Row label="Pioggia ultima 1h" value={rainText(diag?.currentState?.rainLast1h, nowcastRow)} />
+            <Row label="Pioggia ultime 3h" value={rainText(diag?.currentState?.rainLast3h, nowcastRow)} />
             <Row label="Observation agreement" value={nd(diag?.currentState?.observationAgreement)} />
             <Row label="Storm signal" value={boolLabel(diag?.currentState?.stormSignal)} />
             <Row label="P(ensemble grezza)" value={nd(diag?.precipitationDebug0?.rawProbability, '%')} />
@@ -658,17 +686,17 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
             <Row label="Nowcast adj" value={nd(diag?.precipitationDebug0?.nowcastAdjustment)} />
             <Row label="Obs adj" value={nd(diag?.precipitationDebug0?.observationAdjustment)} />
             <Row label="P(calibrata)" value={nd(diag?.precipitationDebug0?.calibratedProbability, '%')} />
-            <Row label="Motivo" value={diag?.precipitationDebug0?.reason || 'N/D'} />
+            <Row label="Motivo" value={diag?.precipitationDebug0?.reason || 'Nessun dettaglio'} />
           </Panel>
 
           {/* Dati meteo e debug (solo aggregati, mai il forecast completo) */}
         <Panel title="Dati meteo e debug">
-          <Row label="Località" value={location?.label || location?.name || 'N/D'} />
-          <Row label="Coordinate" value={location?.latitude != null ? `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}` : 'N/D'} />
-          <Row label="Fonti attive" value={nd(sourceCount)} />
-          <Row label="Models in payload (runtime)" value={nd(diag?.audit?.used)} />
-          <Row label="Forecast valid time" value={diag?.timestamps?.forecastValidTime || 'N/D'} />
-          <Row label="Orizzonte" value={nd(payloadPreview?.forecast_horizon_hours, ' h')} />
+          <Row label="Località" value={location?.label || location?.name || 'Non disponibile'} />
+          <Row label="Coordinate" value={location?.latitude != null ? `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}` : 'Non disponibile'} />
+          <Row label="Fonti attive" value={sourceCount ?? 'Non disponibile'} />
+          <Row label="Models in payload (runtime)" value={diag?.audit?.used ?? 'In attesa'} />
+          <Row label="Forecast valid time" value={diag?.timestamps?.forecastValidTime || 'Non disponibile'} />
+          <Row label="Orizzonte" value={payloadPreview?.forecast_horizon_hours != null ? `${payloadPreview.forecast_horizon_hours} h` : 'Non disponibile'} />
           {payloadPreview && (
             <pre className="mt-2 p-2.5 rounded-xl bg-slate-950/70 border border-white/10 text-[11px] text-slate-300 overflow-x-auto">
               {JSON.stringify(payloadPreview, null, 2)}
