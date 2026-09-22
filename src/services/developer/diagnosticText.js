@@ -89,7 +89,12 @@ export function pushServerCoherent(pushServer, pushBackend, backend) {
     return { text: 'Online', tone: 'ok' };
   }
   if (pushServer === 'online') {
-    return { text: 'Non disponibile (backend non pronto)', tone: 'neutral' };
+    // Su Vercel non esiste un server push persistente: non e' "in attesa",
+    // la funzionalita' non e' disponibile in questa architettura. Neutro, mai errore.
+    return {
+      text: backend === 'vercel' ? 'Non disponibile su Vercel' : 'Non disponibile',
+      tone: 'neutral',
+    };
   }
   return pushServerText(pushServer, backend);
 }

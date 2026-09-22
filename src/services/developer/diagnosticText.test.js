@@ -81,7 +81,7 @@ describe('diagnosticText (stati semantici, nessun valore inventato)', () => {
   it('push coerente: online solo con backend ready, mai verde falso', () => {
     expect(pushServerCoherent('online', 'ready', 'local')).toEqual({ text: 'Online', tone: 'ok' });
     expect(pushServerCoherent('online', 'unsupported', 'vercel'))
-      .toEqual({ text: 'Non disponibile (backend non pronto)', tone: 'neutral' });
+      .toEqual({ text: 'Non disponibile su Vercel', tone: 'neutral' });
     expect(pushServerCoherent('online', null, 'vercel').tone).toBe('neutral');
     expect(pushServerCoherent('unavailable', 'unsupported', 'vercel'))
       .toEqual({ text: 'Non disponibile su Vercel', tone: 'neutral' });
