@@ -119,6 +119,16 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     expect(m.estimatedCostUsd).not.toBeNull();
   });
 
+  it('GET /api/developer/system dichiara push non disponibile (mai online su Vercel)', async () => {
+    const res = makeRes();
+    await handler(makeReq('GET', '/api/developer/system'), res);
+    const body = parse(res);
+    expect(res.statusCode).toBe(200);
+    // Su Vercel non esiste alcun push-server: 'online' sarebbe falso e incoerente.
+    expect(body.pushServer).toBe('unavailable');
+    expect(body.pushBackend).toBe('unsupported');
+  });
+
   it('endpoint sconosciuto -> 404', async () => {
     const res = makeRes();
     await handler(makeReq('GET', '/api/nope'), res);

@@ -40,11 +40,13 @@ const pct = (v) => (v === null || v === undefined ? 'N/D' : `${(v * 100).toFixed
 const dateTime = (v) => (typeof v === 'string' && v ? v.replace('T', ' ').slice(0, 19) : 'N/D');
 
 function StatusPill({ ok, label }) {
+  // Tre stati: true = ok (verde), false = errore reale (rosso),
+  // null/undefined = neutro/informativo (grigio, mai rosso per "non configurato").
   const tone = ok === true
     ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
     : ok === false
       ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
-      : 'bg-amber-500/20 text-amber-200 border-amber-400/40';
+      : 'bg-slate-500/20 text-slate-300 border-slate-400/40';
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-black uppercase ${tone}`}>
       <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -246,8 +248,8 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
   const jevState = diag?.jev
     ? (diag.jev.applied
       ? (diag.jev.cache === 'hit' ? 'Cached' : 'Active')
-      : (diag.jev.reason === 'disabled' ? 'Disabled' : 'Fallback'))
-    : 'N/D';
+      : (diag.jev.skipped ? `Skipped (${diag.jev.reason || 'skip'})` : (diag.jev.reason === 'disabled' ? 'Disabled' : 'Fallback')))
+    : 'Non ancora disponibile';
   const telemetry = getForecastTelemetry();
   const tSummary = telemetrySummary();
 
@@ -300,10 +302,10 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
               {lastSource === 'jev' ? 'JEV' : lastSource === 'statistics' ? 'STATISTICS FALLBACK' : 'IN ATTESA'}
             </p>
             <p className="text-[11px] text-slate-400">
-              Last request: {ms(metrics?.lastLatencyMs)} · Fallback rate: {pct(metrics?.fallbackRate)}
+              Last request: {metrics?.lastLatencyMs != null ? ms(metrics.lastLatencyMs) : 'nessuna richiesta JEV registrata'} · Fallback rate: {metrics?.fallbackRate != null ? pct(metrics.fallbackRate) : 'nessuna richiesta'}
             </p>
           </div>
-          <StatusPill ok={isJevSource} label={lastSource === 'jev' ? 'online' : lastSource === 'statistics' ? 'fallback' : 'n/d'} />
+          <StatusPill ok={lastSource === 'jev' ? true : lastSource === 'statistics' ? false : null} label={lastSource === 'jev' ? 'online' : lastSource === 'statistics' ? 'fallback' : 'in attesa'} />
         </section>
 
         {/* ENGINE + JEV: quale motore ha prodotto la previsione mostrata */}
@@ -318,12 +320,16 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Weather regime" value={diag?.regime || 'N/D'} />
           <Row label="Regime stability" value={nd(diag?.regimeStability)} />
           <Row label="Dry score" value={nd(diag?.dryAgreement)} />
-          <Row label="Historical accuracy" value={diag?.historicalAccuracy != null ? `${diag.historicalAccuracy}%` : 'N/D'} />
-          <Row label="JEV forecast latency" value={ms(diag?.jev?.latencyMs)} />
+          <Row label="Historical accuracy" value={diag?.historicalAccuracy != null ? `${diag.historicalAccuracy}%` : 'Non disponibile (non calcolata)'} />
+          <Row label="JEV forecast latency" value={diag?.jev?.latencyMs != null ? ms(diag.jev.latencyMs) : (diag?.jev?.skipped ? `Nessuna chiamata JEV nell'ultima previsione (${diag.jev.reason || 'skip'})` : 'Nessuna richiesta')} />
         </Panel>
 
         {/* Telemetria locale (anonima, nessun dato personale) */}
         <Panel title="Telemetria forecast">
+          <p className="mb-2 text-[11px] text-slate-400">
+            Esecuzioni del forecast su questo dispositivo. Non coincide con le richieste JEV:
+            JEV viene chiamato solo quando il motore ne ha bisogno (uno skip e&apos; normale).
+          </p>
           <Row label="Esecuzioni registrate" value={nd(tSummary.runs)} />
           <Row label="Advanced / Legacy" value={`${nd(tSummary.advanced)} / ${nd(tSummary.legacy)}`} />
           <Row label="Volte con JEV" value={nd(tSummary.jevUsed)} />
@@ -355,16 +361,16 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         <Panel title="Stato di ATMO">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <StatusPill ok={true} label="Frontend online" />
-            <StatusPill ok={system?.pushServer === 'online'} label={`Push server ${system?.pushServer || 'N/D'}`} />
+            <StatusPill ok={system?.pushServer === 'online' ? true : system?.pushServer === 'offline' ? false : null} label={`Push server ${system?.pushServer === 'unavailable' ? 'non disponibile' : system?.pushServer || 'non ancora disponibile'}`} />
             <StatusPill
-              ok={system?.jev === 'online'}
-              label={`Jev ${system?.jev === 'disabled' ? 'disabled' : system?.jev || 'N/D'}`}
+              ok={system?.jev === 'online' ? true : system?.jev === 'offline' ? false : null}
+              label={`Jev ${system?.jev || 'non ancora disponibile'}`}
             />
             <StatusPill ok={true} label="Statistics ready" />
             <StatusPill ok={true} label="Cache ready" />
             <StatusPill
-              ok={system?.pushBackend === 'ready'}
-              label={`Push backend ${system?.pushBackend || 'N/D'}`}
+              ok={system?.pushBackend === 'ready' ? true : system?.pushBackend === 'error' ? false : null}
+              label={`Push backend ${system?.pushBackend === 'unsupported' ? 'non supportato (Vercel)' : system?.pushBackend === 'unconfigured' ? 'non configurato' : system?.pushBackend || 'non ancora disponibile'}`}
             />
           </div>
           <div className="mt-2">
@@ -376,19 +382,20 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
 
         {/* Notifiche: il backend non conosce permesso/subscription (sono lato browser) */}
         <Panel title="Notifiche">
-          <Row label="Push backend" value={system?.pushBackend || 'N/D'} />
+          <Row label="Push backend" value={system?.pushBackend === 'unsupported' ? 'non supportato (Vercel)' : system?.pushBackend === 'unconfigured' ? 'non configurato' : system?.pushBackend || 'non ancora disponibile'} />
           <Row label="Browser supportato" value={boolLabel(notif.supported)} />
-          <Row label="Permesso (browser)" value={notif.permission} />
-          <Row label="Server URL configurato" value={boolLabel(notif.serverConfigured)} />
-          <Row label="Subscription" value={notif.subscription ? 'attiva' : 'assente'} />
+          <Row label="Permesso (browser)" value={notif.permission === 'default' ? 'non ancora richiesto' : notif.permission === 'denied' ? 'negato (errore: sbloccalo dal browser)' : notif.permission} />
+          <Row label="Server URL configurato" value={notif.serverConfigured ? 'sì' : 'no — backend push non configurato'} />
+          <Row label="Subscription" value={notif.subscription ? 'attiva' : 'non ancora attiva'} />
           <Row
             label="Notifiche configurate"
             value={`${notificationState.configured ? 'sì' : 'no'} — ${notificationState.label}`}
           />
           <p className="mt-2 text-[11px] text-slate-400">
             Su Vercel il push a schermo spento non e&apos; disponibile (serve un server persistente):
-            restano banner in-app e notifiche ad app aperta. Il permesso non concesso o la subscription
-            assente sono stati normali, non errori.
+            restano banner in-app e notifiche ad app aperta. Permesso non richiesto, subscription
+            assente e backend non configurato sono stati normali, non errori: il rosso e&apos;
+            riservato al permesso negato o a errori reali di registrazione.
           </p>
         </Panel>
 
@@ -398,13 +405,13 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="API key configurata" value={boolLabel(jevStatus?.configured)} />
           <Row label="API pronta (config, non un ping)" value={boolLabel(jevStatus?.available)} />
           <Row label="Modello" value={jevStatus?.model || 'N/D'} />
-          <Row label="Source attuale" value={lastSource || 'N/D'} />
+          <Row label="Source attuale" value={lastSource || 'Non ancora disponibile'} />
           <Row label="Cache" value={`${jevStatus?.cacheEnabled ? 'attiva' : 'off'} · TTL ${nd(jevStatus?.cacheTtlSeconds, ' s')}`} />
           <Row label="Hit / Miss" value={`${nd(metrics?.cacheHits)} / ${nd(metrics?.cacheMisses)}`} />
-          <Row label="Ultimo successo (API Jev)" value={dateTime(jevStatus?.lastSuccess)} />
-          <Row label="Ultimo errore (API Jev)" value={jevStatus?.lastFailure || 'N/D'} />
-          <Row label="JEV API — ultima richiesta" value={ms(jevStatus?.lastLatencyMs)} />
-          <Row label="JEV API — media" value={ms(metrics?.avgLatencyMs)} />
+          <Row label="Ultimo successo (API Jev)" value={jevStatus?.lastSuccess ? dateTime(jevStatus.lastSuccess) : 'Nessuna richiesta'} />
+          <Row label="Ultimo errore (API Jev)" value={jevStatus?.lastFailure || 'Nessun errore'} />
+          <Row label="JEV API — ultima richiesta" value={jevStatus?.lastLatencyMs != null ? ms(jevStatus.lastLatencyMs) : 'Nessuna richiesta'} />
+          <Row label="JEV API — media" value={metrics?.avgLatencyMs != null ? ms(metrics.avgLatencyMs) : 'Nessun dato'} />
         </Panel>
 
         {/* Circuit breaker */}
@@ -413,20 +420,24 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Errori consecutivi" value={nd(breaker?.failures)} />
           <Row
             label="Prossimo retry"
-            value={breaker?.retryAt ? dateTime(new Date(breaker.retryAt).toISOString()) : 'N/D'}
+            value={breaker?.retryAt ? dateTime(new Date(breaker.retryAt).toISOString()) : 'Nessun retry programmato'}
           />
         </Panel>
 
         {/* Richieste e costi */}
         <Panel title="Richieste e costi">
+          <p className="mb-2 text-[11px] text-slate-400">
+            Metriche JEV lato backend (condivise tra dispositivi). Lo 0 e&apos; un valore reale;
+            &quot;nessun dato&quot; significa che il backend non ha ancora registrato quell&apos;evento.
+          </p>
           <Row label="Richieste" value={nd(metrics?.requests)} />
           <Row label="Riuscite" value={nd(metrics?.success)} />
           <Row label="Fallite" value={nd(metrics?.failure)} />
           <Row label="Timeout" value={nd(metrics?.timeouts)} />
           <Row label="Fallback usati" value={nd(metrics?.fallbacks)} />
-          <Row label="Token input (ultima)" value={nd(metrics?.inputTokensLast)} />
-          <Row label="Token input (totale)" value={nd(metrics?.inputTokensTotal)} />
-          <Row label="Token output (totale)" value={nd(metrics?.outputTokensTotal)} />
+          <Row label="Token input (ultima)" value={metrics?.inputTokensLast ?? 'Nessun dato (usage non ricevuto)'} />
+          <Row label="Token input (totale)" value={metrics?.inputTokensTotal ?? 'Nessun dato (usage non ricevuto)'} />
+          <Row label="Token output (totale)" value={metrics?.outputTokensTotal ?? 'Nessun dato (usage non ricevuto)'} />
           <Row label="Prezzo" value={metrics?.pricePerMTok != null ? `$${metrics.pricePerMTok}/Mtok` : 'N/D'} />
           <Row label="Costo stimato" value={formatUsd(metrics?.estimatedCostUsd)} />
           <Row

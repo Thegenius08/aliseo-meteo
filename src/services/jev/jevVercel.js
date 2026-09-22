@@ -101,7 +101,9 @@ function developerSystemPayload() {
   const available = jev.enabled && Boolean(jev.apiKey) && breaker.state !== 'open';
   return {
     frontend: 'online',
-    pushServer: 'online',
+    // Su Vercel non esiste alcun push-server: dichiararlo 'online' e' falso e
+    // rende la dashboard incoerente (pill verde + pushBackend unsupported).
+    pushServer: 'unavailable',
     jev: jev.enabled ? (available ? 'online' : 'offline') : 'disabled',
     statistics: 'ready',
     cache: 'ready',

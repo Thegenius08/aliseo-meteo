@@ -33,6 +33,14 @@ describe('deriveNotificationState', () => {
     expect(s.label).toBe('configurate');
   });
 
+  it('caso Vercel: backend unsupported + permesso default -> non configurato, mai errore', () => {
+    const s = deriveNotificationState({ pushBackend: 'unsupported', supported: true, permission: 'default', serverConfigured: false, subscription: false });
+    expect(s.pushBackendUnsupported).toBe(true);
+    expect(s.configured).toBe(false);
+    expect(s.label).toBe('permesso non concesso');
+    expect(s.label).not.toMatch(/errore/i);
+  });
+
   it('browser non supportato', () => {
     const s = deriveNotificationState({ pushBackend: 'unsupported', supported: false, permission: 'denied', subscription: false });
     expect(s.pushBackendUnsupported).toBe(true);
