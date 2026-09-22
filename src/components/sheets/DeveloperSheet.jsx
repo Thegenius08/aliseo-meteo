@@ -37,7 +37,7 @@ import {
   modelRunTimeText,
   observationTimeText,
   forecastSourceText,
-  pushServerText,
+  pushServerCoherent,
   pushBackendText,
   jevPillState,
 } from '../../services/developer/diagnosticText';
@@ -272,7 +272,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
   const radarRow = auditRow('radar_rainviewer');
   const nowcastRow = auditRow('nowcast_minutely15');
   const obsRow = auditRow('observation_current');
-  const pushSrv = pushServerText(system?.pushServer, system?.backend);
+  const pushSrv = pushServerCoherent(system?.pushServer, system?.pushBackend, system?.backend);
   const pushBe = pushBackendText(system?.pushBackend);
   const jevPill = jevPillState(system?.jev);
   const lastForecastSource = forecastSourceText({ diag, engineIsAdvanced });
@@ -351,12 +351,14 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         {/* Telemetria locale (anonima, nessun dato personale) */}
         <Panel title="Telemetria forecast">
           <p className="mb-2 text-[11px] text-slate-400">
-            Esecuzioni del forecast su questo dispositivo. Non coincide con le richieste JEV:
-            JEV viene chiamato solo quando il motore ne ha bisogno (uno skip e&apos; normale).
+            Esecuzioni del forecast su questo dispositivo. &quot;Volte con JEV&quot; conta gli
+            eventi locali e non coincide con le richieste JEV backend: JEV viene chiamato
+            solo quando il motore ne ha bisogno (uno skip e&apos; normale) e il backend
+            conta solo cio&apos; che e&apos; presente nello storage corrente.
           </p>
           <Row label="Esecuzioni registrate" value={nd(tSummary.runs)} />
           <Row label="Advanced / Legacy" value={`${nd(tSummary.advanced)} / ${nd(tSummary.legacy)}`} />
-          <Row label="Volte con JEV" value={nd(tSummary.jevUsed)} />
+          <Row label="Volte con JEV (dispositivo)" value={nd(tSummary.jevUsed)} />
           <Row label="Fallback rate" value={pct(tSummary.fallbackRate)} />
           <Row label="Confidence media" value={nd(tSummary.avgConfidence, '/100')} />
           <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto custom-scrollbar">
@@ -406,7 +408,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
 
         {/* Notifiche: il backend non conosce permesso/subscription (sono lato browser) */}
         <Panel title="Notifiche">
-          <Row label="Push backend" value={system?.pushBackend === 'unsupported' ? 'non supportato (Vercel)' : system?.pushBackend === 'unconfigured' ? 'non configurato' : system?.pushBackend || 'non ancora disponibile'} />
+          <Row label="Push backend" value={pushBe.text} />
           <Row label="Browser supportato" value={boolLabel(notif.supported)} />
           <Row label="Permesso (browser)" value={notif.permission === 'default' ? 'non ancora richiesto' : notif.permission === 'denied' ? 'negato (errore: sbloccalo dal browser)' : notif.permission} />
           <Row label="Server URL configurato" value={notif.serverConfigured ? 'sì' : 'no — backend push non configurato'} />
@@ -451,10 +453,11 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         {/* Richieste e costi */}
         <Panel title="Richieste e costi">
           <p className="mb-2 text-[11px] text-slate-400">
-            Metriche JEV lato backend (condivise tra dispositivi). Lo 0 e&apos; un valore reale;
-            &quot;nessun dato&quot; significa che il backend non ha ancora registrato quell&apos;evento.
+            {metrics?.storage?.configured
+              ? 'Metriche JEV lato backend, storage persistente condiviso tra dispositivi. Lo 0 e\u2019 un valore reale.'
+              : 'Metriche JEV lato backend, memoria locale del serverless corrente: NON condivise tra dispositivi o riavvii. Lo 0 e\u2019 un valore reale dello storage corrente.'}
           </p>
-          <Row label="Richieste" value={nd(metrics?.requests)} />
+          <Row label="Richieste JEV backend (storage corrente)" value={nd(metrics?.requests)} />
           <Row label="Riuscite" value={nd(metrics?.success)} />
           <Row label="Fallite" value={nd(metrics?.failure)} />
           <Row label="Timeout" value={nd(metrics?.timeouts)} />

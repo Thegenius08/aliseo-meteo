@@ -8,6 +8,7 @@ import {
   observationTimeText,
   forecastSourceText,
   pushServerText,
+  pushServerCoherent,
   pushBackendText,
   jevPillState,
 } from './diagnosticText.js';
@@ -29,9 +30,9 @@ describe('diagnosticText (stati semantici, nessun valore inventato)', () => {
     expect(text).not.toMatch(/jev/i);
   });
 
-  it('C) observation_current non richiesta -> Non richiesta', () => {
+  it('C) observation_current non richiesta -> Non richiesto', () => {
     expect(observationTimeText(null, { sourceId: 'observation_current', requested: false }))
-      .toMatch(/Non richiesta/);
+      .toBe('Non richiesto (observation_current non richiesta)');
     expect(observationTimeText('2026-09-22T10:00:00.000Z', null)).toBe('2026-09-22 10:00:00');
   });
 
@@ -44,9 +45,9 @@ describe('diagnosticText (stati semantici, nessun valore inventato)', () => {
 
   it('E) radar non richiesto -> Non richiesto (stato diverso dal fallimento)', () => {
     const row = { sourceId: 'radar_rainviewer', requested: false, valid: false, used: false, exclusionReason: 'not_requested' };
-    expect(auditRowState(row)).toBe('Non richiesta');
+    expect(auditRowState(row)).toBe('Non richiesto');
     expect(radarText({ available: false, signal: 'disabled' }, row)).toBe('Non richiesto');
-    expect(radarText(null, row)).toBe('Non richiesta');
+    expect(radarText(null, row)).toBe('Non richiesto');
     expect(radarText({ available: true, signal: 'no_rain', maxIntensityMm: 0 }, row))
       .toBe('no_rain · 0 mm/15m');
   });
@@ -62,7 +63,7 @@ describe('diagnosticText (stati semantici, nessun valore inventato)', () => {
     expect(rainText(0, null)).toBe('0 mm');
     expect(rainText(0.7, null)).toBe('0.7 mm');
     expect(rainText(null, null)).toBe('Nessun dato');
-    expect(rainText(null, { requested: false })).toBe('Non richiesta');
+    expect(rainText(null, { requested: false })).toBe('Non richiesto');
   });
 
   it('model run time sempre assente -> Non disponibile (mai orario inventato)', () => {
@@ -75,6 +76,15 @@ describe('diagnosticText (stati semantici, nessun valore inventato)', () => {
     expect(auditRowState({ valid: true, used: false, requested: true })).toBe('Disponibile, non utilizzata');
     expect(auditRowState({ requested: true, valid: false, used: false, exclusionReason: 'invalid_data' })).toBe('Dato non valido');
     expect(auditRowState(null)).toBe('Non monitorata');
+  });
+
+  it('push coerente: online solo con backend ready, mai verde falso', () => {
+    expect(pushServerCoherent('online', 'ready', 'local')).toEqual({ text: 'Online', tone: 'ok' });
+    expect(pushServerCoherent('online', 'unsupported', 'vercel'))
+      .toEqual({ text: 'Non disponibile (backend non pronto)', tone: 'neutral' });
+    expect(pushServerCoherent('online', null, 'vercel').tone).toBe('neutral');
+    expect(pushServerCoherent('unavailable', 'unsupported', 'vercel'))
+      .toEqual({ text: 'Non disponibile su Vercel', tone: 'neutral' });
   });
 
   it('pill JEV: offline = warn (degradato), disabled = neutral', () => {
