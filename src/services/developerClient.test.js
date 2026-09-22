@@ -31,6 +31,15 @@ describe('developerClient (contratto endpoint)', () => {
     expect(captured[0].opts.headers['Content-Type']).toBe('application/json');
   });
 
+  it('Testa Jev chiama esattamente POST .../api/developer/test/jev (mai /api/developer/jev/test o /api/jev/test)', async () => {
+    const { developerTestJev } = await import('./developerClient.js');
+    await developerTestJev();
+    expect(captured).toHaveLength(1);
+    expect(captured[0].url.endsWith('/api/developer/test/jev')).toBe(true);
+    expect(captured[0].opts.method).toBe('POST');
+    expect(captured[0].opts.headers['Content-Type']).toBe('application/json');
+  });
+
   it('stesso auth header degli altri endpoint Developer', async () => {
     const mod = await import('./developerClient.js');
     mod.setDeveloperToken('tok-123');
