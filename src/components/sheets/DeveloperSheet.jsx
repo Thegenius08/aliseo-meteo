@@ -536,7 +536,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
               </p>
               <p className="mt-1 text-slate-300">
                 source: <strong className="text-white">{testResult.source || 'non disponibile'}</strong>
-                {' · '}latenza: <strong className="text-white">{ms(testResult.latencyMs)}</strong>
+                {' · '}latenza: <strong className="text-white">{testResult.latencyMs != null ? ms(testResult.latencyMs) : (testResult.kind === 'fallback' ? 'Non applicabile (simulazione)' : 'Nessun dato')}</strong>
                 {testResult.reason ? <> · motivo: <strong className="text-white">{testResult.reason}</strong></> : null}
               </p>
               {testResult.decision && (
