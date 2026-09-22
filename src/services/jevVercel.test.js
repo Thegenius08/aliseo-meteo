@@ -125,6 +125,80 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     expect(res.statusCode).toBe(404);
   });
 
+  it('POST /api/developer/storage/test senza Redis -> not_configured, nessuna chiamata JEV', async () => {
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    const jevCalls = [];
+    global.fetch = vi.fn(async (url) => {
+      jevCalls.push(String(url));
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+    const res = makeRes();
+    await handler(makeReq('POST', '/api/developer/storage/test', {}), res);
+    const body = parse(res);
+    expect(res.statusCode).toBe(200);
+    expect(body.ok).toBe(false);
+    expect(body.reason).toBe('storage_not_configured');
+    // Nessuna chiamata all'upstream JEV: il test storage non consuma token.
+    expect(jevCalls.length).toBe(0);
+    expect(JSON.stringify(body)).not.toMatch(/sk-|Bearer|password/i);
+  });
+
+  it('POST /api/developer/storage/test con Redis (fake) -> write/read/increment/reset ok, nessun JEV', async () => {
+    const data = new Map();
+    const prevFetch = global.fetch;
+    const prevUrl = process.env.KV_REST_API_URL;
+    const prevToken = process.env.KV_REST_API_TOKEN;
+    process.env.KV_REST_API_URL = 'https://fake-kv.upstash.io';
+    process.env.KV_REST_API_TOKEN = 'fake-token';
+    const jevCalls = [];
+    global.fetch = vi.fn(async (url, opts) => {
+      const u = String(url);
+      if (u.startsWith('https://fake-kv.upstash.io/pipeline')) {
+        const commands = JSON.parse(opts.body);
+        const results = commands.map(([cmd, ...args]) => {
+          if (cmd === 'INCRBY') {
+            const next = (Number(data.get(args[0])) || 0) + Number(args[1]);
+            data.set(args[0], String(next));
+            return { result: next };
+          }
+          if (cmd === 'SET') { data.set(args[0], args[1]); return { result: 'OK' }; }
+          if (cmd === 'MGET') return { result: args.map((k) => (data.has(k) ? data.get(k) : null)) };
+          if (cmd === 'DEL') {
+            let n = 0;
+            for (const k of args) if (data.delete(k)) n += 1;
+            return { result: n };
+          }
+          return { error: 'ERR unknown' };
+        });
+        return { ok: true, status: 200, json: async () => results };
+      }
+      jevCalls.push(u);
+      return { ok: true, status: 200, json: async () => validCalibration() };
+    });
+    try {
+      const res = makeRes();
+      await handler(makeReq('POST', '/api/developer/storage/test', {}), res);
+      const body = parse(res);
+      expect(res.statusCode).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.steps).toEqual({ writeRead: true, increment: true, reset: true });
+      expect(jevCalls.length).toBe(0);
+      // Chiave di test cancellata alla fine, telemetria reale mai toccata.
+      expect([...data.keys()].filter((k) => k.includes(':metrics:test:')).length).toBe(0);
+      expect(body.storage.configured).toBe(true);
+      expect(body.storage.available).toBe(true);
+    } finally {
+      global.fetch = prevFetch;
+      if (prevUrl === undefined) delete process.env.KV_REST_API_URL;
+      else process.env.KV_REST_API_URL = prevUrl;
+      if (prevToken === undefined) delete process.env.KV_REST_API_TOKEN;
+      else process.env.KV_REST_API_TOKEN = prevToken;
+    }
+  });
+
   it('POST /api/jev/calibrate con errore upstream 401 -> 502 auth_error (+ status reale)', async () => {
     global.fetch = vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }));
     const res = makeRes();

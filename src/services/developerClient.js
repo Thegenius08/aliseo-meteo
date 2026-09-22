@@ -78,3 +78,5 @@ export const developerSystem = () => request('/api/developer/system');
 export const developerLogs = () => request('/api/developer/logs');
 export const developerTestJev = () => request('/api/developer/test/jev', { method: 'POST', body: {} });
 export const developerTestFallback = () => request('/api/developer/test/fallback', { method: 'POST', body: {} });
+export const developerResetMetrics = () => request('/api/developer/metrics/reset', { method: 'POST', body: {} });
+export const developerStorageTest = () => request('/api/developer/storage/test', { method: 'POST', body: {} });

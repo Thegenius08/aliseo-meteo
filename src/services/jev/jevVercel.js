@@ -11,6 +11,7 @@ import { createJevCircuitBreaker } from './jevCircuitBreaker.js';
 import { parseJevResponse } from './jevSchema.js';
 import { parseJevCalibration } from './jevCalibrationSchema.js';
 import { createDevMetrics } from '../developer/devMetrics.js';
+import { createLazyMetricsStore, createMetricsStore, describeMetricsStoreEnv, TEST_METRICS_PREFIX } from '../developer/metricsStore.js';
 import { createDeveloperAuth, verifyPassword } from '../developer/developerAuth.js';
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../developer/jevCost.js';
 import { deriveStatisticalDecision } from './jevFallback.js';
@@ -22,9 +23,19 @@ const jevBreaker = createJevCircuitBreaker({
   failureThreshold: Number(process.env.JEV_FAILURE_THRESHOLD || 3),
   cooldownMs: Number(process.env.JEV_COOLDOWN_MS || 60000),
 });
+// Store pigro: la risoluzione Redis/memory avviene al primo uso reale e viene
+// ripetuta finche' risulta memory con env nel frattempo configurate (punto 8).
+// Solo telemetria: nessun effetto su forecast, JEV, pesi o cache.
 const metrics = createDevMetrics({
   pricePerMTok: Number(process.env.JEV_PRICE_PER_MTOK || JEV_DEFAULT_PRICE_PER_MTOK),
+  store: createLazyMetricsStore(() => process.env),
 });
+
+// Diagnostica server-side sicura (punto 1): solo booleani, mai URL o token.
+try {
+  const d = describeMetricsStoreEnv(process.env);
+  console.log(`[jev] telemetry storage redisConfigured=${d.configured} redisProvider=${d.provider}`);
+} catch { /* log best effort */ }
 const developerAuth = createDeveloperAuth({
   passwordHash: process.env.DEVELOPER_PASSWORD_HASH || '',
   sessionTtlMs: Number(process.env.DEVELOPER_SESSION_TTL_MS || 30 * 60 * 1000),
@@ -66,9 +77,9 @@ function readAuthToken(req) {
   return m ? m[1].trim() : '';
 }
 
-function jevStatusPayload() {
+async function jevStatusPayload() {
   const breaker = jevBreaker.snapshot();
-  const snap = metrics.snapshot();
+  const snap = await metrics.snapshot();
   const available = jev.enabled && Boolean(jev.apiKey) && breaker.state !== 'open';
   return {
     enabled: jev.enabled,
@@ -143,22 +154,22 @@ export async function handleRequest(req, res) {
     }
 
     if (method === 'GET' && path === '/api/jev/status') {
-      return send(res, 200, { ok: true, ...jevStatusPayload() });
+      return send(res, 200, { ok: true, ...(await jevStatusPayload()) });
     }
 
     if (method === 'POST' && path === '/api/jev/analyze') {
-      if (!jev.enabled) { metrics.noteFallback({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
-      if (!jev.apiKey) { metrics.noteFallback({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
+      if (!jev.enabled) { await metrics.noteFallback({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
+      if (!jev.apiKey) { await metrics.noteFallback({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
       const { payload, meta } = data || {};
       if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') return send(res, 400, { ok: false, reason: 'invalid_request' });
       const key = buildJevCacheKey(meta);
       const cached = jevCache.get(key);
       // Cache HIT: nessuna richiesta API reale -> non incrementa "Richieste".
-      if (cached) { metrics.noteCacheHit(); metrics.log('Cache hit'); return send(res, 200, { ok: true, ...cached }); }
-      metrics.noteRequest();
-      metrics.noteCacheMiss();
-      if (!jevBreaker.canAttempt()) { metrics.noteFallback({ reason: 'circuit_open' }); return send(res, 503, { ok: false, reason: 'circuit_open' }); }
+      if (cached) { await metrics.noteCacheHit(); metrics.log('Cache hit'); return send(res, 200, { ok: true, ...cached }); }
+      await metrics.noteRequest();
+      await metrics.noteCacheMiss();
+      if (!jevBreaker.canAttempt()) { await metrics.noteFallback({ reason: 'circuit_open' }); return send(res, 503, { ok: false, reason: 'circuit_open' }); }
       const started = Date.now();
       try {
         const body = await callTypeSafe(payload, buildJevQuestions());
@@ -166,32 +177,32 @@ export async function handleRequest(req, res) {
         const latencyMs = Date.now() - started;
         jevBreaker.onSuccess();
         jevCache.set(key, body);
-        metrics.noteSuccess({ latencyMs, usage: body?.usage });
+        await metrics.noteSuccess({ latencyMs, usage: body?.usage });
         metrics.log(`Jev success ${latencyMs} ms`);
         return send(res, 200, { ok: true, ...body });
       } catch (err) {
         const latencyMs = Date.now() - started;
         jevBreaker.onFailure();
         const reason = err?.code || 'upstream_error';
-        metrics.noteFailure({ reason, latencyMs });
+        await metrics.noteFailure({ reason, latencyMs });
         const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
         return send(res, status, { ok: false, reason, upstreamStatus: err?.status ?? null });
       }
     }
 
     if (method === 'POST' && path === '/api/jev/calibrate') {
-      if (!jev.enabled) { metrics.noteCalibrationFailure({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
-      if (!jev.apiKey) { metrics.noteCalibrationFailure({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
+      if (!jev.enabled) { await metrics.noteCalibrationFailure({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
+      if (!jev.apiKey) { await metrics.noteCalibrationFailure({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
       const { payload, meta } = data || {};
       if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') return send(res, 400, { ok: false, reason: 'invalid_request' });
       const key = buildJevCacheKey(meta);
       const cached = jevCache.get(key);
       // Cache HIT: nessuna richiesta API reale -> solo hit/miss coerenti.
-      if (cached) { metrics.noteCacheHit(); return send(res, 200, { ok: true, ...cached }); }
-      metrics.noteCalibrationRequest();
-      metrics.noteCacheMiss();
-      if (!jevBreaker.canAttempt()) { metrics.noteCalibrationFailure({ reason: 'circuit_open' }); return send(res, 503, { ok: false, reason: 'circuit_open' }); }
+      if (cached) { await metrics.noteCacheHit(); return send(res, 200, { ok: true, ...cached }); }
+      await metrics.noteCalibrationRequest();
+      await metrics.noteCacheMiss();
+      if (!jevBreaker.canAttempt()) { await metrics.noteCalibrationFailure({ reason: 'circuit_open' }); return send(res, 503, { ok: false, reason: 'circuit_open' }); }
       const started = Date.now();
       try {
         const body = await callTypeSafe(payload, buildJevCalibrationQuestions());
@@ -199,14 +210,14 @@ export async function handleRequest(req, res) {
         const latencyMs = Date.now() - started;
         jevBreaker.onSuccess();
         jevCache.set(key, body);
-        metrics.noteCalibrationSuccess({ latencyMs, usage: body?.usage });
+        await metrics.noteCalibrationSuccess({ latencyMs, usage: body?.usage });
         metrics.log(`Jev calibration success ${latencyMs} ms`);
         return send(res, 200, { ok: true, ...body });
       } catch (err) {
         const latencyMs = Date.now() - started;
         jevBreaker.onFailure();
         const reason = err?.code || 'upstream_error';
-        metrics.noteCalibrationFailure({ reason, latencyMs });
+        await metrics.noteCalibrationFailure({ reason, latencyMs });
         metrics.log(`Jev calibration ${reason}${Number.isFinite(err?.status) ? ` (${err.status})` : ''}`);
         const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
         return send(res, status, { ok: false, reason, upstreamStatus: err?.status ?? null });
@@ -218,8 +229,8 @@ export async function handleRequest(req, res) {
       const data = await readBody(req);
       if (!developerProtectionEnabled()) return send(res, 200, { ok: true, open: true });
       const result = await developerAuth.login(data?.password);
-      if (result.ok) { metrics.noteLogin(true); return send(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds }); }
-      metrics.noteLogin(false);
+      if (result.ok) { await metrics.noteLogin(true); return send(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds }); }
+      await metrics.noteLogin(false);
       if (result.reason === 'locked') { res.setHeader('Retry-After', String(Math.max(1, Math.ceil((result.retryAfterMs || 0) / 1000)))); return send(res, 429, { ok: false, error: 'Autenticazione fallita.' }); }
       return send(res, 401, { ok: false, error: 'Autenticazione fallita.' });
     }
@@ -232,11 +243,11 @@ export async function handleRequest(req, res) {
     }
     if (method === 'GET' && path === '/api/developer/stats') {
       if (!requireDeveloper(req, res)) return;
-      return send(res, 200, { ok: true, jev: jevStatusPayload(), metrics: metrics.snapshot(), developer: developerAuth.snapshot(), developerProtection: developerProtectionEnabled() });
+      return send(res, 200, { ok: true, jev: await jevStatusPayload(), metrics: await metrics.snapshot(), developer: developerAuth.snapshot(), developerProtection: developerProtectionEnabled() });
     }
     if (method === 'GET' && path === '/api/developer/jev') {
       if (!requireDeveloper(req, res)) return;
-      return send(res, 200, { ok: true, ...jevStatusPayload(), metrics: metrics.snapshot() });
+      return send(res, 200, { ok: true, ...(await jevStatusPayload()), metrics: await metrics.snapshot() });
     }
     if (method === 'GET' && path === '/api/developer/system') {
       if (!requireDeveloper(req, res)) return;
@@ -246,27 +257,82 @@ export async function handleRequest(req, res) {
       if (!requireDeveloper(req, res)) return;
       return send(res, 200, { ok: true, events: metrics.getEvents() });
     }
+    if (method === 'POST' && path === '/api/developer/metrics/reset') {
+      // Reset della telemetria condivisa: stessa protezione dell'area Developer.
+      if (!requireDeveloper(req, res)) return;
+      const ok = await metrics.reset();
+      metrics.log(ok ? 'Metriche resettate' : 'Reset metriche fallito (storage)');
+      return send(res, 200, { ok, metrics: await metrics.snapshot() });
+    }
+    if (method === 'POST' && path === '/api/developer/storage/test') {
+      // Test interno dell'adapter (punto 4): verifica la persistenza SENZA usare
+      // JEV (nessuna chiamata TypeSafe, nessun token consumato). Opera SOLO sulla
+      // chiave di test isolata e la cancella alla fine: mai la telemetria reale.
+      if (!requireDeveloper(req, res)) return;
+      const desc = describeMetricsStoreEnv(process.env);
+      const testStore = createMetricsStore(process.env, { prefix: TEST_METRICS_PREFIX });
+      const steps = {};
+      let ok = false;
+      try {
+        if (!testStore.configured) {
+          return send(res, 200, {
+            ok: false,
+            reason: 'storage_not_configured',
+            steps,
+            storage: { provider: desc.provider, configured: false, available: false },
+          });
+        }
+        // Campi reali (requests/lastSource) ma sotto il prefix di test isolato:
+        // la telemetria vera (prefix atmo:dm:) non viene mai toccata.
+        await testStore.apply({ incr: {}, set: { lastSource: 'probe-1' } });
+        const r1 = await testStore.readAll();
+        steps.writeRead = r1?.lastSource === 'probe-1';
+        await testStore.increment({ requests: 1 });
+        await testStore.increment({ requests: 1 });
+        const r2 = await testStore.readAll();
+        steps.increment = Number(r2?.requests) === 2;
+        await testStore.reset();
+        const r3 = await testStore.readAll();
+        steps.reset = r3?.lastSource == null && r3?.requests == null;
+        ok = steps.writeRead === true && steps.increment === true && steps.reset === true;
+        return send(res, 200, {
+          ok,
+          steps,
+          storage: { provider: testStore.kind === 'redis-rest' ? desc.provider : 'memory', configured: true, available: ok },
+        });
+      } catch (err) {
+        return send(res, 200, {
+          ok: false,
+          reason: 'storage_error',
+          detail: err?.message || 'storage_error',
+          steps,
+          storage: { provider: desc.provider, configured: true, available: false },
+        });
+      } finally {
+        try { await testStore.reset(); } catch { /* cleanup best effort */ }
+      }
+    }
     if (method === 'POST' && path === '/api/developer/test/jev') {
       if (!requireDeveloper(req, res)) return;
-      metrics.noteTestJev();
+      await metrics.noteTestJev();
       if (!jev.enabled || !jev.apiKey) return send(res, 200, { ok: false, source: 'statistics', reason: !jev.enabled ? 'disabled' : 'missing_api_key', latencyMs: null });
       const started = Date.now();
       try {
         const body = await callTypeSafe({ test: true, note: 'minimal developer test' }, buildJevQuestions());
         parseJevResponse(body);
         const latencyMs = Date.now() - started;
-        metrics.noteSuccess({ latencyMs, usage: body?.usage });
+        await metrics.noteSuccess({ latencyMs, usage: body?.usage });
         return send(res, 200, { ok: true, source: 'jev', latencyMs, model: body?.model || jev.model, usage: body?.usage || null });
       } catch (err) {
         const latencyMs = Date.now() - started;
         const reason = err?.code || 'upstream_error';
-        metrics.noteFailure({ reason, latencyMs });
+        await metrics.noteFailure({ reason, latencyMs });
         return send(res, 200, { ok: false, source: 'statistics', reason, latencyMs });
       }
     }
     if (method === 'POST' && path === '/api/developer/test/fallback') {
       if (!requireDeveloper(req, res)) return;
-      metrics.noteTestFallback();
+      await metrics.noteTestFallback();
       const decision = deriveStatisticalDecision({
         current: { temperature: 22, windSpeed: 14, windGusts: 30, precipitationProbability: 45, cape: 400, confidence: { score: 82 }, outliers: [], models: { icon_eu: { temperature: 22 }, ecmwf_ifs025: { temperature: 22.4 }, gfs_seamless: { temperature: 21.7 } } },
         hourly: [],

@@ -26,6 +26,8 @@ import {
   developerTestFallback,
   developerLogin,
   developerLogout,
+  developerResetMetrics,
+  developerStorageTest,
 } from '../../services/developerClient';
 import { pushConfigured, pushSupported, getPushSubscription } from '../../services/pushClient';
 import { getNotificationPermission } from '../../services/weatherAlerts';
@@ -184,6 +186,42 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
   const handleLogout = async () => {
     await developerLogout();
     setAuthed(false);
+  };
+
+  const handleStorageTest = async () => {
+    setTestBusy('storage');
+    setTestResult(null);
+    try {
+      const result = await developerStorageTest();
+      const steps = result?.steps || {};
+      const pass = result?.ok === true && steps.writeRead && steps.increment && steps.reset;
+      setTestResult({
+        kind: 'storage',
+        ok: pass,
+        reason: result?.ok === true
+          ? `write→read ${steps.writeRead ? 'ok' : 'KO'} · increment ${steps.increment ? 'ok' : 'KO'} · reset ${steps.reset ? 'ok' : 'KO'}`
+          : (result?.reason || 'storage non disponibile'),
+      });
+    } catch (err) {
+      setTestResult({ kind: 'storage', ok: false, reason: err?.message || 'Errore' });
+    } finally {
+      setTestBusy(null);
+      setTick((t) => t + 1);
+    }
+  };
+
+  const handleResetMetrics = async () => {
+    setTestBusy('reset');
+    setTestResult(null);
+    try {
+      const result = await developerResetMetrics();
+      setTestResult({ kind: 'reset', ok: result?.ok !== false, reason: result?.ok === false ? 'storage non disponibile' : 'telemetria azzerata' });
+    } catch (err) {
+      setTestResult({ kind: 'reset', ok: false, reason: err?.message || 'Errore' });
+    } finally {
+      setTestBusy(null);
+      setTick((t) => t + 1);
+    }
   };
 
   const metrics = stats?.metrics || null;
@@ -391,6 +429,27 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           <Row label="Token output (totale)" value={nd(metrics?.outputTokensTotal)} />
           <Row label="Prezzo" value={metrics?.pricePerMTok != null ? `$${metrics.pricePerMTok}/Mtok` : 'N/D'} />
           <Row label="Costo stimato" value={formatUsd(metrics?.estimatedCostUsd)} />
+          <Row
+            label="Telemetry storage"
+            value={
+              metrics?.storage?.configured
+                ? (metrics.storage.kind === 'redis-rest'
+                  ? (metrics.storage.available ? 'Redis · connected' : 'Redis · configured · unavailable')
+                  : (metrics.storage.available ? `${metrics.storage.kind} · connected` : `${metrics.storage.kind} · configured · unavailable`))
+                : 'Memory · local fallback'
+            }
+          />
+          {metrics?.storage?.error && (
+            <Row label="Errore storage" value={metrics.storage.error} />
+          )}
+          <button
+            type="button"
+            onClick={handleResetMetrics}
+            disabled={testBusy !== null}
+            className="mt-3 px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-100 font-bold text-xs disabled:opacity-50 min-h-[40px]"
+          >
+            {testBusy === 'reset' ? 'Azzeramento…' : 'Azzera metriche JEV'}
+          </button>
         </Panel>
 
         {/* Test */}
@@ -415,6 +474,14 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
             </button>
             <button
               type="button"
+              onClick={handleStorageTest}
+              disabled={testBusy !== null}
+              className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-xs disabled:opacity-50 min-h-[40px]"
+            >
+              {testBusy === 'storage' ? 'Verifico…' : 'Testa storage (no JEV)'}
+            </button>
+            <button
+              type="button"
               onClick={() => setTick((t) => t + 1)}
               className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 min-h-[40px]"
             >
@@ -427,7 +494,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
             <div className={`mt-3 rounded-xl border p-3 text-xs ${testResult.ok ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-rose-400/40 bg-rose-500/10'}`}>
               <p className="flex items-center gap-1.5 font-black text-white">
                 {testResult.ok ? <CheckCircle2 size={14} className="text-emerald-400" /> : <AlertTriangle size={14} className="text-rose-400" />}
-                {testResult.kind === 'jev' ? 'Test Jev' : 'Test fallback'}: {testResult.ok ? 'SUCCESSO' : 'ERRORE'}
+                {testResult.kind === 'jev' ? 'Test Jev' : testResult.kind === 'storage' ? 'Test storage' : testResult.kind === 'reset' ? 'Reset metriche' : 'Test fallback'}: {testResult.ok ? 'SUCCESSO' : 'ERRORE'}
               </p>
               <p className="mt-1 text-slate-300">
                 source: <strong className="text-white">{testResult.source || 'N/D'}</strong>

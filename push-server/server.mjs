@@ -24,6 +24,7 @@ import {
   JEV_DEFAULT_COOLDOWN_MS,
 } from '../src/types/jev.js';
 import { createDevMetrics } from '../src/services/developer/devMetrics.js';
+import { createMetricsStore } from '../src/services/developer/metricsStore.js';
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js';
 import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
@@ -73,6 +74,13 @@ function loadEnv() {
     DEVELOPER_SESSION_TTL_MS: Number(env.DEVELOPER_SESSION_TTL_MS || process.env.DEVELOPER_SESSION_TTL_MS || 30 * 60 * 1000),
     DEVELOPER_MAX_ATTEMPTS: Number(env.DEVELOPER_MAX_ATTEMPTS || process.env.DEVELOPER_MAX_ATTEMPTS || 5),
     DEVELOPER_LOCKOUT_MS: Number(env.DEVELOPER_LOCKOUT_MS || process.env.DEVELOPER_LOCKOUT_MS || 5 * 60 * 1000),
+    // --- Storage metriche Developer condiviso (OPZIONALE in locale) ---
+    // Se assenti -> telemetria in memoria di processo. Su Vercel sono fornite
+    // dall'integrazione KV/Upstash e restano SOLO lato server.
+    KV_REST_API_URL: env.KV_REST_API_URL || process.env.KV_REST_API_URL || '',
+    KV_REST_API_TOKEN: env.KV_REST_API_TOKEN || process.env.KV_REST_API_TOKEN || '',
+    UPSTASH_REDIS_REST_URL: env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL || '',
+    UPSTASH_REDIS_REST_TOKEN: env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '',
   };
 }
 
@@ -93,8 +101,12 @@ const jevBreaker = createJevCircuitBreaker({
   cooldownMs: config.JEV_COOLDOWN_MS,
 });
 
-// --- Metriche/eventi Developer (solo in memoria) ---
-const metrics = createDevMetrics({ pricePerMTok: config.JEV_PRICE_PER_MTOK });
+// --- Metriche/eventi Developer: storage condiviso se configurato, altrimenti
+//     memoria di processo. Gli eventi diagnostici restano in-memory. ---
+const metrics = createDevMetrics({
+  pricePerMTok: config.JEV_PRICE_PER_MTOK,
+  store: createMetricsStore(config),
+});
 const serverStartedAt = Date.now();
 
 // Autenticazione Developer (verifica SOLO lato backend; nessuna password nel frontend).
@@ -191,9 +203,9 @@ function sampleWeatherData() {
   };
 }
 
-function jevStatusPayload() {
+async function jevStatusPayload() {
   const breaker = jevBreaker.snapshot();
-  const snap = metrics.snapshot();
+  const snap = await metrics.snapshot();
   const enabled = config.JEV_ENABLED;
   const configured = Boolean(config.JEV_API_KEY);
   const available = enabled && configured && breaker.state !== 'open';
@@ -219,12 +231,12 @@ function jevStatusPayload() {
 
 async function handleJevAnalyze(req, res) {
   if (!config.JEV_ENABLED) {
-    metrics.noteFallback({ reason: 'disabled' });
+    await metrics.noteFallback({ reason: 'disabled' });
     metrics.log('Jev disabled -> fallback statistics');
     return sendJson(res, 503, { ok: false, reason: 'disabled' });
   }
   if (!config.JEV_API_KEY) {
-    metrics.noteFallback({ reason: 'missing_api_key' });
+    await metrics.noteFallback({ reason: 'missing_api_key' });
     metrics.log('JEV_API_KEY assente -> fallback statistics');
     return sendJson(res, 503, { ok: false, reason: 'missing_api_key' });
   }
@@ -238,16 +250,16 @@ async function handleJevAnalyze(req, res) {
   const key = buildJevCacheKey(meta);
   const cached = jevCache.get(key);
   if (cached) {
-    metrics.noteCacheHit();
+    await metrics.noteCacheHit();
     metrics.log('Cache hit');
     return sendJson(res, 200, { ok: true, ...cached });
   }
   // Cache miss: questa e' una VERA richiesta Jev -> conteggio una sola volta.
-  metrics.noteRequest();
-  metrics.noteCacheMiss();
+  await metrics.noteRequest();
+  await metrics.noteCacheMiss();
 
   if (!jevBreaker.canAttempt()) {
-    metrics.noteFallback({ reason: 'circuit_open' });
+    await metrics.noteFallback({ reason: 'circuit_open' });
     metrics.log('Circuit breaker aperto -> fallback statistics');
     return sendJson(res, 503, { ok: false, reason: 'circuit_open' });
   }
@@ -259,14 +271,14 @@ async function handleJevAnalyze(req, res) {
     const latencyMs = Date.now() - started;
     jevBreaker.onSuccess();
     jevCache.set(key, body);
-    metrics.noteSuccess({ latencyMs, usage: body?.usage });
+    await metrics.noteSuccess({ latencyMs, usage: body?.usage });
     metrics.log(`Jev success ${latencyMs} ms`);
     return sendJson(res, 200, { ok: true, ...body });
   } catch (err) {
     const latencyMs = Date.now() - started;
     jevBreaker.onFailure();
     const reason = err?.code || 'upstream_error';
-    metrics.noteFailure({ reason, latencyMs });
+    await metrics.noteFailure({ reason, latencyMs });
     metrics.log(`Jev ${reason} -> fallback statistics`);
     const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
     return sendJson(res, status, { ok: false, reason });
@@ -276,11 +288,11 @@ async function handleJevAnalyze(req, res) {
 // --- Micro-calibrazione Jev (ultimo livello del motore avanzato) ---
 async function handleJevCalibrate(req, res) {
   if (!config.JEV_ENABLED) {
-    metrics.noteCalibrationFailure({ reason: 'disabled' });
+    await metrics.noteCalibrationFailure({ reason: 'disabled' });
     return sendJson(res, 503, { ok: false, reason: 'disabled' });
   }
   if (!config.JEV_API_KEY) {
-    metrics.noteCalibrationFailure({ reason: 'missing_api_key' });
+    await metrics.noteCalibrationFailure({ reason: 'missing_api_key' });
     return sendJson(res, 503, { ok: false, reason: 'missing_api_key' });
   }
 
@@ -293,16 +305,16 @@ async function handleJevCalibrate(req, res) {
   const key = buildJevCacheKey(meta);
   const cached = jevCache.get(key);
   if (cached) {
-    metrics.noteCacheHit();
+    await metrics.noteCacheHit();
     metrics.log('Calibration cache hit');
     return sendJson(res, 200, { ok: true, ...cached });
   }
   // Cache miss: vera richiesta Jev di calibrazione -> aggiorna telemetria generale.
-  metrics.noteCalibrationRequest();
-  metrics.noteCacheMiss();
+  await metrics.noteCalibrationRequest();
+  await metrics.noteCacheMiss();
 
   if (!jevBreaker.canAttempt()) {
-    metrics.noteCalibrationFailure({ reason: 'circuit_open' });
+    await metrics.noteCalibrationFailure({ reason: 'circuit_open' });
     return sendJson(res, 503, { ok: false, reason: 'circuit_open' });
   }
 
@@ -313,14 +325,14 @@ async function handleJevCalibrate(req, res) {
     const latencyMs = Date.now() - started;
     jevBreaker.onSuccess();
     jevCache.set(key, body);
-    metrics.noteCalibrationSuccess({ latencyMs, usage: body?.usage });
+    await metrics.noteCalibrationSuccess({ latencyMs, usage: body?.usage });
     metrics.log(`Jev calibration success ${latencyMs} ms`);
     return sendJson(res, 200, { ok: true, ...body });
   } catch (err) {
     const latencyMs = Date.now() - started;
     jevBreaker.onFailure();
     const reason = err?.code || 'upstream_error';
-    metrics.noteCalibrationFailure({ reason, latencyMs });
+    await metrics.noteCalibrationFailure({ reason, latencyMs });
     metrics.log(`Jev calibration ${reason} -> solo motore locale`);
     const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
     return sendJson(res, status, { ok: false, reason });
@@ -351,7 +363,7 @@ function developerSystemPayload() {
 }
 
 async function handleDeveloperTestJev(res) {
-  metrics.noteTestJev();
+  await metrics.noteTestJev();
   if (!config.JEV_ENABLED || !config.JEV_API_KEY) {
     const reason = !config.JEV_ENABLED ? 'disabled' : 'missing_api_key';
     metrics.log(`Test Jev: ${reason}`);
@@ -362,7 +374,7 @@ async function handleDeveloperTestJev(res) {
     const body = await callJev({ payload: { test: true, note: 'minimal developer test' }, questions: buildJevQuestions(), apiKey: config.JEV_API_KEY, baseUrl: config.JEV_BASE_URL, model: config.JEV_MODEL, timeoutMs: config.JEV_TIMEOUT_MS });
     parseJevResponse(body);
     const latencyMs = Date.now() - started;
-    metrics.noteSuccess({ latencyMs, usage: body?.usage });
+    await metrics.noteSuccess({ latencyMs, usage: body?.usage });
     metrics.log(`Test Jev: success ${latencyMs} ms`);
     return sendJson(res, 200, {
       ok: true,
@@ -374,14 +386,14 @@ async function handleDeveloperTestJev(res) {
   } catch (err) {
     const latencyMs = Date.now() - started;
     const reason = err?.code || 'upstream_error';
-    metrics.noteFailure({ reason, latencyMs });
+    await metrics.noteFailure({ reason, latencyMs });
     metrics.log(`Test Jev: ${reason} -> fallback statistics`);
     return sendJson(res, 200, { ok: false, source: 'statistics', reason, latencyMs });
   }
 }
 
-function handleDeveloperTestFallback(res) {
-  metrics.noteTestFallback();
+async function handleDeveloperTestFallback(res) {
+  await metrics.noteTestFallback();
   // Errore Jev simulato -> si usa il motore statistico reale. Nessuna
   // configurazione viene modificata: al termine si torna alla modalita' normale.
   const decision = deriveStatisticalDecision(sampleWeatherData());
@@ -607,7 +619,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && req.url === '/api/jev/status') {
-      sendJson(res, 200, { ok: true, ...jevStatusPayload() });
+      sendJson(res, 200, { ok: true, ...(await jevStatusPayload()) });
       return;
     }
 
@@ -629,15 +641,15 @@ const server = http.createServer(async (req, res) => {
       if (!requireDeveloper(req, res)) return;
       sendJson(res, 200, {
         ok: true,
-        jev: jevStatusPayload(),
-        metrics: metrics.snapshot(),
+        jev: await jevStatusPayload(),
+        metrics: await metrics.snapshot(),
         developerProtection: developerProtectionEnabled(),
       });
       return;
     }
     if (req.method === 'GET' && req.url === '/api/developer/jev') {
       if (!requireDeveloper(req, res)) return;
-      sendJson(res, 200, { ok: true, ...jevStatusPayload(), metrics: metrics.snapshot() });
+      sendJson(res, 200, { ok: true, ...(await jevStatusPayload()), metrics: await metrics.snapshot() });
       return;
     }
     if (req.method === 'GET' && req.url === '/api/developer/system') {
@@ -650,6 +662,14 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { ok: true, events: metrics.getEvents() });
       return;
     }
+    if (req.method === 'POST' && req.url === '/api/developer/metrics/reset') {
+      // Reset della telemetria condivisa: stessa protezione dell'area Developer.
+      if (!requireDeveloper(req, res)) return;
+      const ok = await metrics.reset();
+      metrics.log(ok ? 'Metriche resettate' : 'Reset metriche fallito (storage)');
+      sendJson(res, 200, { ok, metrics: await metrics.snapshot() });
+      return;
+    }
     if (req.method === 'POST' && req.url === '/api/developer/test/jev') {
       if (!requireDeveloper(req, res)) return;
       await handleDeveloperTestJev(res);
@@ -657,7 +677,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/api/developer/test/fallback') {
       if (!requireDeveloper(req, res)) return;
-      handleDeveloperTestFallback(res);
+      await handleDeveloperTestFallback(res);
       return;
     }
 
