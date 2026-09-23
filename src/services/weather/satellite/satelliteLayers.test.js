@@ -18,7 +18,7 @@ describe('satelliteLayers (osservazione EUMETSAT, mai dati inventati)', () => {
     const t = eumetTileTemplate();
     expect(t).toContain('{bbox-epsg-3857}');
     expect(t).toContain('{Time}');
-    expect(t).toContain('mtg_fd:rgb_truecolour');
+    expect(t).toContain('mtg_fd:vis06_hrfi');
     expect(t).toContain('width=512');
     expect(t).not.toMatch(/key|token|api_key/i);
     const [u] = eumetTilesForTime('2026-09-23T12:20:00Z');
@@ -46,10 +46,10 @@ describe('satelliteLayers (osservazione EUMETSAT, mai dati inventati)', () => {
     ]);
   });
 
-  it('ibrido giorno/notte: visibile di giorno, infrarosso di notte', () => {
+  it('ibrido giorno/notte: visibile HR di giorno, infrarosso di notte', () => {
     expect(satLayerForDaylight(true)).toBe(SAT_DAY_LAYER);
     expect(satLayerForDaylight(false)).toBe(SAT_NIGHT_LAYER);
-    expect(SAT_DAY_LAYER).toBe('mtg_fd:rgb_truecolour');
+    expect(SAT_DAY_LAYER).toBe('mtg_fd:vis06_hrfi');
     expect(SAT_NIGHT_LAYER).toBe('mtg_fd:ir105_hrfi');
     expect(satModeForDaylight(true)).toBe('day');
     expect(satModeForDaylight(false)).toBe('night');

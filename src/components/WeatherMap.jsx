@@ -1045,7 +1045,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
         <span className="font-black uppercase tracking-wider text-slate-400">Meteo</span>
         {satStatus === 'ok' && satNewest ? (
-          <span title="Nuvole osservate dal satellite MTG (EUMETSAT, infrarosso ~1-2 km, giorno e notte)">
+          <span title="Nuvole osservate dal satellite MTG (EUMETSAT: visibile ~0.5 km di giorno, infrarosso ~2 km di notte)">
             🛰 Nuvole osservate · {satelliteTimestampLine(satNewest, Date.now(), timezone)}
           </span>
         ) : satStatus === 'loading' ? (
@@ -1080,8 +1080,8 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         showForecast={showCloudLayer}
         showWind={activeLayer === 'all' || activeLayer === 'wind'}
         satTimestamp={satNewest ? satelliteTimestampLine(satNewest, Date.now(), timezone) : null}
-        satSource={`${SAT_SOURCE_LABEL} · ${satMode === 'night' ? 'infrarosso' : 'visibile'}`}
-        satResolution="~1-2 km · Europa/Africa"
+        satSource={`${SAT_SOURCE_LABEL} · ${satMode === 'night' ? 'infrarosso' : 'visibile HR'}`}
+        satResolution="~0.5 km giorno · ~2 km notte · Europa/Africa"
         satMode={satMode}
         radarTime={radarTimeLabel}
         windSpeed={current?.windSpeed ?? null}

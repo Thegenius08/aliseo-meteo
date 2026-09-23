@@ -20,9 +20,12 @@
 export const SAT_SOURCE_ID = 'eumetview-mtg-fci';
 export const SAT_SOURCE_LABEL = 'EUMETSAT MTG';
 // Ibrido giorno/notte (stessi istanti, stesso disco Europa/Africa):
-// - giorno: TrueColor RGB, foto reale (bianche = nubi su terreno visibile);
-// - notte: IR 10.5µm (il visibile e' nero), bianco = nubi alte/fredde.
-export const SAT_DAY_LAYER = 'mtg_fd:rgb_truecolour';
+// - giorno: HRV visibile 0.5 km, massimo dettaglio per la forma delle nubi
+//   (grayscale: scuro = superficie, bianco = nubi; verificato via tile);
+// - notte: IR 10.5µm ~2 km (il visibile e' nero), bianco = nubi alte/fredde.
+// Perche' non TrueColor RGB: a parita' di zoom il server WMS ricampiona
+// nearest-neighbor, quindi vince la risoluzione nativa (0.5 km batte 1 km).
+export const SAT_DAY_LAYER = 'mtg_fd:vis06_hrfi';
 export const SAT_NIGHT_LAYER = 'mtg_fd:ir105_hrfi';
 export const SAT_STEP_MIN = 10;
 export const SAT_FRAME_COUNT = 6;

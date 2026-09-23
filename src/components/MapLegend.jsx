@@ -56,7 +56,12 @@ export default function MapLegend({
               gradient="linear-gradient(90deg,#0b1020 0%,#3a4356 45%,#c8cfd8 75%,#ffffff 100%)"
             />
           ) : (
-            <p className="text-[10px] text-slate-300">Colori reali: bianco = nubi, verde/blu = superficie</p>
+            <ScaleRow
+              min="Superficie"
+              max="Nubi"
+              unit="VIS"
+              gradient="linear-gradient(90deg,#2a2f38 0%,#6b7280 45%,#d1d5db 75%,#ffffff 100%)"
+            />
           )}
           <p className="text-[10px] text-slate-500">
             Fonte: {satSource} · osservazione, non previsione{satResolution ? ` · ${satResolution}` : ''}
