@@ -16,7 +16,6 @@ import {
   CloudHail,
   Wind
 } from 'lucide-react';
-import { getWeatherInfo } from '../utils/weatherCodes';
 import { resolveWeatherDisplay } from '../services/weather/display/weatherDisplay';
 
 const ICONS = {
@@ -37,19 +36,19 @@ const ICONS = {
   Wind
 };
 
-// Se `display` (da resolveWeatherDisplay) e' passato, e' l'unica fonte usata:
-// icona, colori e animazione derivano tutti dallo stesso oggetto coerente.
+// UNICA fonte: `resolved` (da resolveWeatherDisplay). Mai mescolare `code` della
+// prop con il display: prima di questa correzione i colori/animazioni venivano
+// sempre dal default code=0 (sole di giorno su ogni icona, glow luna di notte).
 export default function WeatherIcon({ code = 0, isDay = true, size = 32, className = '', animate = true, display = null, time = null, sunrise = null, sunset = null }) {
   const resolved = display || resolveWeatherDisplay({ code, time, sunrise, sunset, fallbackIsDay: isDay });
-  const info = getWeatherInfo(code, resolved.isDay);
   const IconComponent = ICONS[resolved.icon] || (resolved.isDay ? Sun : Moon);
   const isDayResolved = resolved.isDay;
 
-  // Classi di colore e glow in base al tipo di meteo
+  // Classi di colore e glow in base al tipo di meteo (stesso oggetto dell'icona)
   let colorClass = 'text-amber-400';
   let animClass = '';
 
-  switch (info.type) {
+  switch (resolved.condition) {
     case 'clear':
       colorClass = isDayResolved ? 'text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]' : 'text-indigo-300 drop-shadow-[0_0_10px_rgba(165,180,252,0.4)]';
       animClass = animate ? (isDayResolved ? 'animate-spin-slow' : 'animate-pulse-slow') : '';

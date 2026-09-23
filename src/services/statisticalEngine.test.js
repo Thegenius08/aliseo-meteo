@@ -108,6 +108,26 @@ describe('processMultiModelPayload', () => {
     current: { temperature_2m: 11, weather_code: 61, is_day: 1 },
   };
 
+  it('alba/tramonto da chiavi per-modello (risposta models= senza daily.sunrise)', () => {
+    // Con models= espliciti Open-Meteo restituisce SOLO sunrise_<modello>:
+    // senza fallback l'intera UI giorno/notte collassa su "giorno".
+    const raw = {
+      ...payload,
+      daily: {
+        ...payload.daily,
+        sunrise_icon_eu: ['2026-01-01T07:30'],
+        sunset_icon_eu: ['2026-01-01T17:10'],
+        uv_index_max_icon_eu: [2],
+      },
+    };
+    delete raw.daily.sunrise;
+    delete raw.daily.sunset;
+    const out = processMultiModelPayload(raw);
+    expect(out.daily[0].sunrise).toBe('2026-01-01T07:30');
+    expect(out.daily[0].sunset).toBe('2026-01-01T17:10');
+    expect(out.daily[0].uvIndexMax).toBe(2);
+  });
+
   it('produce consenso orario e giornaliero senza crash', () => {
     const out = processMultiModelPayload(payload);
     expect(out.hourly).toHaveLength(2);

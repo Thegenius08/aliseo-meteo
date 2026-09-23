@@ -798,6 +798,23 @@ export function processMultiModelPayload(apiData, options = {}) {
     const confidence = computeConfidenceScore((maxTempStdDev + minTempStdDev) / 2, standardDeviation(rainSumItems.map(r => r.value)), maxTempItems.length);
     const outliers = detectOutliers(maxTempItems, 'temperatura massima');
 
+    // Alba/tramonto: con `models=` espliciti Open-Meteo restituisce SOLO le
+    // chiavi per-modello (`sunrise_<modello>`), mai `daily.sunrise` semplice.
+    // Senza questo fallback l'intera UI giorno/notte collassa su "giorno"
+    // (sole di notte). L'orario solare e' un fatto astronomico, non una
+    // media tra modelli: basta il primo valore valido disponibile.
+    const pickSeries = (prefix) => {
+      const direct = daily[prefix]?.[d];
+      if (direct !== undefined && direct !== null) return direct;
+      for (const key of Object.keys(daily)) {
+        if (key === prefix || key.startsWith(`${prefix}_`)) {
+          const v = daily[key]?.[d];
+          if (v !== undefined && v !== null) return v;
+        }
+      }
+      return undefined;
+    };
+
     dailyConsensus.push({
       time,
       dayIndex: d,
@@ -814,9 +831,9 @@ export function processMultiModelPayload(apiData, options = {}) {
       showersSum: consensusShowerSum,
       snowfallSum: consensusSnowfallSum,
       weatherCode: consensusWeatherCode,
-      sunrise: daily.sunrise?.[d],
-      sunset: daily.sunset?.[d],
-      uvIndexMax: daily.uv_index_max?.[d],
+      sunrise: pickSeries('sunrise'),
+      sunset: pickSeries('sunset'),
+      uvIndexMax: pickSeries('uv_index_max'),
       confidence,
       outliers,
       models: dailyModelDetails
