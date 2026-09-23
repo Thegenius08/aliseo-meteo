@@ -454,6 +454,13 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
 
   // Inizializza MapLibre + OpenFreeMap Liberty (import dinamico: niente WebGL
   // al load del modulo, chunk separato, test jsdom al sicuro).
+  //
+  // Worker OBBLIGATORIO (causa storica della mappa bianca): maplibre-gl v6
+  // carica il worker come file separato risolto da import.meta.url, che nel
+  // bundle Vite non esiste -> "Worker failed to load" -> tile mai parsati ->
+  // mappa bianca con solo marker DOM. I file in public/maplibre/ sono la copia
+  // esatta di node_modules/maplibre-gl/dist (stessa versione del package.json):
+  // ad ogni upgrade di maplibre-gl ricopiarli + alzare CACHE_NAME in sw.js.
   useEffect(() => {
     let dead = false;
     let mapInstance = null;
@@ -462,6 +469,10 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         const ml = await import('maplibre-gl');
         if (dead || !containerRef.current) return;
         mlRef.current = ml;
+        try {
+          const workerUrl = new URL('maplibre/maplibre-gl-worker.mjs', document.baseURI).href;
+          ml.setWorkerUrl(workerUrl);
+        } catch { /* fallback al default del bundler */ }
         mapInstance = new ml.Map({
           container: containerRef.current,
           style: OPENFREEMAP_LIBERTY_STYLE,
@@ -474,6 +485,11 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           trackResize: true,
         });
         mapRef.current = mapInstance;
+        // Errori di style/source/tile in console con prefisso: mai mappa
+        // bianca e silenziosa, la causa resta sempre tracciabile.
+        mapInstance.on('error', (e) => {
+          console.warn('[maplibre]', e?.error?.message || e?.error || e);
+        });
         setMap(mapInstance);
       } catch (err) {
         console.warn('Mappa non inizializzata:', err?.message || err);
