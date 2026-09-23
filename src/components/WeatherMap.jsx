@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
-import L from 'leaflet';
+// CSS MapLibre importato una sola volta in src/index.css.
 import {
   Layers,
   Play,
@@ -10,7 +9,9 @@ import {
   Droplets,
   Maximize2,
   Minimize2,
-  Globe
+  Globe,
+  Plus,
+  Minus,
 } from 'lucide-react';
 import { formatTemp, formatWind, getWindDirection } from '../utils/formatters';
 import {
@@ -20,6 +21,9 @@ import {
   buildCloudRaster,
   isContained,
 } from '../services/cloudField';
+
+// Base cartografica gratuita, senza account né API key.
+const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 
 // Benchmark cities coordinates for multi-model consensus on the map
 const BENCHMARK_CITIES = [
@@ -38,79 +42,18 @@ const BENCHMARK_CITIES = [
   { name: 'Tokyo', lat: 35.6762, lon: 139.6503, temp: 28, confidence: 90 },
 ];
 
-// Zoom NATIVI massimi RainViewer (da documentazione ufficiale: radar solo z0-7).
-// Oltre, Leaflet ingrandisce le tile esistenti (maxNativeZoom) e non chiede MAI
-// z inesistenti al server — quelle risposte sono il testo d'errore in mappa.
-const WEATHER_TILE_NATIVES = {
-  clouds: 7,
-  radar: 7
-};
-
+// Zoom NATIVI massimi RainViewer (radar solo z0-7): oltre, MapLibre ingrandisce
+// le tile esistenti (overzoom) e non chiede MAI z inesistenti al server.
+// Vedi maxzoom delle sorgenti raster sotto.
 const TRANSPARENT_TILE =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 
-/**
- * Controller sicuro per la vista mappa che previene errori di zoom/collisione animazioni
- */
-function SafeMapController({ targetLat, targetLon, targetZoom, triggerId }) {
-  const map = useMap();
-  const prevTriggerRef = useRef(null);
-
-  useEffect(() => {
-    if (!map) return;
-    if (prevTriggerRef.current !== triggerId) {
-      prevTriggerRef.current = triggerId;
-      try {
-        if (!map.isZooming() && !map.isPanning()) {
-          map.setView([targetLat, targetLon], targetZoom, {
-            animate: true,
-            duration: 0.8
-          });
-        }
-      } catch {
-        map.setView([targetLat, targetLon], targetZoom);
-      }
-    }
-  }, [targetLat, targetLon, targetZoom, triggerId, map]);
-
-  return null;
-}
-
-function MapEventsController({ isExpanded, onZoomChange = null, onBusyChange = null }) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-
-    const syncZoom = () => onZoomChange?.(map.getZoom());
-    const beginBusy = () => onBusyChange?.(true);
-    const endBusy = () => {
-      onBusyChange?.(false);
-      syncZoom();
-      map.invalidateSize({ animate: false, pan: false });
-    };
-
-    syncZoom();
-    map.on('zoomstart movestart', beginBusy);
-    map.on('zoomend moveend', endBusy);
-
-    const timers = [60, 180, 360, 700].map((delay) => window.setTimeout(() => {
-      map.invalidateSize({ animate: false, pan: false });
-      syncZoom();
-    }, delay));
-
-    return () => {
-      timers.forEach((timer) => window.clearTimeout(timer));
-      map.off('zoomstart movestart', beginBusy);
-      map.off('zoomend moveend', endBusy);
-    };
-  }, [isExpanded, map, onBusyChange, onZoomChange]);
-
-  return null;
-}
+const RADAR_BASE_OPACITY = 0.78;
+const RADAR_FADE_MS = 450;
 
 /**
- * Canvas Overlay per le Particelle del Vento Fluido
+ * Canvas Overlay per le Particelle del Vento Fluido (screen-space: invariato
+ * rispetto alla versione Leaflet, non dipende dal motore mappa).
  */
 function WindCanvasOverlay({ windSpeed = 14, windDirection = 220, active = true }) {
   const canvasRef = useRef(null);
@@ -245,7 +188,7 @@ function WindCanvasOverlay({ windSpeed = 14, windDirection = 220, active = true 
   return (
     <canvas
       ref={canvasRef}
-      className="absolute inset-0 pointer-events-none z-[450]"
+      className="absolute inset-0 pointer-events-none z-[5]"
       style={{ width: '100%', height: '100%' }}
     />
   );
@@ -291,19 +234,11 @@ async function fetchCloudField(bounds, timezone) {
 }
 
 /**
- * Controller del campo nuvoloso.
- *
- * Strategia anti rate-limit (Open-Meteo limita le richieste al minuto, ed era
- * la causa per cui le nuvole sparivano):
- * 1. se la vista è DENTRO l'area già campionata e il campo è fresco → riuso,
- *    nessuna richiesta (zooming da regione a città è gratis);
- * 2. se la vista è solo in parte dentro → campiono il riquadro che CONGIUNGE
- *    vecchio e nuovo, così il prossimo pan è quasi sempre contenuto;
- * 3. su errore (compreso "limit exceeded") → backoff esponenziale e mantengo
- *    l'ultimo campo valido: le nuvole non spariscono mai per un errore di rete.
+ * Controller del campo nuvoloso (stessa strategia anti rate-limit di prima):
+ * 1. vista dentro l'area campionata e campo fresco → riuso, zero richieste;
+ * 2. backoff esponenziale su errore, mantengo l'ultimo campo valido.
  */
-function CloudFieldController({ timezone, onField }) {
-  const map = useMap();
+function CloudFieldController({ map, timezone, onField }) {
   const cache = useRef({ field: null, at: 0, backoffUntil: 0, failures: 0 });
   const onFieldRef = useRef(onField);
   useEffect(() => {
@@ -315,9 +250,14 @@ function CloudFieldController({ timezone, onField }) {
     let dead = false;
     let timer = null;
 
+    const sizeOf = () => {
+      const el = map.getContainer();
+      return { w: el.clientWidth || 800, h: el.clientHeight || 400 };
+    };
+
     const push = (field) => {
-      const size = map.getSize();
-      onFieldRef.current({ field, map, w: size.x || 800, h: size.y || 400, tick: Date.now() });
+      const { w, h } = sizeOf();
+      onFieldRef.current({ field, map, w, h, tick: Date.now() });
     };
 
     const toBounds = () => {
@@ -335,19 +275,15 @@ function CloudFieldController({ timezone, onField }) {
       const now = Date.now();
       const fresh = now - cache.current.at < 10 * 60 * 1000;
 
-      // 1. Vista già coperta dal campo in memoria: riuso, zero richieste
       if (cache.current.field && fresh && isContained(view, cache.current.field)) {
         push(cache.current.field);
         return;
       }
-      // 2. Backoff attivo dopo un errore: continuo a mostrare l'ultimo campo valido
       if (now < cache.current.backoffUntil) {
         if (cache.current.field) push(cache.current.field);
         return;
       }
 
-      // 3. Campiono un riquadro che ingloba vista attuale + precedente, così i
-      //    pan successivi restano contenuti e non consumano altre richieste
       const target = cache.current.field && fresh
         ? {
             south: Math.min(view.south, cache.current.field.south),
@@ -364,17 +300,15 @@ function CloudFieldController({ timezone, onField }) {
         cache.current = { field, at: Date.now(), backoffUntil: 0, failures: 0 };
         push(field);
       } catch (err) {
-        // Backoff esponenziale: 60s, 120s, 240s… (max 10 minuti)
         cache.current.failures = Math.min(cache.current.failures + 1, 4);
         const wait = Math.min(10 * 60 * 1000, 60000 * 2 ** (cache.current.failures - 1));
         cache.current.backoffUntil = Date.now() + wait;
         console.warn(`Campo nuvoloso non aggiornato (${err?.message || err}); riprovo tra ${Math.round(wait / 1000)}s`);
-        // Non azzero il campo: meglio nuvole un po' vecchie che nessuna nuvola
         if (cache.current.field) push(cache.current.field);
       }
     }
 
-    // Debounce: durante un trascinamento o uno zoom non si scarica nulla
+    // Debounce: durante trascinamento/zoom non si scarica nulla
     const debounced = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(update, 500);
@@ -385,13 +319,19 @@ function CloudFieldController({ timezone, onField }) {
     };
 
     update();
-    map.on('moveend zoomend resize', debounced);
-    map.on('move zoom', reproject);
+    map.on('moveend', debounced);
+    map.on('zoomend', debounced);
+    map.on('resize', debounced);
+    map.on('move', reproject);
+    map.on('zoom', reproject);
     return () => {
       dead = true;
       if (timer) clearTimeout(timer);
-      map.off('moveend zoomend resize', debounced);
-      map.off('move zoom', reproject);
+      map.off('moveend', debounced);
+      map.off('zoomend', debounced);
+      map.off('resize', debounced);
+      map.off('move', reproject);
+      map.off('zoom', reproject);
     };
   }, [map, timezone]);
 
@@ -399,23 +339,16 @@ function CloudFieldController({ timezone, onField }) {
 }
 
 /**
- * Campo nuvoloso continuo su base chiara.
- *
- * Perché un raster interpolato e non dei cerchi: i cerchi lasciano vuoti tra
- * un punto e l'altro (a zoom alto si vedono macchie staccate). Qui il campo
- * viene interpolato bilinearmente in proiezione Mercator, quindi è continuo,
- * allineato alla mappa e visibile a QUALSIASI zoom.
- *
- * Onestà dei dati: niente nuvole finte. Sereno = trasparente, coperto = velo
- * grigio visibile ma leggibile. La tinta distingue nuvole basse (compatte,
- * più scure) da quelle alte (sottili, più chiare) usando i campi reali low/high.
+ * Campo nuvoloso continuo: raster interpolato bilinearmente in proiezione
+ * Mercator (via map.project/unproject), allineato alla vista a qualsiasi zoom.
+ * Onestà dei dati: niente nuvole finte, sereno = trasparente.
  */
-function CloudFieldCanvas({ grid }) {
+function CloudFieldCanvas({ grid, mercator }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !grid?.map || !grid.field) return;
+    if (!canvas || !grid?.map || !grid.field || !mercator) return;
     const { map, w, h } = grid;
     if (!w || !h) return;
 
@@ -427,19 +360,15 @@ function CloudFieldCanvas({ grid }) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Proiezione Mercator: la longitudine è lineare in x, la latitudine NO.
-    // Interpoliamo sulla y di Mercator (non sulla latitudine) altrimenti il
-    // campo scivola rispetto alla mappa. Tollerante: se qualcosa manca, esco
-    // senza rompere nulla (prima un throw qui lasciava la mappa senza nuvole).
     let yTop;
     let yBottom;
     let lonLeft;
     let lonRight;
     try {
-      const tl = map.containerPointToLatLng([0, 0]);
-      const br = map.containerPointToLatLng([w, h]);
-      yTop = L.CRS.EPSG3857.latLngToPoint(tl, 0).y;
-      yBottom = L.CRS.EPSG3857.latLngToPoint(br, 0).y;
+      const tl = map.unproject([0, 0]);
+      const br = map.unproject([w, h]);
+      yTop = mercator.fromLngLat(tl).y;
+      yBottom = mercator.fromLngLat(br).y;
       lonLeft = tl.lng;
       lonRight = br.lng;
     } catch {
@@ -449,11 +378,10 @@ function CloudFieldCanvas({ grid }) {
     const cols = Math.max(2, Math.ceil(w / CLOUD_RASTER_STEP));
     const rows = Math.max(2, Math.ceil(h / CLOUD_RASTER_STEP));
 
-    // latLngAt(i,j): dal pixel del raster alle coordinate geografiche
     const latByRow = new Float32Array(rows);
     for (let j = 0; j < rows; j++) {
       const mercY = yTop + ((yBottom - yTop) * j) / (rows - 1);
-      latByRow[j] = L.CRS.EPSG3857.pointToLatLng(L.point(0, mercY), 0).lat;
+      latByRow[j] = new mercator(0, mercY).toLngLat().lat;
     }
     const latLngAt = (i, j) => ({
       lat: latByRow[j],
@@ -477,101 +405,19 @@ function CloudFieldCanvas({ grid }) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(off, 0, 0, cols, rows, 0, 0, w, h);
-  }, [grid]);
+  }, [grid, mercator]);
 
   return (
     <canvas
       ref={canvasRef}
       className="absolute inset-0 pointer-events-none"
-      // ATTENZIONE allo z-index: Leaflet mette `.leaflet-map-pane` a z-index 400.
-      // Con un valore inferiore (era 350) il canvas finiva DIETRO l'intera mappa:
-      // le nuvole venivano disegnate ma non si vedevano mai. 401 = sopra la mappa,
-      // sotto il canvas del vento (450) e sotto i controlli (1000).
-      style={{ zIndex: 401, width: '100%', height: '100%' }}
+      style={{ zIndex: 4, width: '100%', height: '100%' }}
     />
   );
 }
 
-/**
- * Layer radar imperativo a doppio buffer: due tile layer alternati con dissolvenza
- * incrociata di 450ms a ogni frame — animazione fluida senza stacchi né
- * sfarfallii, e mai uno smonta/rimonta completo.
- */
-function RadarTileLayer({ path }) {
-  const map = useMap();
-  const layersRef = useRef(null);
-  const animRef = useRef(null);
-
-  const BASE_OPACITY = 0.78;
-
-  useEffect(() => {
-    if (!map || !path) return undefined;
-    // Tile 512px: restano nitide quando Leaflet le ingrandisce oltre z7
-    const url = `https://tilecache.rainviewer.com${path}/512/{z}/{x}/{y}/2/1_1.png`;
-    const makeLayer = (opacity) => L.tileLayer(url, {
-      attribution: '&copy; <a href="https://www.rainviewer.com/">RainViewer</a>',
-      opacity,
-      zIndex: 400,
-      minZoom: 1,
-      maxNativeZoom: WEATHER_TILE_NATIVES.radar,
-      maxZoom: 19,
-      tileSize: 512,
-      keepBuffer: 2,
-      updateWhenIdle: true,
-      updateWhenZooming: false,
-      noWrap: true,
-      errorTileUrl: TRANSPARENT_TILE,
-    }).addTo(map);
-
-    if (!layersRef.current) {
-      const front = makeLayer(BASE_OPACITY);
-      const back = makeLayer(0);
-      layersRef.current = { front, back, showingFront: true };
-      return undefined;
-    }
-
-    // Dissolvenza incrociata verso il nuovo frame
-    const { front, back, showingFront } = layersRef.current;
-    const showL = showingFront ? front : back;
-    const hideL = showingFront ? back : front;
-    hideL.setUrl(url);
-    hideL.setOpacity(0);
-    const t0 = performance.now();
-    if (animRef.current) cancelAnimationFrame(animRef.current);
-    const step = (t) => {
-      const k = Math.min(1, (t - t0) / 450);
-      const eased = k * k * (3 - 2 * k); // smoothstep: niente scatti
-      hideL.setOpacity(BASE_OPACITY * eased);
-      showL.setOpacity(BASE_OPACITY * (1 - eased));
-      if (k < 1) {
-        animRef.current = requestAnimationFrame(step);
-      } else {
-        showL.setOpacity(0);
-        layersRef.current.showingFront = !showingFront;
-      }
-    };
-    animRef.current = requestAnimationFrame(step);
-    return undefined;
-  }, [map, path]);
-
-  // Rimozione solo allo smontaggio (cambio agente o della mappa)
-  useEffect(() => {
-    const mapRef = map;
-    return () => {
-      if (animRef.current) cancelAnimationFrame(animRef.current);
-      if (layersRef.current) {
-        try {
-          mapRef?.removeLayer(layersRef.current.front);
-          mapRef?.removeLayer(layersRef.current.back);
-        } catch {
-          // già rimosse
-        }
-        layersRef.current = null;
-      }
-    };
-  }, [map]);
-
-  return null;
+function radarTilesUrl(path) {
+  return `https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`;
 }
 
 export default function WeatherMap({ location, current, unit = 'C', hasPrecip = false, timezone = 'auto' }) {
@@ -580,14 +426,21 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
 
   // Se piove lì, la prima cosa che vedi sono le nubi di pioggia: radar + zoom stretto
   const [targetCoords, setTargetCoords] = useState({ lat, lon, zoom: hasPrecip ? 10 : 8, triggerId: `loc_${lat}_${lon}` });
-  // Default 'all': nuvole E radar insieme. Prima, con pioggia, si apriva solo
-  // il radar e le nuvole sparivano — era uno dei motivi per cui "non si vedono".
+  // Default 'all': nuvole E radar insieme.
   const [activeLayer, setActiveLayer] = useState('all'); // 'all' | 'clouds' | 'radar' | 'wind'
   const [radarFrames, setRadarFrames] = useState([]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
   const [viewScope, setViewScope] = useState('local');
+
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const mlRef = useRef(null);
+  const [map, setMap] = useState(null);
+  const markersRef = useRef([]);
+  const radarStateRef = useRef(null);
+  const triggerRef = useRef(null);
 
   // Aggiorna posizione programmaticamente solo al cambio località
   useEffect(() => {
@@ -599,8 +452,135 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     });
   }, [location?.latitude, location?.longitude]);
 
-  // Carica i frame radar satellitari live da RainViewer (refresh ogni 10 min:
-  // il mosaico si rigenera in continuazione, la mappa non resta mai datata)
+  // Inizializza MapLibre + OpenFreeMap Liberty (import dinamico: niente WebGL
+  // al load del modulo, chunk separato, test jsdom al sicuro).
+  useEffect(() => {
+    let dead = false;
+    let mapInstance = null;
+    (async () => {
+      try {
+        const ml = await import('maplibre-gl');
+        if (dead || !containerRef.current) return;
+        mlRef.current = ml;
+        mapInstance = new ml.Map({
+          container: containerRef.current,
+          style: OPENFREEMAP_LIBERTY_STYLE,
+          center: [lon, lat],
+          zoom: 8,
+          minZoom: 2,
+          maxZoom: 18,
+          attributionControl: { compact: true },
+          renderWorldCopies: false,
+          trackResize: true,
+        });
+        mapRef.current = mapInstance;
+        setMap(mapInstance);
+      } catch (err) {
+        console.warn('Mappa non inizializzata:', err?.message || err);
+      }
+    })();
+    return () => {
+      dead = true;
+      try { mapInstance?.remove(); } catch { /* gia' rimossa */ }
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Resize esplicito su expand/collapse (oltre a trackResize automatico)
+  useEffect(() => {
+    if (!map) return;
+    const id = window.setTimeout(() => {
+      try { map.resize(); } catch { /* ignora */ }
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [map, isExpanded]);
+
+  // Vista sicura: flyTo solo su trigger nuovo (cambio località/scope)
+  useEffect(() => {
+    if (!map || !targetCoords) return;
+    if (triggerRef.current === targetCoords.triggerId) return;
+    triggerRef.current = targetCoords.triggerId;
+    try {
+      map.flyTo({ center: [targetCoords.lon, targetCoords.lat], zoom: targetCoords.zoom, duration: 800 });
+    } catch {
+      try { map.setCenter([targetCoords.lon, targetCoords.lat]); map.setZoom(targetCoords.zoom); } catch { /* ignora */ }
+    }
+  }, [map, targetCoords]);
+
+  // Sorgenti + layer radar a doppio buffer con dissolvenza incrociata.
+  useEffect(() => {
+    if (!map || !mlRef.current) return undefined;
+    const ensure = () => {
+      if (!radarStateRef.current) {
+        const mk = (suffix) => {
+          const srcId = `radar-${suffix}`;
+          if (!map.getSource(srcId)) {
+            map.addSource(srcId, {
+              type: 'raster',
+              tiles: [TRANSPARENT_TILE],
+              tileSize: 256,
+              // Native RainViewer max z7: oltre MapLibre fa overzoom, mai z inesistenti.
+              maxzoom: 7,
+              attribution: '&copy; <a href="https://www.rainviewer.com/">RainViewer</a>',
+            });
+            map.addLayer({
+              id: `radar-layer-${suffix}`,
+              type: 'raster',
+              source: srcId,
+              paint: {
+                'raster-opacity': 0,
+                'raster-opacity-transition': { duration: RADAR_FADE_MS },
+                'raster-fade-duration': 0,
+              },
+            });
+          }
+        };
+        mk('front');
+        mk('back');
+        radarStateRef.current = { showingFront: true };
+      }
+    };
+    const apply = (path) => {
+      ensure();
+      const st = radarStateRef.current;
+      const showId = st.showingFront ? 'front' : 'back';
+      const hideId = st.showingFront ? 'back' : 'front';
+      try {
+        if (path) map.getSource(`radar-${hideId}`)?.setTiles([radarTilesUrl(path)]);
+        map.setPaintProperty(`radar-layer-${hideId}`, 'raster-opacity', path ? RADAR_BASE_OPACITY : 0);
+        map.setPaintProperty(`radar-layer-${showId}`, 'raster-opacity', 0);
+        st.showingFront = !st.showingFront;
+      } catch { /* layer non pronto */ }
+    };
+    if (!map.isStyleLoaded()) {
+      const onLoad = () => apply(radarStateRef.current?.path);
+      map.once('load', onLoad);
+      return () => { try { map.off('load', onLoad); } catch { /* ignora */ } };
+    }
+    apply(radarStateRef.current?.path);
+    return undefined;
+  }, [map]);
+
+  // Frame radar corrente -> dissolvenza verso le nuove tile.
+  // Visibile solo se il layer radar e' attivo e il frame esiste.
+  useEffect(() => {
+    if (!map || !mlRef.current || !radarStateRef.current) return;
+    const path = radarFrames[frameIndex]?.path || null;
+    const visible = (activeLayer === 'all' || activeLayer === 'radar') && !!path;
+    radarStateRef.current.path = path;
+    const st = radarStateRef.current;
+    const hideId = st.showingFront ? 'back' : 'front';
+    const showId = st.showingFront ? 'front' : 'back';
+    try {
+      if (path) map.getSource(`radar-${hideId}`)?.setTiles([radarTilesUrl(path)]);
+      map.setPaintProperty(`radar-layer-${hideId}`, 'raster-opacity', visible ? RADAR_BASE_OPACITY : 0);
+      map.setPaintProperty(`radar-layer-${showId}`, 'raster-opacity', 0);
+      st.showingFront = !st.showingFront;
+    } catch { /* layer non pronto */ }
+  }, [map, radarFrames, frameIndex, activeLayer]);
+
+  // Carica i frame radar satellitari live da RainViewer (refresh ogni 10 min)
   useEffect(() => {
     let mounted = true;
     async function loadRadar(keepPosition = false) {
@@ -612,15 +592,11 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           if (data.radar && data.radar.past) {
             const frames = [...data.radar.past, ...(data.radar.nowcast || [])];
             setRadarFrames((prev) => {
-              // Evita reset dell'animazione se i frame sono gli stessi
               if (prev.length === frames.length && prev[0]?.path === frames[0]?.path) return prev;
               return frames;
             });
             if (!keepPosition) setFrameIndex(frames.length - 1);
           }
-          // Nota: RainViewer espone `satellite.infrared`, ma al momento è VUOTO
-          // (verificato: 0 frame). Il layer nuvole non dipende più da lui:
-          // usa il campo reale Open-Meteo, sempre disponibile.
         }
       } catch (err) {
         console.warn('Radar info:', err);
@@ -647,8 +623,8 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   const [cloudField, setCloudField] = useState(null);
   const handleCloudField = useCallback((f) => setCloudField(f), []);
 
-  // Temperature LIVE dei pin: una sola chiamata multi-coordinate (niente 13 fetch),
-  // refresh ogni 10 minuti insieme al radar — mai più numeri finti e datati
+  // Temperature LIVE dei pin: una sola chiamata multi-coordinate, refresh ogni
+  // 10 minuti insieme al radar — mai più numeri finti e datati
   const [benchLive, setBenchLive] = useState([]);
   useEffect(() => {
     let on = true;
@@ -681,6 +657,56 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     };
   }, []);
 
+  // Marker MapLibre: pin utente + città benchmark (ricostruiti ai cambi dati)
+  useEffect(() => {
+    if (!map || !mlRef.current) return undefined;
+    const ml = mlRef.current;
+    const created = [];
+    try {
+      const userEl = document.createElement('div');
+      userEl.innerHTML = `
+        <div class="relative flex items-center justify-center">
+          <div class="absolute w-10 h-10 rounded-full bg-sky-400/30 animate-ping"></div>
+          <div class="relative px-3 py-1.5 bg-slate-900/90 text-sky-300 border border-sky-400/90 rounded-full font-black text-xs shadow-2xl flex items-center space-x-1.5">
+            <span class="text-amber-400">📍</span>
+            <span>${location?.name || 'Zona'}: ${formatTemp(current?.temperature, unit)}</span>
+          </div>
+        </div>`;
+      const userPopup = new ml.Popup({ offset: 18 }).setHTML(
+        `<div style="font-family:sans-serif"><strong style="font-size:13px">${location?.name || ''}</strong><br/>` +
+        `<span style="font-size:12px">Consenso 50 Fonti: <strong>${formatTemp(current?.temperature, unit)}</strong></span><br/>` +
+        `<span style="font-size:11px;color:#059669">Accordo: ${current?.confidence?.score || 95}%</span></div>`
+      );
+      created.push(new ml.Marker({ element: userEl, anchor: 'center' }).setLngLat([lon, lat]).setPopup(userPopup).addTo(map));
+
+      if (activeLayer === 'all' || viewScope !== 'local') {
+        BENCHMARK_CITIES.forEach((c, i) => {
+          const live = benchLive[i];
+          const shownTemp = live?.temp ?? c.temp;
+          const el = document.createElement('div');
+          el.innerHTML = `
+            <div class="px-2 py-0.5 rounded-lg bg-slate-900/90 text-white border border-white/20 font-bold text-[10px] shadow-lg flex items-center space-x-1 whitespace-nowrap">
+              ${live ? '<span style="display:inline-block;width:6px;height:6px;border-radius:9999px;background:#34d399"></span>' : ''}
+              <span>${c.name}</span>
+              <span style="color:#7dd3fc;font-weight:900">${shownTemp}°</span>
+            </div>`;
+          const popup = new ml.Popup({ offset: 12 }).setHTML(
+            `<div style="font-family:sans-serif;font-size:12px"><strong>${c.name}</strong>: ${shownTemp}°C<br/>` +
+            `<span style="font-size:10px;color:#059669;font-weight:600">${live ? '● Dato live' : 'Ultimo valore noto'}</span></div>`
+          );
+          created.push(new ml.Marker({ element: el, anchor: 'center' }).setLngLat([c.lon, c.lat]).setPopup(popup).addTo(map));
+        });
+      }
+    } catch { /* mappa non pronta */ }
+    markersRef.current = created;
+    return () => {
+      for (const m of created) {
+        try { m.remove(); } catch { /* gia' rimosso */ }
+      }
+      markersRef.current = [];
+    };
+  }, [map, lat, lon, location?.name, current?.temperature, current?.confidence?.score, unit, benchLive, activeLayer, viewScope]);
+
   // Switcher rapido preset vista
   const handleScopeChange = (scope) => {
     setViewScope(scope);
@@ -693,27 +719,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     }
   };
 
-  const activeRadarPath = radarFrames[frameIndex]?.path;
-  // I layer restano sempre montati: con maxNativeZoom Leaflet ingrandisce le tile
-  // esistenti invece di sparire o di chiedere zoom inesistenti al server.
   const showCloudLayer = activeLayer === 'all' || activeLayer === 'clouds';
-  const showRadarLayer = (activeLayer === 'all' || activeLayer === 'radar') && !!activeRadarPath;
-
-  // Icona Pin Principale
-  const userPinIcon = L.divIcon({
-    className: 'custom-weather-pin',
-    html: `
-      <div class="relative flex items-center justify-center">
-        <div class="absolute w-10 h-10 rounded-full bg-sky-400/30 animate-ping"></div>
-        <div class="relative px-3 py-1.5 bg-slate-900/90 text-sky-300 border border-sky-400/90 rounded-full font-black text-xs shadow-2xl flex items-center space-x-1.5 backdrop-blur-md">
-          <span class="text-amber-400">📍</span>
-          <span>${location?.name || 'Zona'}: ${formatTemp(current?.temperature, unit)}</span>
-        </div>
-      </div>
-    `,
-    iconSize: [130, 45],
-    iconAnchor: [65, 22]
-  });
 
   return (
     <div className={`liquid-glass p-3.5 sm:p-5 md:p-7 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 sm:space-y-4 relative transition-all duration-300 ${
@@ -850,102 +856,18 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       <div className={`w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 relative shadow-2xl ${
         isExpanded ? 'flex-1 min-h-[450px]' : 'h-[300px] sm:h-[380px]'
       }`}>
-          <MapContainer
-          center={[targetCoords.lat, targetCoords.lon]}
-          zoom={targetCoords.zoom}
-          minZoom={2}
-          maxZoom={18}
-            scrollWheelZoom={true}
-            zoomAnimation={true}
-            zoomSnap={0.25}
-            zoomDelta={0.5}
-            wheelPxPerZoomLevel={90}
-            fadeAnimation={true}
-            markerZoomAnimation={false}
-            inertia={true}
-            inertiaDeceleration={2500}
-            className="h-full w-full"
-            style={{ background: '#0b111e' }}
-          >
-          <SafeMapController
-            targetLat={targetCoords.lat}
-            targetLon={targetCoords.lon}
-            targetZoom={targetCoords.zoom}
-            triggerId={targetCoords.triggerId}
-          />
-          <MapEventsController isExpanded={isExpanded} />
-          <CloudFieldController timezone={timezone} onField={handleCloudField} />
-
-          {/* Base chiara Esri (gratuita senza API key) + radar RainViewer sopra */}
-          <TileLayer
-            attribution='Powered by <a href="https://www.esri.com/">Esri</a> &copy; <a href="https://www.rainviewer.com/">RainViewer</a>'
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-            maxNativeZoom={16}
-            maxZoom={19}
-            errorTileUrl={TRANSPARENT_TILE}
-            updateWhenIdle={true}
-            updateWhenZooming={false}
-            keepBuffer={2}
-          />
-
-          {/* Nuvole: nessun tile layer — il campo reale Open-Meteo è renderizzato
-              dal CloudFieldCanvas sotto, così resta visibile a qualsiasi zoom
-              (le tile RainViewer si fermano a z7 e non coprono lo zoom città). */}
-
-          {/* Radar precipitazioni live: URL aggiornato via setUrl senza rimontare */}
-          {showRadarLayer && <RadarTileLayer path={activeRadarPath} />}
-
-          {/* Main User Pin */}
-          <Marker position={[lat, lon]} icon={userPinIcon}>
-            <Popup>
-              <div className="p-1 text-slate-900 font-sans">
-                <strong className="text-sm block">{location?.name}</strong>
-                <span className="text-xs text-slate-700 block">
-                  Consenso 50 Fonti: <strong>{formatTemp(current?.temperature, unit)}</strong>
-                </span>
-                <span className="text-[11px] text-emerald-700 block">
-                  Accordo: {current?.confidence?.score || 95}%
-                </span>
-              </div>
-            </Popup>
-          </Marker>
-
-          {/* Benchmark City Markers con temperature live */}
-          {(activeLayer === 'all' || activeLayer === 'temp' || viewScope !== 'local') &&
-            BENCHMARK_CITIES.map((c, i) => {
-              const live = benchLive[i];
-              const shownTemp = live?.temp ?? c.temp;
-              const cityIcon = L.divIcon({
-                className: 'city-pin',
-                html: `
-                  <div class="px-2 py-0.5 rounded-lg bg-slate-900/90 text-white border border-white/20 font-bold text-[10px] shadow-lg flex items-center space-x-1 whitespace-nowrap backdrop-blur-md">
-                    ${live ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}
-                    <span>${c.name}</span>
-                    <span class="text-sky-300 font-black">${shownTemp}°</span>
-                  </div>
-                `,
-                iconSize: [60, 20],
-                iconAnchor: [30, 10]
-              });
-
-              return (
-                <Marker key={i} position={[c.lat, c.lon]} icon={cityIcon}>
-                  <Popup>
-                    <div className="p-1 text-slate-900 text-xs">
-                      <strong>{c.name}</strong>: {shownTemp}°C
-                      <div className="text-[10px] text-emerald-700 font-semibold">
-                        {live ? '● Dato live' : 'Ultimo valore noto'}
-                      </div>
-                    </div>
-                  </Popup>
-                </Marker>
-              );
-            })}
-        </MapContainer>
+        <div
+          ref={containerRef}
+          className="h-full w-full"
+          style={{ background: '#0b111e' }}
+          role="application"
+          aria-label="Mappa meteorologica interattiva"
+        />
+        {map && <CloudFieldController map={map} timezone={timezone} onField={handleCloudField} />}
 
         {/* Nubi live sempre in primo piano: dati veri, mai tile d'errore */}
         {showCloudLayer && cloudField && (
-          <CloudFieldCanvas grid={cloudField} />
+          <CloudFieldCanvas grid={cloudField} mercator={mlRef.current?.MercatorCoordinate || null} />
         )}
 
         {/* Dynamic Wind Streamlines Canvas */}
@@ -957,8 +879,28 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           />
         )}
 
+        {/* Zoom +/- coerenti col tema (il controllo di default e' disabilitato) */}
+        <div className="absolute top-3 right-3 z-[6] flex flex-col gap-1.5">
+          <button
+            onClick={() => { try { map?.zoomIn({ duration: 300 }); } catch { /* ignora */ } }}
+            className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-white/15 transition"
+            title="Avvicina"
+            aria-label="Avvicina la mappa"
+          >
+            <Plus size={15} />
+          </button>
+          <button
+            onClick={() => { try { map?.zoomOut({ duration: 300 }); } catch { /* ignora */ } }}
+            className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-white/15 transition"
+            title="Allontana"
+            aria-label="Allontana la mappa"
+          >
+            <Minus size={15} />
+          </button>
+        </div>
+
         {/* Floating Controls Badge */}
-        <div className="absolute bottom-3 left-3 z-[1000] flex items-center space-x-2 bg-slate-900/90 border border-white/15 backdrop-blur-xl px-3.5 py-2 rounded-2xl text-xs text-slate-100 shadow-2xl">
+        <div className="absolute bottom-3 left-3 z-[6] flex items-center space-x-2 bg-slate-900/90 border border-white/15 backdrop-blur-xl px-3.5 py-2 rounded-2xl text-xs text-slate-100 shadow-2xl">
           {(activeLayer === 'all' || activeLayer === 'radar') && (
             <button
               onClick={() => setIsPlaying(!isPlaying)}

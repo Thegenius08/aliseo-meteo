@@ -62,7 +62,7 @@ export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
           <p className="text-[11px] text-slate-400 text-center leading-relaxed">
             Dati meteo: <a className="underline underline-offset-2 hover:text-sky-300" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
             {' '}• Radar: <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer">RainViewer</a>
-            {' '}• Mappe: <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a>
+            {' '}• Mappe: <a className="underline underline-offset-2 hover:text-sky-300" href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> © <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
             {' '}• Geocoding: BigDataCloud
           </p>
           <div className="flex items-center gap-3">

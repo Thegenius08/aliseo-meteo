@@ -17,6 +17,7 @@ import {
   Wind
 } from 'lucide-react';
 import { getWeatherInfo } from '../utils/weatherCodes';
+import { resolveWeatherDisplay } from '../services/weather/display/weatherDisplay';
 
 const ICONS = {
   Sun,
@@ -36,9 +37,13 @@ const ICONS = {
   Wind
 };
 
-export default function WeatherIcon({ code = 0, isDay = true, size = 32, className = '', animate = true }) {
-  const info = getWeatherInfo(code, isDay);
-  const IconComponent = ICONS[info.activeIcon] || (isDay ? Sun : Moon);
+// Se `display` (da resolveWeatherDisplay) e' passato, e' l'unica fonte usata:
+// icona, colori e animazione derivano tutti dallo stesso oggetto coerente.
+export default function WeatherIcon({ code = 0, isDay = true, size = 32, className = '', animate = true, display = null, time = null, sunrise = null, sunset = null }) {
+  const resolved = display || resolveWeatherDisplay({ code, time, sunrise, sunset, fallbackIsDay: isDay });
+  const info = getWeatherInfo(code, resolved.isDay);
+  const IconComponent = ICONS[resolved.icon] || (resolved.isDay ? Sun : Moon);
+  const isDayResolved = resolved.isDay;
 
   // Classi di colore e glow in base al tipo di meteo
   let colorClass = 'text-amber-400';
@@ -46,11 +51,11 @@ export default function WeatherIcon({ code = 0, isDay = true, size = 32, classNa
 
   switch (info.type) {
     case 'clear':
-      colorClass = isDay ? 'text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]' : 'text-indigo-300 drop-shadow-[0_0_10px_rgba(165,180,252,0.4)]';
-      animClass = animate ? (isDay ? 'animate-spin-slow' : 'animate-pulse-slow') : '';
+      colorClass = isDayResolved ? 'text-amber-400 drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]' : 'text-indigo-300 drop-shadow-[0_0_10px_rgba(165,180,252,0.4)]';
+      animClass = animate ? (isDayResolved ? 'animate-spin-slow' : 'animate-pulse-slow') : '';
       break;
     case 'partly-cloudy':
-      colorClass = isDay ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)]' : 'text-slate-300';
+      colorClass = isDayResolved ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.3)]' : 'text-slate-300';
       animClass = animate ? 'animate-float' : '';
       break;
     case 'cloudy':

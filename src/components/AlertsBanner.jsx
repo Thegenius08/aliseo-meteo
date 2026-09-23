@@ -24,15 +24,15 @@ const SEVERITY_STYLE = {
   },
 };
 
-function AlertRowIcon({ alert }) {
+function AlertRowIcon({ alert, isDay = true }) {
   if (alert.code !== null && alert.code !== undefined) {
-    return <WeatherIcon code={alert.code} isDay size={26} animate={false} />;
+    return <WeatherIcon code={alert.code} isDay={isDay} size={26} animate={false} />;
   }
   if (alert.type === 'wind') return <Wind size={24} className="text-teal-300" />;
   return <Thermometer size={24} className={alert.type === 'heat' ? 'text-orange-300' : 'text-cyan-300'} />;
 }
 
-export default function AlertsBanner({ alerts = [], locationName = '' }) {
+export default function AlertsBanner({ alerts = [], locationName = '', isDay = true }) {
   if (!alerts || alerts.length === 0) return null;
   const top = alerts[0];
 
@@ -74,7 +74,7 @@ export default function AlertsBanner({ alerts = [], locationName = '' }) {
               className={`flex items-start gap-2.5 p-2.5 sm:p-3 rounded-2xl border ${style.box}`}
             >
               <span className="p-1.5 rounded-xl bg-slate-950/60 border border-white/15 flex-shrink-0">
-                <AlertRowIcon alert={alert} />
+                <AlertRowIcon alert={alert} isDay={isDay} />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">

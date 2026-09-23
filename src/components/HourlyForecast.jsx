@@ -1,39 +1,19 @@
 import React, { useRef, useState, useMemo } from 'react';
 import { Clock, ChevronLeft, ChevronRight, Droplets } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
+import JevBadge from './JevBadge';
 import { formatHour, formatTemp, formatDayName } from '../utils/formatters';
+import { getNowWallString, resolveWeatherDisplay } from '../services/weather/display/weatherDisplay';
 
-/**
- * Ora attuale come stringa wall-clock "YYYY-MM-DDTHH:MM" nel fuso della località.
- * Le ore dell'API sono già in ora locale della zona: il confronto per stringhe
- * trova lo slot che contiene adesso, anche se il telefono è in un altro fuso.
- */
-function getNowWallString(timezone) {
-  try {
-    const tz = timezone && timezone !== 'auto'
-      ? timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(new Date());
-    const get = (t) => parts.find((p) => p.type === t)?.value ?? '';
-    let hour = get('hour');
-    if (hour === '24') hour = '00'; // mezzanotte esatta in alcuni browser
-    return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`;
-  } catch {
-    const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
+// Alba/tramonto del giorno a cui appartiene lo slot (stringhe locali dell'API).
+function solarForSlot(item, daily) {
+  const prefix = typeof item?.time === 'string' ? item.time.slice(0, 10) : '';
+  const day = (daily || []).find((d) => typeof d?.time === 'string' && d.time.slice(0, 10) === prefix)
+    || (daily || [])[0] || {};
+  return { sunrise: day.sunrise || null, sunset: day.sunset || null };
 }
 
-export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', timezone = 'auto', nowTick = 0 }) {
+export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', timezone = 'auto', nowTick = 0, jevApplied = false, jevLatencyMs = null }) {
   const scrollRef = useRef(null);
   const [selectedDayIndex, setSelectedDayIndex] = useState(-1); // -1 means "Prossime 24h"
 
@@ -98,6 +78,7 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
                 : 'Previsione Oraria • Prossime 24 Ore')
               : `Previsione Oraria • ${formatDayName(daily[selectedDayIndex]?.time, selectedDayIndex)}`}
           </span>
+          {jevApplied && <JevBadge latencyMs={jevLatencyMs} />}
         </div>
 
         <div className="flex items-center space-x-1.5">
@@ -161,6 +142,14 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
             : !!nowSlotTime && item.time === nowSlotTime;
           const rainProb = item.precipitationProbability || 0;
           const isRainy = rainProb >= 25 || (item.precipitation || 0) > 0.1;
+          // Fonte di verita' unica: icona coerente con ora/alba/tramonto locali.
+          const solar = solarForSlot(item, daily);
+          const display = resolveWeatherDisplay({
+            code: item.weatherCode ?? 0,
+            time: item.time,
+            sunrise: solar.sunrise,
+            sunset: solar.sunset,
+          });
 
           return (
             <div
@@ -186,8 +175,7 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
               {/* Weather Icon */}
               <div className="my-1.5 group-hover:scale-110 transition-transform">
                 <WeatherIcon
-                  code={item.weatherCode}
-                  isDay={true}
+                  display={display}
                   size={28}
                   animate={isNow}
                 />

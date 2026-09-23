@@ -38,7 +38,7 @@ function dayWord(event) {
   return `il ${event.startDate.slice(8, 10)}/${event.startDate.slice(5, 7)}`;
 }
 
-export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone = 'auto', locationName = '', nowTick = 0 }) {
+export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone = 'auto', locationName = '', nowTick = 0, isDay = true }) {
   // nowTick arriva dall'orologio condiviso (useNowTick): nessun timer locale
   const events = useMemo(() => {
     void nowTick; // forza il ricalcolo a ogni tick dell'orologio
@@ -123,7 +123,7 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
         <div className={`p-3.5 sm:p-4 rounded-2xl border ${heroMeta.soft}`}>
           <div className="flex items-center gap-3">
             <span className="flex-shrink-0">
-              <WeatherIcon code={heroMeta.code} isDay size={40} animate />
+              <WeatherIcon code={heroMeta.code} isDay={isDay} size={40} animate />
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-black text-white text-base sm:text-xl leading-tight">
@@ -228,7 +228,7 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
                 key={ev.id}
                 className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-950/50 border border-white/10"
               >
-                <WeatherIcon code={meta.code} isDay size={24} animate={false} />
+                <WeatherIcon code={meta.code} isDay={isDay} size={24} animate={false} />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-white truncate">
                     {meta.label} {ev.status === 'ongoing' ? 'in corso' : fmtCountdown(ev.countdownMin)}

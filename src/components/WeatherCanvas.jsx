@@ -31,6 +31,7 @@ const QUALITY_PROFILES = {
 export default function WeatherCanvas({
   weatherType = 'clear',
   isDay = true,
+  timePhase: timePhaseProp = null,
   sunrise = null,
   sunset = null,
   timezone = 'auto',
@@ -99,7 +100,9 @@ export default function WeatherCanvas({
     // ulteriormente scalato dal profilo di potenza del dispositivo
     const qualityScale = () => Math.min(1.35, Math.max(0.65, (width * height) / (1440 * 900))) * profile.particles;
 
-    const timePhase = getTimePhase();
+    // Fase dalla fonte di verita' (App) quando fornita; fallback al calcolo
+    // interno con le stesse finestre, mai una terza logica.
+    const timePhase = timePhaseProp ?? getTimePhase();
 
     const handleResize = () => {
       fitCanvas();
@@ -923,7 +926,7 @@ export default function WeatherCanvas({
       document.removeEventListener('visibilitychange', onVisibility);
       if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
     };
-  }, [weatherType, isDay, sunrise, sunset, timezone, getTimePhase, reducedMotion, quality]);
+  }, [weatherType, isDay, timePhaseProp, sunrise, sunset, timezone, getTimePhase, reducedMotion, quality]);
 
   return (
     <canvas

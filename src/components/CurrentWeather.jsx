@@ -1,8 +1,9 @@
 import React from 'react';
 import { Heart, RefreshCw, MapPin } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
+import JevBadge from './JevBadge';
 import { GlassHero } from './glass/index.js';
-import { getWeatherInfo } from '../utils/weatherCodes';
+import { resolveWeatherDisplay } from '../services/weather/display/weatherDisplay';
 import { formatTemp, formatHour } from '../utils/formatters';
 import { formatDataAge } from '../services/forecastClient';
 
@@ -17,10 +18,21 @@ export default function CurrentWeather({
   isFavorite = false,
   onToggleFavorite,
   onRefresh,
-  isRefreshing = false
+  isRefreshing = false,
+  jevApplied = false,
+  jevLatencyMs = null
 }) {
-  const weatherInfo = getWeatherInfo(current?.weatherCode, current?.isDay);
   const todayDaily = daily?.[0] || {};
+  // Fonte di verita' unica: icona e testo dalla stessa condizione + giorno/notte.
+  const display = resolveWeatherDisplay({
+    code: current?.weatherCode ?? 0,
+    time: null,
+    sunrise: todayDaily.sunrise || null,
+    sunset: todayDaily.sunset || null,
+    timezone: location?.timezone || 'auto',
+    fallbackIsDay: current?.isDay ?? true,
+  });
+  const weatherInfo = { label: display.label };
 
   return (
     /* Hero prominent: lente Liquid Glass reale (rifrazione del cielo live
@@ -97,8 +109,7 @@ export default function CurrentWeather({
         <div className="my-1 sm:my-2 flex items-center justify-center space-x-2 sm:space-x-4">
           <div className="animate-float-subtle flex-shrink-0">
             <WeatherIcon
-              code={current?.weatherCode}
-              isDay={current?.isDay}
+              display={display}
               size={48}
               animate={true}
             />
@@ -126,8 +137,9 @@ export default function CurrentWeather({
         ) : null}
 
         {/* Condition Text with High Contrast */}
-        <div className="text-base sm:text-xl font-bold text-slate-100 capitalize text-contrast">
-          {weatherInfo.label}
+        <div className="text-base sm:text-xl font-bold text-slate-100 capitalize text-contrast flex items-center justify-center gap-2">
+          <span>{weatherInfo.label}</span>
+          {jevApplied && <JevBadge latencyMs={jevLatencyMs} />}
         </div>
 
         {/* Min / Max & Perceived Subtext Pill with Strong Contrast */}

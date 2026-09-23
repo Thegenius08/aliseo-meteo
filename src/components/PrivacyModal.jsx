@@ -67,7 +67,8 @@ export default function PrivacyModal({ isOpen, onClose }) {
 
         <p className="text-[11px] text-slate-400 leading-relaxed border-t border-white/10 pt-3">
           Dati meteo © Open-Meteo.com (CC BY 4.0) dai modelli dei servizi
-          meteorologici nazionali; radar © RainViewer; mappe © Esri. Per
+          meteorologici nazionali; radar © RainViewer; base cartografica ©
+          OpenFreeMap e © OpenStreetMap contributors. Per
           cancellare tutto: impostazioni del browser → dati del sito →
           elimina, e revoca i permessi di posizione/notifiche.
         </p>

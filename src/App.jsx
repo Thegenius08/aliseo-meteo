@@ -24,7 +24,6 @@ import LazyMount from './components/LazyMount';
 import Footer from './components/Footer';
 import { countActiveSources } from './services/sources';
 import { LiquidGlassProvider } from './components/glass/index.js';
-import { resolveWeatherTheme } from './services/liquidGlass.js';
 
 // Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera
 const WeatherMap = lazy(() => import('./components/WeatherMap'));
@@ -61,44 +60,15 @@ import {
   getLastGpsError
 } from './services/weatherApi';
 import { gpsErrorGuidance } from './services/iosSupport';
-import { getWeatherInfo } from './utils/weatherCodes';
 import { AlertCircle, Sparkles } from 'lucide-react';
+import {
+  resolveWeatherDisplay,
+  backgroundClassFor,
+  shouldShowJevBadge,
+} from './services/weather/display/weatherDisplay';
 
 /* eslint-disable no-undef */
 const version = __APP_VERSION__;
-
-
-
-function getTimePartsForZone(timeZone = 'auto') {
-  const safeZone = timeZone && timeZone !== 'auto'
-    ? timeZone
-    : Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-  try {
-    const parts = new Intl.DateTimeFormat('it-IT', {
-      timeZone: safeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).formatToParts(new Date());
-
-    const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
-    const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
-    return { hour, minute };
-  } catch {
-    const now = new Date();
-    return { hour: now.getHours(), minute: now.getMinutes() };
-  }
-}
-
-function minutesFromSolarTime(value, fallback) {
-  if (!value) return fallback;
-  const match = String(value).match(/T(\d{2}):(\d{2})/);
-  if (match) return Number(match[1]) * 60 + Number(match[2]);
-
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? fallback : date.getHours() * 60 + date.getMinutes();
-}
 
 export default function App() {
   const [favorites, setFavorites] = useState(() => getStoredFavorites());
@@ -354,64 +324,41 @@ export default function App() {
     }
   };
 
-  // Determina il tema di sfondo dinamico e il tipo di particelle
+  // Fonte di verita' unica: condizione + giorno/notte + tema + sfondo derivano
+  // tutti dallo stesso display (stessi dati di icone ed effetti).
   const current = weatherData?.current;
   const todayDaily = weatherData?.daily?.[0];
-  const weatherInfo = getWeatherInfo(current?.weatherCode, current?.isDay);
-
   const sunrise = todayDaily?.sunrise;
   const sunset = todayDaily?.sunset;
 
-  const getDynamicBgClass = () => {
-    if (weatherInfo.type === 'rain') return 'bg-weather-rainy';
-    if (weatherInfo.type === 'storm') return 'bg-weather-stormy';
-    if (weatherInfo.type === 'snow') return 'bg-weather-snowy';
-    if (weatherInfo.type === 'fog') return 'bg-weather-foggy';
-    if (weatherInfo.type === 'cloudy') return 'bg-weather-cloudy';
+  const currentDisplay = useMemo(() => resolveWeatherDisplay({
+    code: current?.weatherCode ?? 0,
+    time: null,
+    sunrise: sunrise || null,
+    sunset: sunset || null,
+    timezone: location?.timezone || 'auto',
+    fallbackIsDay: current?.isDay ?? true,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [current?.weatherCode, current?.isDay, sunrise, sunset, location?.timezone, nowTick]);
 
-    const zonedTime = getTimePartsForZone(location?.timezone);
-    const nowMins = zonedTime.hour * 60 + zonedTime.minute;
-
-    const riseMins = minutesFromSolarTime(sunrise, 6 * 60 + 30);
-    const setMins = minutesFromSolarTime(sunset, 20 * 60 + 15);
-
-    if (nowMins >= riseMins - 45 && nowMins <= riseMins + 60) return 'bg-weather-sunrise';
-    if (nowMins > riseMins + 60 && nowMins < setMins - 60) return 'bg-weather-sunny';
-    if (nowMins >= setMins - 60 && nowMins <= setMins + 45) return 'bg-weather-sunset';
-    if (nowMins > setMins + 45 && nowMins <= setMins + 90) return 'bg-weather-dusk';
-    return 'bg-weather-clear-night';
-  };
-
-  const bgClass = getDynamicBgClass();
+  const weatherInfo = { type: currentDisplay.condition };
+  const bgClass = backgroundClassFor(currentDisplay);
 
   // Liquid Glass iOS 27: tema ambientale del vetro (spec §18).
-  // Mappa tipo meteo + posizione solare → tint/glow del materiale.
-  const lgTheme = useMemo(() => {
-    try {
-      const zoned = getTimePartsForZone(location?.timezone);
-      const nowMins = zoned.hour * 60 + zoned.minute;
-      const riseMins = minutesFromSolarTime(sunrise, 6 * 60 + 30);
-      const setMins = minutesFromSolarTime(sunset, 20 * 60 + 15);
-      return resolveWeatherTheme({
-        type: weatherInfo.type,
-        isDay: current?.isDay ?? true,
-        nowMins,
-        riseMins,
-        setMins,
-      });
-    } catch {
-      return 'clear';
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weatherInfo.type, current?.isDay, sunrise, sunset, location?.timezone, nowTick]);
+  const lgTheme = currentDisplay.glassTheme || 'clear';
+
+  // Badge JEV: solo se la calibrazione ha realmente elaborato il forecast.
+  const jevApplied = shouldShowJevBadge(weatherData?.advanced);
+  const jevLatencyMs = weatherData?.advanced?.diagnostics?.jev?.latencyMs ?? null;
 
   return (
     <LiquidGlassProvider weatherTheme={lgTheme}>
     <div className={`min-h-[100dvh] relative overflow-x-hidden ${bgClass} transition-all duration-1000 font-sans selection:bg-sky-500 selection:text-white`}>
-      {/* Dynamic Atmospheric Canvas (Sunrise, Sun, Sunset, Stars, Rain, Thunderstorm, Snow, Fog) */}
+      {/* Dynamic Atmospheric Canvas: stessi dati della fonte di verita' (tipo + fase). */}
       <WeatherCanvas
         weatherType={weatherInfo.type}
-        isDay={current?.isDay ?? true}
+        isDay={currentDisplay.isDay}
+        timePhase={currentDisplay.timePhase}
         sunrise={sunrise}
         sunset={sunset}
         timezone={location?.timezone}
@@ -547,12 +494,15 @@ export default function App() {
                   onToggleFavorite={handleToggleFavorite}
                   onRefresh={() => loadWeatherData(location, true)}
                   isRefreshing={isRefreshing}
+                  jevApplied={jevApplied}
+                  jevLatencyMs={jevLatencyMs}
                 />
 
                 {activeAlerts.length > 0 && (
                   <AlertsBanner
                     alerts={activeAlerts}
                     locationName={location?.label || location?.name || ''}
+                    isDay={currentDisplay.isDay}
                   />
                 )}
 
@@ -574,6 +524,8 @@ export default function App() {
                   unit={unit}
                   timezone={location?.timezone}
                   nowTick={nowTick}
+                  jevApplied={jevApplied}
+                  jevLatencyMs={jevLatencyMs}
                 />
 
                 {/* 8. Quando piove */}
@@ -583,6 +535,7 @@ export default function App() {
                   timezone={location?.timezone}
                   locationName={location?.label || location?.name || ''}
                   nowTick={nowTick}
+                  isDay={currentDisplay.isDay}
                 />
 
                 {/* 9. Prossimi 10 giorni */}

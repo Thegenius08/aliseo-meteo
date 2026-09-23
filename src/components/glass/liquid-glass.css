@@ -417,25 +417,14 @@ html[data-lg-effective="glass"] .modal-panel {
 }
 
 /* Mappa protagonista (spec §12): solo controlli in vetro, mai pannelloni. */
-html[data-lg-effective="glass"] .leaflet-control-zoom {
-  box-shadow:
-    0 0 0 0.5px var(--glass-edge),
-    var(--glass-shadow),
-    inset 0 1px 0 var(--glass-highlight) !important;
-}
-html[data-lg-effective="glass"] .leaflet-control-zoom a {
-  background: var(--glass-background-strong) !important;
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation)) !important;
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(var(--glass-saturation)) !important;
-}
-html[data-lg-effective="glass"] .leaflet-control-attribution {
+html[data-lg-effective="glass"] .maplibregl-ctrl-attrib {
   background: var(--glass-background-subtle) !important;
   backdrop-filter: blur(12px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(12px) saturate(150%) !important;
   color: rgba(255, 255, 255, 0.75) !important;
 }
-html[data-lg-effective="glass"] .leaflet-control-attribution a { color: rgba(186, 230, 253, 0.9) !important; }
-html[data-lg-effective="glass"] .leaflet-popup-content-wrapper {
+html[data-lg-effective="glass"] .maplibregl-ctrl-attrib a { color: rgba(186, 230, 253, 0.9) !important; }
+html[data-lg-effective="glass"] .maplibregl-popup-content {
   background: var(--glass-background-strong);
   backdrop-filter: blur(20px) saturate(170%);
   -webkit-backdrop-filter: blur(20px) saturate(170%);
@@ -444,7 +433,7 @@ html[data-lg-effective="glass"] .leaflet-popup-content-wrapper {
     var(--glass-shadow);
   color: #f8fafc;
 }
-html[data-lg-effective="glass"] .leaflet-popup-tip { background: var(--glass-background-strong); }
+html[data-lg-effective="glass"] .maplibregl-popup-tip { border-top-color: var(--glass-background-strong); }
 
 /* Lente REALE (@samasante/liquid-glass): il frost CSS si fa da parte per
    non duplicare blur, bordi e veli sopra gli strati della libreria.

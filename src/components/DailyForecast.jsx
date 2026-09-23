@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Droplets, Clock, Wind, Sunrise, Sunset } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import { formatDayName, formatTemp, formatHour, formatWind } from '../utils/formatters';
+import { isDayAtWall, wallMinutes } from '../services/weather/display/weatherDisplay';
 
 export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
   const [expandedDay, setExpandedDay] = useState(null);
@@ -42,9 +43,8 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
           const dayDateStr = day.time ? day.time.slice(0, 10) : '';
           const dayHours = hourly.filter(h => h.time && h.time.slice(0, 10) === dayDateStr);
 
-          // Calcolo orari alba e tramonto per giorno
-          const riseHour = day.sunrise ? new Date(day.sunrise).getHours() : 6;
-          const setHour = day.sunset ? new Date(day.sunset).getHours() : 20;
+          // Giorno/notte da stringhe wall-clock locali (mai getHours del device:
+          // con timezone diversa dal telefono l'icona sarebbe sbagliata).
 
           return (
             <div
@@ -134,8 +134,10 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                   {dayHours.length > 0 ? (
                     <div className="flex space-x-2 overflow-x-auto custom-scrollbar pb-2 pt-1">
                       {dayHours.map((hItem, hIdx) => {
-                        const hourNum = new Date(hItem.time).getHours();
-                        const isDayHour = hourNum >= riseHour && hourNum < setHour;
+                        // Senza alba/tramonto del giorno: fascia convenzionale 06-20 locali.
+                        const slotMins = wallMinutes(hItem.time);
+                        const fallbackDay = slotMins === null ? true : slotMins >= 360 && slotMins < 1200;
+                        const isDayHour = isDayAtWall(hItem.time, day.sunrise, day.sunset, fallbackDay);
                         const rProb = hItem.precipitationProbability || 0;
                         const isRainyHour = rProb >= 25 || (hItem.precipitation || 0) > 0.1;
 
