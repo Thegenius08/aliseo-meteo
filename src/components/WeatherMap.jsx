@@ -16,6 +16,7 @@ import {
   LocateFixed,
 } from 'lucide-react';
 import { formatTemp, formatWind, getWindDirection } from '../utils/formatters';
+import MapLegend from './MapLegend';
 import {
   eumetTilesForTime,
   eumetProbeUrlForTime,
@@ -699,6 +700,19 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
 
   const satVisible = (activeLayer === 'all' || activeLayer === 'satellite') && satFrames.length > 0;
   const satNewest = satFrames.length > 0 ? satFrames[satFrames.length - 1].time : null;
+  // Orario del frame radar corrente (stessa timezone della localita').
+  const radarTimeLabel = (() => {
+    const t = radarFrames[frameIndex]?.time;
+    if (t === null || t === undefined) return null;
+    try {
+      return new Intl.DateTimeFormat('it-IT', {
+        hour: '2-digit', minute: '2-digit',
+        ...(timezone && timezone !== 'auto' ? { timeZone: timezone } : {}),
+      }).format(new Date(t * 1000));
+    } catch {
+      return new Date(t * 1000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    }
+  })();
 
   // Stile pronto: le sorgenti raster si aggiungono SOLO dopo il load, mai prima
   // (addSource a stile non pronto lancia e lascerebbe il layer fantasma).
@@ -1008,7 +1022,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
         <span className="font-black uppercase tracking-wider text-slate-400">Meteo</span>
         {satStatus === 'ok' && satNewest ? (
-          <span title="Nuvole osservate dal satellite Meteosat (EUMETSAT, top nubi ~3 km)">
+          <span title="Nuvole osservate dal satellite MTG (EUMETSAT, infrarosso ~1-2 km, giorno e notte)">
             🛰 Nuvole osservate · {satelliteTimestampLine(satNewest, Date.now(), timezone)}
           </span>
         ) : satStatus === 'loading' ? (
@@ -1036,19 +1050,18 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         </div>
       )}
 
-      {/* Legenda nuvole previste: campo dei modelli, non osservazione */}
-      {showCloudLayer && (
-        <div className="flex items-center gap-2 text-[11px] text-slate-300">
-          <span>Sereno</span>
-          <span
-            className="h-2 w-24 rounded-full border border-white/20"
-            style={{ background: 'linear-gradient(90deg, rgba(148,163,184,0) 0%, rgba(120,138,160,0.5) 55%, rgba(60,74,95,0.85) 100%)' }}
-            aria-hidden="true"
-          />
-          <span>Coperto</span>
-          <span className="text-slate-500">· Nuvole previste Open-Meteo (~2-9 km; satellite Meteosat ~3 km, disco Europa/Africa)</span>
-        </div>
-      )}
+      {/* Legenda dinamica: solo i layer visibili, ognuno con la sua scala */}
+      <MapLegend
+        showSatellite={satVisible}
+        showRadar={activeLayer === 'all' || activeLayer === 'radar'}
+        showForecast={showCloudLayer}
+        showWind={activeLayer === 'all' || activeLayer === 'wind'}
+        satTimestamp={satNewest ? satelliteTimestampLine(satNewest, Date.now(), timezone) : null}
+        satSource={`${SAT_SOURCE_LABEL} · infrarosso`}
+        satResolution="~1-2 km · Europa/Africa"
+        radarTime={radarTimeLabel}
+        windSpeed={current?.windSpeed ?? null}
+      />
 
       {/* Map Interactive Canvas */}
       <div className={`w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 relative shadow-2xl ${
@@ -1123,27 +1136,12 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
             </span>
           </div>
 
-          {/* Freschezza radar + legenda intensità */}
+          {/* Freschezza radar (la scala dBZ sta nella legenda dinamica) */}
           {(activeLayer === 'all' || activeLayer === 'radar') && radarFrames[frameIndex] && (
             <span className="hidden sm:flex items-center gap-1.5 pl-2 ml-1 border-l border-white/10 text-[10px] text-slate-300">
               <span className="font-bold whitespace-nowrap">
-                Radar {(() => {
-                  const t = radarFrames[frameIndex].time;
-                  try {
-                    return new Intl.DateTimeFormat('it-IT', {
-                      hour: '2-digit', minute: '2-digit',
-                      ...(timezone && timezone !== 'auto' ? { timeZone: timezone } : {}),
-                    }).format(new Date(t * 1000));
-                  } catch {
-                    return new Date(t * 1000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-                  }
-                })()}
+                Radar {radarTimeLabel}
               </span>
-              <span
-                className="w-10 h-1.5 rounded-full flex-shrink-0"
-                style={{ background: 'linear-gradient(90deg,#38bdf8,#4ade80,#facc15,#ef4444)' }}
-                title="Blu = pioggia debole, rosso = intensa"
-              />
             </span>
           )}
 

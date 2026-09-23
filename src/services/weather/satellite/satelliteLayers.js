@@ -1,14 +1,15 @@
 // Layer satellitare OSSERVATIVO (nuvole reali) vs forecast dei modelli.
 //
-// Fonte: EUMETSAT EUMETView, Meteosat `msg_fes:cth` (Cloud Top Height).
-// Perche' questa e non GIBS GOES: verificato con tile reali che GOES-East
-// sull'Europa e' oltre il limbo (tile vuote/trasparenti), mentre Meteosat 0°
-// copre Europa/Africa con strutture nuvolose reali e sfondo trasparente.
+// Fonte: EUMETSAT EUMETView, MTG FCI `mtg_fd:ir105_hrfi` (infrarosso 10.5µm
+// ad alta risoluzione). Perche' questa:
+// - GOES (GIBS) sull'Europa e' oltre il limbo: verificato con tile reali
+//   (risposte vuote/trasparenti). Meteosat 0°/MTG copre Europa/Africa.
+// - MTG FCI ~1-2 km e scansione ogni 10 min: piu' definita di MSG (~3 km).
+// - IR termico: nubi visibili di giorno E di notte (bianco = freddo/alto).
 // - Accesso anonimo WMS (verificato: niente API key), EPSG:3857 supportato
 //   (non pubblicizzato nei Capabilities ma funzionante, verificato via GetMap).
-// - PNG trasparente: solo le nubi sono colorate (per altezza), ideale overlay.
-// - Cadence 15 min, ritardo tipico 15-30 min (dichiarato in UI).
-// - Risoluzione nativa ~3 km: dichiarata in legenda, mai falsa precisione.
+// - Risoluzione REALE via WMS a 512px per tile 256 (supersampling lato server,
+//   non blur client): dettaglio genuino, mai precisione inventata (legenda).
 // - Licenza/credito: dati EUMETSAT, attribuzione obbligatoria in mappa.
 // - Template MapLibre con {bbox-epsg-3857} (sostituzione nativa di MapLibre).
 //
@@ -16,12 +17,16 @@
 // "previsto". Se EUMETSAT non risponde: "Satellite non disponibile", mai dati
 // vecchi spacciati per attuali.
 
-export const SAT_SOURCE_ID = 'eumetview-msg-cth';
-export const SAT_SOURCE_LABEL = 'EUMETSAT Meteosat';
-export const SAT_STEP_MIN = 15;
+export const SAT_SOURCE_ID = 'eumetview-mtg-ir105-hrfi';
+export const SAT_SOURCE_LABEL = 'EUMETSAT MTG';
+export const SAT_LAYER_NAME = 'mtg_fd:ir105_hrfi';
+export const SAT_STEP_MIN = 10;
 export const SAT_FRAME_COUNT = 4;
 export const SAT_MARGIN_MIN = 30;
 export const SAT_MAXZOOM = 12;
+// Pixel richiesti al WMS per tile 256: 512 = dettaglio reale 2x (server-side),
+// non un blur applicato dopo. Piu' alto = piu' banda: 512 e' il compromesso.
+export const SAT_WMS_SIZE = 512;
 
 // Riquadro di validazione (Nord Italia): piccolo GetMap per verificare
 // che un istante esista davvero, senza scaricare il mondo.
@@ -30,14 +35,14 @@ const PROBE_BBOX = '800000,5400000,1300000,6200000';
 function wmsBase() {
   return (
     'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0' +
-    '&request=GetMap&layers=msg_fes:cth&styles=&format=image/png&transparent=true'
+    `&request=GetMap&layers=${SAT_LAYER_NAME}&styles=&format=image/png&transparent=true`
   );
 }
 
 /** Template tile MapLibre con {Time} da sostituire con ISO UTC esatto. */
 export function eumetTileTemplate() {
   return (
-    `${wmsBase()}&bbox={bbox-epsg-3857}&width=256&height=256` +
+    `${wmsBase()}&bbox={bbox-epsg-3857}&width=${SAT_WMS_SIZE}&height=${SAT_WMS_SIZE}` +
     '&srs=EPSG:3857&time={Time}'
   );
 }

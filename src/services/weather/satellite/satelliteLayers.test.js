@@ -14,27 +14,28 @@ describe('satelliteLayers (osservazione EUMETSAT, mai dati inventati)', () => {
     const t = eumetTileTemplate();
     expect(t).toContain('{bbox-epsg-3857}');
     expect(t).toContain('{Time}');
-    expect(t).toContain('msg_fes:cth');
+    expect(t).toContain('mtg_fd:ir105_hrfi');
+    expect(t).toContain('width=512');
     expect(t).not.toMatch(/key|token|api_key/i);
-    const [u] = eumetTilesForTime('2026-09-23T11:30:00Z');
-    expect(u).toContain('2026-09-23T11:30:00Z');
+    const [u] = eumetTilesForTime('2026-09-23T12:20:00Z');
+    expect(u).toContain('2026-09-23T12:20:00Z');
     expect(u).not.toContain('{Time}');
     expect(u.startsWith('https://')).toBe(true);
   });
 
   it('probe URL su riquadro piccolo con istante encodato', () => {
-    const u = eumetProbeUrlForTime('2026-09-23T11:30:00Z');
+    const u = eumetProbeUrlForTime('2026-09-23T12:20:00Z');
     expect(u).toContain('width=128');
-    expect(u).toContain('time=2026-09-23T11%3A30%3A00Z');
+    expect(u).toContain('time=2026-09-23T12%3A20%3A00Z');
   });
 
-  it('frame candidati: step 15 min a ritroso con margine', () => {
+  it('frame candidati: step 10 min a ritroso con margine', () => {
     const now = new Date('2026-09-23T12:07:00Z').getTime();
     const frames = candidateFrameTimes(now, 4);
     expect(frames).toEqual([
-      '2026-09-23T10:45:00Z',
       '2026-09-23T11:00:00Z',
-      '2026-09-23T11:15:00Z',
+      '2026-09-23T11:10:00Z',
+      '2026-09-23T11:20:00Z',
       '2026-09-23T11:30:00Z',
     ]);
   });
