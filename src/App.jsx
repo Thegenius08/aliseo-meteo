@@ -548,12 +548,14 @@ export default function App() {
                 {/* 10. Mappa: montata solo quando entra nel viewport */}
                 <LazyMount placeholderHeight={340}>
                   <Suspense fallback={<ViewFallback />}>
-                    <WeatherMap
-                      location={location}
-                      current={weatherData?.current}
-                      unit={unit}
-                      timezone={location?.timezone}
-                      hasPrecip={
+                      <WeatherMap
+                        location={location}
+                        current={weatherData?.current}
+                        unit={unit}
+                        timezone={location?.timezone}
+                        sunrise={sunrise}
+                        sunset={sunset}
+                        hasPrecip={
                         (weatherData?.current?.precipitationProbability || 0) >= 40 ||
                         (weatherData?.current?.precipitation || 0) > 0.2
                       }

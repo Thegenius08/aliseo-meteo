@@ -17,11 +17,15 @@
 // "previsto". Se EUMETSAT non risponde: "Satellite non disponibile", mai dati
 // vecchi spacciati per attuali.
 
-export const SAT_SOURCE_ID = 'eumetview-mtg-ir105-hrfi';
+export const SAT_SOURCE_ID = 'eumetview-mtg-fci';
 export const SAT_SOURCE_LABEL = 'EUMETSAT MTG';
-export const SAT_LAYER_NAME = 'mtg_fd:ir105_hrfi';
+// Ibrido giorno/notte (stessi istanti, stesso disco Europa/Africa):
+// - giorno: TrueColor RGB, foto reale (bianche = nubi su terreno visibile);
+// - notte: IR 10.5µm (il visibile e' nero), bianco = nubi alte/fredde.
+export const SAT_DAY_LAYER = 'mtg_fd:rgb_truecolour';
+export const SAT_NIGHT_LAYER = 'mtg_fd:ir105_hrfi';
 export const SAT_STEP_MIN = 10;
-export const SAT_FRAME_COUNT = 4;
+export const SAT_FRAME_COUNT = 6;
 export const SAT_MARGIN_MIN = 30;
 export const SAT_MAXZOOM = 12;
 // Pixel richiesti al WMS per tile 256: 512 = dettaglio reale 2x (server-side),
@@ -32,32 +36,45 @@ export const SAT_WMS_SIZE = 512;
 // che un istante esista davvero, senza scaricare il mondo.
 const PROBE_BBOX = '800000,5400000,1300000,6200000';
 
-function wmsBase() {
+function wmsBase(layer) {
   return (
     'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0' +
-    `&request=GetMap&layers=${SAT_LAYER_NAME}&styles=&format=image/png&transparent=true`
+    `&request=GetMap&layers=${layer}&styles=&format=image/png&transparent=true`
   );
 }
 
 /** Template tile MapLibre con {Time} da sostituire con ISO UTC esatto. */
-export function eumetTileTemplate() {
+export function eumetTileTemplate(layer = SAT_DAY_LAYER) {
   return (
-    `${wmsBase()}&bbox={bbox-epsg-3857}&width=${SAT_WMS_SIZE}&height=${SAT_WMS_SIZE}` +
+    `${wmsBase(layer)}&bbox={bbox-epsg-3857}&width=${SAT_WMS_SIZE}&height=${SAT_WMS_SIZE}` +
     '&srs=EPSG:3857&time={Time}'
   );
 }
 
 /** Template MapLibre (bbox di MapLibre) per un istante verificato. */
-export function eumetTilesForTime(timeISO) {
-  return [eumetTileTemplate().replace('{Time}', timeISO)];
+export function eumetTilesForTime(timeISO, layer = SAT_DAY_LAYER) {
+  return [eumetTileTemplate(layer).replace('{Time}', timeISO)];
 }
 
 /** URL di validazione per un istante (riquadro piccolo sul Nord Italia). */
-export function eumetProbeUrlForTime(timeISO) {
+export function eumetProbeUrlForTime(timeISO, layer = SAT_DAY_LAYER) {
   return (
-    `${wmsBase()}&bbox=${PROBE_BBOX}&width=128&height=128` +
+    `${wmsBase(layer)}&bbox=${PROBE_BBOX}&width=128&height=128` +
     `&srs=EPSG:3857&time=${encodeURIComponent(timeISO)}`
   );
+}
+
+/**
+ * Prodotto in base alla luce locale: visibile di giorno, infrarosso di notte.
+ * @param {boolean} isDay true = sole sopra l'orizzonte della localita'
+ */
+export function satLayerForDaylight(isDay) {
+  return isDay ? SAT_DAY_LAYER : SAT_NIGHT_LAYER;
+}
+
+/** 'day' | 'night' per legenda e contrasto (mai inventato: deriva da isDay). */
+export function satModeForDaylight(isDay) {
+  return isDay ? 'day' : 'night';
 }
 
 /** Istanti candidati piu' recenti: floor(now,15m) - margine, a ritroso. */

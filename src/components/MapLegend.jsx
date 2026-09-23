@@ -33,6 +33,7 @@ export default function MapLegend({
   satTimestamp = null,
   satSource = '',
   satResolution = '',
+  satMode = 'day',
   radarTime = null,
   windSpeed = null,
 }) {
@@ -42,15 +43,21 @@ export default function MapLegend({
       {showSatellite && (
         <div className="space-y-1">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-[11px] font-black text-white">Nubi (satellite)</p>
+            <p className="text-[11px] font-black text-white">
+              Nubi (satellite{satMode === 'night' ? ', infrarosso' : ''})
+            </p>
             {satTimestamp && <p className="text-[10px] text-slate-400">{satTimestamp}</p>}
           </div>
-          <ScaleRow
-            min="Superficie"
-            max="Nubi alte"
-            unit="IR"
-            gradient="linear-gradient(90deg,#0b1020 0%,#3a4356 45%,#c8cfd8 75%,#ffffff 100%)"
-          />
+          {satMode === 'night' ? (
+            <ScaleRow
+              min="Superficie"
+              max="Nubi alte"
+              unit="IR"
+              gradient="linear-gradient(90deg,#0b1020 0%,#3a4356 45%,#c8cfd8 75%,#ffffff 100%)"
+            />
+          ) : (
+            <p className="text-[10px] text-slate-300">Colori reali: bianco = nubi, verde/blu = superficie</p>
+          )}
           <p className="text-[10px] text-slate-500">
             Fonte: {satSource} · osservazione, non previsione{satResolution ? ` · ${satResolution}` : ''}
           </p>

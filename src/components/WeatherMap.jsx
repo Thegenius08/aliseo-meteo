@@ -22,9 +22,14 @@ import {
   eumetProbeUrlForTime,
   candidateFrameTimes,
   satelliteTimestampLine,
+  satLayerForDaylight,
+  satModeForDaylight,
   SAT_SOURCE_LABEL,
   SAT_FRAME_COUNT,
+  SAT_DAY_LAYER,
+  SAT_NIGHT_LAYER,
 } from '../services/weather/satellite/satelliteLayers';
+import { isDayAtWall, getNowWallString } from '../services/weather/display/weatherDisplay';
 import {
   buildGrid,
   buildCloudUrl,
@@ -436,9 +441,14 @@ function radarTilesUrl(path) {
   return `https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`;
 }
 
-export default function WeatherMap({ location, current, unit = 'C', hasPrecip = false, timezone = 'auto' }) {
+export default function WeatherMap({ location, current, unit = 'C', hasPrecip = false, timezone = 'auto', sunrise = null, sunset = null }) {
   const lat = location?.latitude || 41.89;
   const lon = location?.longitude || 12.51;
+  // Prodotto satellitare in base alla luce LOCALE: TrueColor di giorno (foto
+  // reale), infrarosso di notte (il visibile sarebbe nero). Stessi istanti.
+  const satIsDay = isDayAtWall(getNowWallString(timezone), sunrise, sunset, true);
+  const satLayer = satLayerForDaylight(satIsDay);
+  const satMode = satModeForDaylight(satIsDay);
 
   // Se piove lì, la prima cosa che vedi sono le nubi di pioggia: radar + zoom stretto
   const [targetCoords, setTargetCoords] = useState({ lat, lon, zoom: hasPrecip ? 10 : 8, triggerId: `loc_${lat}_${lon}` });
@@ -658,9 +668,10 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   }, [isPlaying, radarFrames]);
 
   // Frame satellitari OSSERVATI: solo istanti realmente disponibili (probe
-  // GetMap su riquadro piccolo). Risposta valida = immagine PNG (anche
-  // trasparente: cielo sereno e' un dato reale). Mai frame inventati: se
-  // nessuno e' valido -> unavailable e la mappa continua con radar + forecast.
+  // GetMap su riquadro piccolo, prodotto giorno/notte corrente). Risposta
+  // valida = immagine PNG (anche trasparente: cielo sereno e' un dato reale).
+  // Mai frame inventati: se nessuno e' valido -> unavailable e la mappa
+  // continua con radar + forecast.
   useEffect(() => {
     let dead = false;
     async function loadSatellite() {
@@ -669,7 +680,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         const valid = [];
         for (const t of candidates) {
           try {
-            const res = await fetch(eumetProbeUrlForTime(t));
+            const res = await fetch(eumetProbeUrlForTime(t, satLayer));
             const ct = res.headers.get('content-type') || '';
             if (res.ok && ct.startsWith('image/')) valid.push({ time: t });
           } catch {
@@ -696,7 +707,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       dead = true;
       clearInterval(id);
     };
-  }, []);
+  }, [satLayer]);
 
   const satVisible = (activeLayer === 'all' || activeLayer === 'satellite') && satFrames.length > 0;
   const satNewest = satFrames.length > 0 ? satFrames[satFrames.length - 1].time : null;
@@ -730,41 +741,53 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     };
   }, [map]);
 
-  // Sorgente + layer + frame + visibilita' + opacita' del satellite.
-  // Un unico effetto che gira solo a stile pronto: niente race di init.
+  // Sorgenti + layer + frame + visibilita' + opacita' del satellite.
+  // Due layer (visibile diurno / infrarosso notturno), solo quello coerente
+  // con la luce locale e' visibile. Un unico effetto a stile pronto: no race.
+  // L'IR notturno usa raster-contrast (stretch standard del telerilevamento)
+  // cosi' le nubi spiccano sul fondo senza inventare forme.
   useEffect(() => {
     if (!map || !satStyleReady || !satFrames.length) return;
     const frame = satFrames[satIndex] || satFrames[satFrames.length - 1];
+    const showDay = satVisible && satIsDay;
+    const showNight = satVisible && !satIsDay;
     try {
-      if (!map.getSource('satellite')) {
-        map.addSource('satellite', {
-          type: 'raster',
-          tiles: eumetTilesForTime(frame.time),
-          tileSize: 256,
-          // Meteosat nativo ~3 km: oltre MapLibre fa overzoom (morbido ma
-          // onesto, mai precisione inventata: vedi legenda).
-          maxzoom: 12,
-          attribution: '&copy; <a href="https://www.eumetsat.int/">EUMETSAT Meteosat</a>',
-        });
-        map.addLayer({
-          id: 'satellite-layer',
-          type: 'raster',
-          source: 'satellite',
-          paint: {
-            'raster-opacity': SAT_DEFAULT_OPACITY,
-            'raster-opacity-transition': { duration: 400 },
-            'raster-fade-duration': 0,
-          },
-        });
-      } else {
-        map.getSource('satellite').setTiles(eumetTilesForTime(frame.time));
+      for (const [suffix, layer, contrast] of [['day', SAT_DAY_LAYER, 0], ['night', SAT_NIGHT_LAYER, 0.4]]) {
+        const srcId = `satellite-${suffix}`;
+        const layerId = `satellite-layer-${suffix}`;
+        if (!map.getSource(srcId)) {
+          map.addSource(srcId, {
+            type: 'raster',
+            tiles: eumetTilesForTime(frame.time, layer),
+            tileSize: 256,
+            // MTG nativo ~1-2 km: oltre MapLibre fa overzoom
+            // (morbido ma onesto, mai precisione inventata: vedi legenda).
+            maxzoom: 12,
+            attribution: '&copy; <a href="https://www.eumetsat.int/">EUMETSAT MTG</a>',
+          });
+          map.addLayer({
+            id: layerId,
+            type: 'raster',
+            source: srcId,
+            paint: {
+              'raster-opacity': SAT_DEFAULT_OPACITY,
+              'raster-opacity-transition': { duration: 400 },
+              'raster-fade-duration': 0,
+              ...(contrast ? { 'raster-contrast': contrast } : {}),
+            },
+          });
+        } else {
+          map.getSource(srcId).setTiles(eumetTilesForTime(frame.time, layer));
+        }
       }
-      map.setLayoutProperty('satellite-layer', 'visibility', satVisible ? 'visible' : 'none');
-      map.setPaintProperty('satellite-layer', 'raster-opacity', satOpacity);
+      map.setLayoutProperty('satellite-layer-day', 'visibility', showDay ? 'visible' : 'none');
+      map.setLayoutProperty('satellite-layer-night', 'visibility', showNight ? 'visible' : 'none');
+      map.setPaintProperty('satellite-layer-day', 'raster-opacity', satOpacity);
+      map.setPaintProperty('satellite-layer-night', 'raster-opacity', satOpacity);
     } catch {
       // stile ricaricato a meta': il prossimo tick riesegue (dipendenze sotto)
     }
-  }, [map, satStyleReady, satFrames, satIndex, satVisible, satOpacity]);
+  }, [map, satStyleReady, satFrames, satIndex, satVisible, satIsDay, satOpacity]);
 
   // Animazione temporale osservata T-30 -> T (solo frame verificati).
   useEffect(() => {
@@ -1057,8 +1080,9 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         showForecast={showCloudLayer}
         showWind={activeLayer === 'all' || activeLayer === 'wind'}
         satTimestamp={satNewest ? satelliteTimestampLine(satNewest, Date.now(), timezone) : null}
-        satSource={`${SAT_SOURCE_LABEL} · infrarosso`}
+        satSource={`${SAT_SOURCE_LABEL} · ${satMode === 'night' ? 'infrarosso' : 'visibile'}`}
         satResolution="~1-2 km · Europa/Africa"
+        satMode={satMode}
         radarTime={radarTimeLabel}
         windSpeed={current?.windSpeed ?? null}
       />

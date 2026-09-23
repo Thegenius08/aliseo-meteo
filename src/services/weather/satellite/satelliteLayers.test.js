@@ -7,6 +7,10 @@ import {
   formatSatTime,
   observationAgeMin,
   satelliteTimestampLine,
+  satLayerForDaylight,
+  satModeForDaylight,
+  SAT_DAY_LAYER,
+  SAT_NIGHT_LAYER,
 } from './satelliteLayers.js';
 
 describe('satelliteLayers (osservazione EUMETSAT, mai dati inventati)', () => {
@@ -14,7 +18,7 @@ describe('satelliteLayers (osservazione EUMETSAT, mai dati inventati)', () => {
     const t = eumetTileTemplate();
     expect(t).toContain('{bbox-epsg-3857}');
     expect(t).toContain('{Time}');
-    expect(t).toContain('mtg_fd:ir105_hrfi');
+    expect(t).toContain('mtg_fd:rgb_truecolour');
     expect(t).toContain('width=512');
     expect(t).not.toMatch(/key|token|api_key/i);
     const [u] = eumetTilesForTime('2026-09-23T12:20:00Z');
@@ -29,15 +33,26 @@ describe('satelliteLayers (osservazione EUMETSAT, mai dati inventati)', () => {
     expect(u).toContain('time=2026-09-23T12%3A20%3A00Z');
   });
 
-  it('frame candidati: step 10 min a ritroso con margine', () => {
+  it('frame candidati: 6 step da 10 min a ritroso con margine (T-50 -> NOW)', () => {
     const now = new Date('2026-09-23T12:07:00Z').getTime();
-    const frames = candidateFrameTimes(now, 4);
+    const frames = candidateFrameTimes(now, 6);
     expect(frames).toEqual([
+      '2026-09-23T10:40:00Z',
+      '2026-09-23T10:50:00Z',
       '2026-09-23T11:00:00Z',
       '2026-09-23T11:10:00Z',
       '2026-09-23T11:20:00Z',
       '2026-09-23T11:30:00Z',
     ]);
+  });
+
+  it('ibrido giorno/notte: visibile di giorno, infrarosso di notte', () => {
+    expect(satLayerForDaylight(true)).toBe(SAT_DAY_LAYER);
+    expect(satLayerForDaylight(false)).toBe(SAT_NIGHT_LAYER);
+    expect(SAT_DAY_LAYER).toBe('mtg_fd:rgb_truecolour');
+    expect(SAT_NIGHT_LAYER).toBe('mtg_fd:ir105_hrfi');
+    expect(satModeForDaylight(true)).toBe('day');
+    expect(satModeForDaylight(false)).toBe('night');
   });
 
   it('eta osservazione e riga timestamp onesta', () => {
