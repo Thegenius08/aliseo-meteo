@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import { formatTemp, formatWind, getWindDirection } from '../utils/formatters';
 import MapLegend from './MapLegend';
+import MapTimeCursor from './MapTimeCursor';
+import {
+  snapFrameIndex,
+  effectiveFrameTime,
+} from '../services/weather/display/mapTime';
 import {
   eumetTilesForTime,
   eumetProbeUrlForTime,
@@ -462,6 +467,11 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   const [satIndex, setSatIndex] = useState(0);
   const [satStatus, setSatStatus] = useState('loading'); // loading | ok | unavailable
   const [satOpacity, setSatOpacity] = useState(SAT_DEFAULT_OPACITY);
+  // Cursore temporale unificato: null = live-follow su NOW (iniziale).
+  const [cursorMs, setCursorMs] = useState(null);
+  const live = cursorMs === null;
+  const nowMs = Date.now();
+  const selectedMs = live ? nowMs : cursorMs;
   const [isExpanded, setIsExpanded] = useState(false);
   const [viewScope, setViewScope] = useState('local');
 
@@ -610,11 +620,20 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     return undefined;
   }, [map]);
 
+  // Frame radar effettivo: live = animazione, scrub = frame reale <= istante.
+  const radarFramesMs = radarFrames.map((f) => f.time * 1000);
+  const radarSnap = snapFrameIndex(radarFramesMs, selectedMs);
+  const effRadarIndex = live
+    ? frameIndex
+    : (radarSnap >= 0 ? radarSnap : Math.max(0, radarFrames.length - 1));
+  const effRadarFrame = radarFrames[effRadarIndex] || null;
+  const effRadarTimeMs = effRadarFrame ? effRadarFrame.time * 1000 : null;
+
   // Frame radar corrente -> dissolvenza verso le nuove tile.
   // Visibile solo se il layer radar e' attivo e il frame esiste.
   useEffect(() => {
     if (!map || !mlRef.current || !radarStateRef.current) return;
-    const path = radarFrames[frameIndex]?.path || null;
+    const path = effRadarFrame?.path || null;
     const visible = (activeLayer === 'all' || activeLayer === 'radar') && !!path;
     radarStateRef.current.path = path;
     const st = radarStateRef.current;
@@ -626,7 +645,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       map.setPaintProperty(`radar-layer-${showId}`, 'raster-opacity', 0);
       st.showingFront = !st.showingFront;
     } catch { /* layer non pronto */ }
-  }, [map, radarFrames, frameIndex, activeLayer]);
+  }, [map, radarFrames, effRadarFrame, activeLayer]);
 
   // Carica i frame radar satellitari live da RainViewer (refresh ogni 10 min)
   useEffect(() => {
@@ -658,14 +677,14 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     };
   }, []);
 
-  // Animazione radar in loop
+  // Animazione radar in loop (solo live: lo scrub fissa l'istante)
   useEffect(() => {
-    if (!isPlaying || radarFrames.length === 0) return;
+    if (!isPlaying || !live || radarFrames.length === 0) return;
     const timer = setInterval(() => {
       setFrameIndex((prev) => (prev + 1) % radarFrames.length);
     }, 700);
     return () => clearInterval(timer);
-  }, [isPlaying, radarFrames]);
+  }, [isPlaying, live, radarFrames]);
 
   // Frame satellitari OSSERVATI: solo istanti realmente disponibili (probe
   // GetMap su riquadro piccolo, prodotto giorno/notte corrente). Risposta
@@ -711,9 +730,15 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
 
   const satVisible = (activeLayer === 'all' || activeLayer === 'satellite') && satFrames.length > 0;
   const satNewest = satFrames.length > 0 ? satFrames[satFrames.length - 1].time : null;
-  // Orario del frame radar corrente (stessa timezone della localita').
+  // Frame satellite effettivo: live = animazione, scrub = osservato <= istante.
+  const satSnap = snapFrameIndex(satFrames, selectedMs);
+  const effSatIndex = live
+    ? satIndex
+    : (satSnap >= 0 ? satSnap : satFrames.length - 1);
+  const effSatTimeMs = effectiveFrameTime(satFrames, live ? Date.now() : selectedMs);
+  // Orario del frame radar EFFETTIVO (stessa timezone della localita').
   const radarTimeLabel = (() => {
-    const t = radarFrames[frameIndex]?.time;
+    const t = effRadarFrame?.time;
     if (t === null || t === undefined) return null;
     try {
       return new Intl.DateTimeFormat('it-IT', {
@@ -748,7 +773,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   // cosi' le nubi spiccano sul fondo senza inventare forme.
   useEffect(() => {
     if (!map || !satStyleReady || !satFrames.length) return;
-    const frame = satFrames[satIndex] || satFrames[satFrames.length - 1];
+    const frame = satFrames[effSatIndex] || satFrames[satFrames.length - 1];
     const showDay = satVisible && satIsDay;
     const showNight = satVisible && !satIsDay;
     try {
@@ -787,16 +812,16 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     } catch {
       // stile ricaricato a meta': il prossimo tick riesegue (dipendenze sotto)
     }
-  }, [map, satStyleReady, satFrames, satIndex, satVisible, satIsDay, satOpacity]);
+  }, [map, satStyleReady, satFrames, effSatIndex, satVisible, satIsDay, satOpacity]);
 
-  // Animazione temporale osservata T-30 -> T (solo frame verificati).
+  // Animazione temporale osservata (solo live + frame verificati).
   useEffect(() => {
-    if (!isPlaying || !satVisible || satFrames.length < 2) return;
+    if (!isPlaying || !live || !satVisible || satFrames.length < 2) return;
     const timer = setInterval(() => {
       setSatIndex((prev) => (prev + 1) % satFrames.length);
     }, SAT_ANIM_MS);
     return () => clearInterval(timer);
-  }, [isPlaying, satVisible, satFrames.length]);
+  }, [isPlaying, live, satVisible, satFrames.length]);
 
   // Griglia nubi live: prima cosa visibile in mappa, dati veri sempre aggiornati
   const [cloudField, setCloudField] = useState(null);
@@ -1087,6 +1112,18 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         windSpeed={current?.windSpeed ?? null}
       />
 
+      {/* Cursore temporale unificato (-30m osservato → +12h forecast) */}
+      <MapTimeCursor
+        nowMs={nowMs}
+        valueMs={cursorMs}
+        isLive={live}
+        onScrub={(ms) => setCursorMs(ms)}
+        onGoLive={() => setCursorMs(null)}
+        satTimeMs={effSatTimeMs}
+        radarTimeMs={effRadarTimeMs}
+        timezone={timezone}
+      />
+
       {/* Map Interactive Canvas */}
       <div className={`w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 relative shadow-2xl ${
         isExpanded ? 'flex-1 min-h-[450px]' : 'h-[300px] sm:h-[380px]'
@@ -1161,7 +1198,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           </div>
 
           {/* Freschezza radar (la scala dBZ sta nella legenda dinamica) */}
-          {(activeLayer === 'all' || activeLayer === 'radar') && radarFrames[frameIndex] && (
+          {(activeLayer === 'all' || activeLayer === 'radar') && effRadarFrame && (
             <span className="hidden sm:flex items-center gap-1.5 pl-2 ml-1 border-l border-white/10 text-[10px] text-slate-300">
               <span className="font-bold whitespace-nowrap">
                 Radar {radarTimeLabel}
@@ -1169,13 +1206,13 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
             </span>
           )}
 
-          {/* Avanzamento frame radar */}
+          {/* Avanzamento frame radar (evidenzia quello effettivo) */}
           {(activeLayer === 'all' || activeLayer === 'radar') && radarFrames.length > 1 && (
-            <span className="flex items-center gap-[3px] pl-1" aria-hidden="true" title={`Frame ${frameIndex + 1}/${radarFrames.length}`}>
+            <span className="flex items-center gap-[3px] pl-1" aria-hidden="true" title={`Frame ${effRadarIndex + 1}/${radarFrames.length}`}>
               {radarFrames.map((_, fi) => (
                 <span
                   key={fi}
-                  className={`h-1 rounded-full transition-all ${fi === frameIndex ? 'w-3 bg-teal-300' : 'w-1 bg-slate-500'}`}
+                  className={`h-1 rounded-full transition-all ${fi === effRadarIndex ? 'w-3 bg-teal-300' : 'w-1 bg-slate-500'}`}
                 />
               ))}
             </span>
