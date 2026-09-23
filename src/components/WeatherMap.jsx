@@ -12,8 +12,18 @@ import {
   Globe,
   Plus,
   Minus,
+  Satellite as SatelliteIcon,
+  LocateFixed,
 } from 'lucide-react';
 import { formatTemp, formatWind, getWindDirection } from '../utils/formatters';
+import {
+  eumetTilesForTime,
+  eumetProbeUrlForTime,
+  candidateFrameTimes,
+  satelliteTimestampLine,
+  SAT_SOURCE_LABEL,
+  SAT_FRAME_COUNT,
+} from '../services/weather/satellite/satelliteLayers';
 import {
   buildGrid,
   buildCloudUrl,
@@ -50,6 +60,11 @@ const TRANSPARENT_TILE =
 
 const RADAR_BASE_OPACITY = 0.78;
 const RADAR_FADE_MS = 450;
+
+// Satellite OSSERVATIVO (nuvole reali Meteosat, EUMETSAT EUMETView):
+// opacita' di default 60% cosi' la Liberty resta leggibile sotto.
+const SAT_DEFAULT_OPACITY = 0.6;
+const SAT_ANIM_MS = 1500;
 
 /**
  * Canvas Overlay per le Particelle del Vento Fluido (screen-space: invariato
@@ -427,10 +442,15 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   // Se piove lì, la prima cosa che vedi sono le nubi di pioggia: radar + zoom stretto
   const [targetCoords, setTargetCoords] = useState({ lat, lon, zoom: hasPrecip ? 10 : 8, triggerId: `loc_${lat}_${lon}` });
   // Default 'all': nuvole E radar insieme.
-  const [activeLayer, setActiveLayer] = useState('all'); // 'all' | 'clouds' | 'radar' | 'wind'
+  const [activeLayer, setActiveLayer] = useState('all'); // 'all' | 'satellite' | 'clouds' | 'radar' | 'wind'
   const [radarFrames, setRadarFrames] = useState([]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
+  // Satellite OSSERVATO (separato dal forecast): frame validati + timestamp reale.
+  const [satFrames, setSatFrames] = useState([]);
+  const [satIndex, setSatIndex] = useState(0);
+  const [satStatus, setSatStatus] = useState('loading'); // loading | ok | unavailable
+  const [satOpacity, setSatOpacity] = useState(SAT_DEFAULT_OPACITY);
   const [isExpanded, setIsExpanded] = useState(false);
   const [viewScope, setViewScope] = useState('local');
 
@@ -485,6 +505,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           trackResize: true,
         });
         mapRef.current = mapInstance;
+        try { window.__atmoMap = mapInstance; } catch { /* solo debug locale */ }
         // Errori di style/source/tile in console con prefisso: mai mappa
         // bianca e silenziosa, la causa resta sempre tracciabile.
         mapInstance.on('error', (e) => {
@@ -634,6 +655,111 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     }, 700);
     return () => clearInterval(timer);
   }, [isPlaying, radarFrames]);
+
+  // Frame satellitari OSSERVATI: solo istanti realmente disponibili (probe
+  // GetMap su riquadro piccolo). Risposta valida = immagine PNG (anche
+  // trasparente: cielo sereno e' un dato reale). Mai frame inventati: se
+  // nessuno e' valido -> unavailable e la mappa continua con radar + forecast.
+  useEffect(() => {
+    let dead = false;
+    async function loadSatellite() {
+      try {
+        const candidates = candidateFrameTimes(Date.now(), SAT_FRAME_COUNT);
+        const valid = [];
+        for (const t of candidates) {
+          try {
+            const res = await fetch(eumetProbeUrlForTime(t));
+            const ct = res.headers.get('content-type') || '';
+            if (res.ok && ct.startsWith('image/')) valid.push({ time: t });
+          } catch {
+            // frame saltato: si usano solo quelli verificati
+          }
+          if (dead) return;
+        }
+        if (dead) return;
+        if (valid.length === 0) {
+          setSatStatus('unavailable');
+          setSatFrames([]);
+          return;
+        }
+        setSatFrames(valid);
+        setSatIndex(valid.length - 1);
+        setSatStatus('ok');
+      } catch {
+        if (!dead) setSatStatus('unavailable');
+      }
+    }
+    loadSatellite();
+    const id = setInterval(loadSatellite, 10 * 60 * 1000);
+    return () => {
+      dead = true;
+      clearInterval(id);
+    };
+  }, []);
+
+  const satVisible = (activeLayer === 'all' || activeLayer === 'satellite') && satFrames.length > 0;
+  const satNewest = satFrames.length > 0 ? satFrames[satFrames.length - 1].time : null;
+
+  // Stile pronto: le sorgenti raster si aggiungono SOLO dopo il load, mai prima
+  // (addSource a stile non pronto lancia e lascerebbe il layer fantasma).
+  const [satStyleReady, setSatStyleReady] = useState(false);
+  useEffect(() => {
+    if (!map) return undefined;
+    if (map.isStyleLoaded()) {
+      setSatStyleReady(true);
+      return undefined;
+    }
+    const onLoad = () => setSatStyleReady(true);
+    map.once('load', onLoad);
+    return () => {
+      try { map.off('load', onLoad); } catch { /* ignora */ }
+    };
+  }, [map]);
+
+  // Sorgente + layer + frame + visibilita' + opacita' del satellite.
+  // Un unico effetto che gira solo a stile pronto: niente race di init.
+  useEffect(() => {
+    if (!map || !satStyleReady || !satFrames.length) return;
+    const frame = satFrames[satIndex] || satFrames[satFrames.length - 1];
+    try {
+      if (!map.getSource('satellite')) {
+        map.addSource('satellite', {
+          type: 'raster',
+          tiles: eumetTilesForTime(frame.time),
+          tileSize: 256,
+          // Meteosat nativo ~3 km: oltre MapLibre fa overzoom (morbido ma
+          // onesto, mai precisione inventata: vedi legenda).
+          maxzoom: 12,
+          attribution: '&copy; <a href="https://www.eumetsat.int/">EUMETSAT Meteosat</a>',
+        });
+        map.addLayer({
+          id: 'satellite-layer',
+          type: 'raster',
+          source: 'satellite',
+          paint: {
+            'raster-opacity': SAT_DEFAULT_OPACITY,
+            'raster-opacity-transition': { duration: 400 },
+            'raster-fade-duration': 0,
+          },
+        });
+      } else {
+        map.getSource('satellite').setTiles(eumetTilesForTime(frame.time));
+      }
+      map.setLayoutProperty('satellite-layer', 'visibility', satVisible ? 'visible' : 'none');
+      map.setPaintProperty('satellite-layer', 'raster-opacity', satOpacity);
+    } catch {
+      // stile ricaricato a meta': il prossimo tick riesegue (dipendenze sotto)
+    }
+  }, [map, satStyleReady, satFrames, satIndex, satVisible, satOpacity]);
+
+  // Animazione temporale osservata T-30 -> T (solo frame verificati).
+  useEffect(() => {
+    if (!isPlaying || !satVisible || satFrames.length < 2) return;
+    const timer = setInterval(() => {
+      setSatIndex((prev) => (prev + 1) % satFrames.length);
+    }, SAT_ANIM_MS);
+    return () => clearInterval(timer);
+  }, [isPlaying, satVisible, satFrames.length]);
 
   // Griglia nubi live: prima cosa visibile in mappa, dati veri sempre aggiornati
   const [cloudField, setCloudField] = useState(null);
@@ -790,6 +916,15 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           </div>
 
           <button
+            onClick={() => handleScopeChange('local')}
+            className="p-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition"
+            title="La mia posizione: centra sulle coordinate della previsione"
+            aria-label="Centra sulla mia posizione"
+          >
+            <LocateFixed size={16} />
+          </button>
+
+          <button
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition"
             title={isExpanded ? 'Riduci visuale' : 'Espandi a schermo intero'}
@@ -799,8 +934,22 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         </div>
       </div>
 
-      {/* Layer separati e chiari: nuvole, pioggia e vento sono dati diversi */}
+      {/* Layer separati: OSSERVATO (satellite/radar) vs PREVISTO (modelli) */}
       <div className="flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Livelli mappa">
+        <button
+          onClick={() => setActiveLayer('satellite')}
+          aria-pressed={activeLayer === 'satellite'}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 border transition ${
+            activeLayer === 'satellite'
+              ? 'bg-violet-500 text-white border-transparent shadow-md'
+              : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+          }`}
+          title="Nuvole osservate dal satellite (non una previsione)"
+        >
+          <SatelliteIcon size={13} />
+          <span>Satellite</span>
+        </button>
+
         <button
           onClick={() => setActiveLayer('clouds')}
           aria-pressed={activeLayer === 'clouds'}
@@ -809,9 +958,10 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
               ? 'bg-slate-600 text-white border-transparent shadow-md'
               : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
           }`}
+          title="Copertura nuvolosa prevista dai modelli"
         >
           <Cloud size={13} />
-          <span>Nuvole</span>
+          <span>Nuvole previste</span>
         </button>
 
         <button
@@ -854,7 +1004,39 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         </button>
       </div>
 
-      {/* Legenda nuvole: rende leggibile il campo (solo quando visibile) */}
+      {/* Pannello METEO: osservato vs previsto + timestamp reali dei layer */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+        <span className="font-black uppercase tracking-wider text-slate-400">Meteo</span>
+        {satStatus === 'ok' && satNewest ? (
+          <span title="Nuvole osservate dal satellite Meteosat (EUMETSAT, top nubi ~3 km)">
+            🛰 Nuvole osservate · {satelliteTimestampLine(satNewest, Date.now(), timezone)}
+          </span>
+        ) : satStatus === 'loading' ? (
+          <span>🛰 Satellite: ricerca osservazioni…</span>
+        ) : (
+          <span>🛰 Satellite non disponibile</span>
+        )}
+        <span className="text-slate-500">· Fonte: {SAT_SOURCE_LABEL} (osservazione, non previsione)</span>
+      </div>
+
+      {/* Opacita' satellite: la Liberty resta leggibile sotto le nubi */}
+      {satVisible && (
+        <div className="flex items-center gap-2 text-[11px] text-slate-300">
+          <span className="font-bold">Opacità nubi</span>
+          <input
+            type="range"
+            min={15}
+            max={100}
+            value={Math.round(satOpacity * 100)}
+            onChange={(e) => setSatOpacity(Number(e.target.value) / 100)}
+            className="w-32 accent-violet-400"
+            aria-label="Opacità layer satellitare"
+          />
+          <span className="font-black text-slate-100">{Math.round(satOpacity * 100)}%</span>
+        </div>
+      )}
+
+      {/* Legenda nuvole previste: campo dei modelli, non osservazione */}
       {showCloudLayer && (
         <div className="flex items-center gap-2 text-[11px] text-slate-300">
           <span>Sereno</span>
@@ -864,7 +1046,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
             aria-hidden="true"
           />
           <span>Coperto</span>
-          <span className="text-slate-500">· dati Open-Meteo</span>
+          <span className="text-slate-500">· Nuvole previste Open-Meteo (~2-9 km; satellite Meteosat ~3 km, disco Europa/Africa)</span>
         </div>
       )}
 

@@ -1,0 +1,96 @@
+// Layer satellitare OSSERVATIVO (nuvole reali) vs forecast dei modelli.
+//
+// Fonte: EUMETSAT EUMETView, Meteosat `msg_fes:cth` (Cloud Top Height).
+// Perche' questa e non GIBS GOES: verificato con tile reali che GOES-East
+// sull'Europa e' oltre il limbo (tile vuote/trasparenti), mentre Meteosat 0°
+// copre Europa/Africa con strutture nuvolose reali e sfondo trasparente.
+// - Accesso anonimo WMS (verificato: niente API key), EPSG:3857 supportato
+//   (non pubblicizzato nei Capabilities ma funzionante, verificato via GetMap).
+// - PNG trasparente: solo le nubi sono colorate (per altezza), ideale overlay.
+// - Cadence 15 min, ritardo tipico 15-30 min (dichiarato in UI).
+// - Risoluzione nativa ~3 km: dichiarata in legenda, mai falsa precisione.
+// - Licenza/credito: dati EUMETSAT, attribuzione obbligatoria in mappa.
+// - Template MapLibre con {bbox-epsg-3857} (sostituzione nativa di MapLibre).
+//
+// Il layer forecast (cloud_cover Open-Meteo) resta separato ed etichettato
+// "previsto". Se EUMETSAT non risponde: "Satellite non disponibile", mai dati
+// vecchi spacciati per attuali.
+
+export const SAT_SOURCE_ID = 'eumetview-msg-cth';
+export const SAT_SOURCE_LABEL = 'EUMETSAT Meteosat';
+export const SAT_STEP_MIN = 15;
+export const SAT_FRAME_COUNT = 4;
+export const SAT_MARGIN_MIN = 30;
+export const SAT_MAXZOOM = 12;
+
+// Riquadro di validazione (Nord Italia): piccolo GetMap per verificare
+// che un istante esista davvero, senza scaricare il mondo.
+const PROBE_BBOX = '800000,5400000,1300000,6200000';
+
+function wmsBase() {
+  return (
+    'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0' +
+    '&request=GetMap&layers=msg_fes:cth&styles=&format=image/png&transparent=true'
+  );
+}
+
+/** Template tile MapLibre con {Time} da sostituire con ISO UTC esatto. */
+export function eumetTileTemplate() {
+  return (
+    `${wmsBase()}&bbox={bbox-epsg-3857}&width=256&height=256` +
+    '&srs=EPSG:3857&time={Time}'
+  );
+}
+
+/** Template MapLibre (bbox di MapLibre) per un istante verificato. */
+export function eumetTilesForTime(timeISO) {
+  return [eumetTileTemplate().replace('{Time}', timeISO)];
+}
+
+/** URL di validazione per un istante (riquadro piccolo sul Nord Italia). */
+export function eumetProbeUrlForTime(timeISO) {
+  return (
+    `${wmsBase()}&bbox=${PROBE_BBOX}&width=128&height=128` +
+    `&srs=EPSG:3857&time=${encodeURIComponent(timeISO)}`
+  );
+}
+
+/** Istanti candidati piu' recenti: floor(now,15m) - margine, a ritroso. */
+export function candidateFrameTimes(nowMs = Date.now(), count = SAT_FRAME_COUNT) {
+  const step = SAT_STEP_MIN * 60 * 1000;
+  const latest = Math.floor((nowMs - SAT_MARGIN_MIN * 60 * 1000) / step) * step;
+  const out = [];
+  for (let i = count - 1; i >= 0; i--) {
+    out.push(new Date(latest - i * step).toISOString().replace(/\.\d+Z$/, 'Z'));
+  }
+  return out;
+}
+
+/** "13:45" locali per un ISO UTC (stesso approccio wall-clock del resto UI). */
+export function formatSatTime(timeISO, timezone = 'auto') {
+  try {
+    const tz = timezone && timezone !== 'auto' ? timezone : undefined;
+    return new Intl.DateTimeFormat('it-IT', {
+      hour: '2-digit', minute: '2-digit',
+      ...(tz ? { timeZone: tz } : {}),
+    }).format(new Date(timeISO));
+  } catch {
+    return String(timeISO).slice(11, 16);
+  }
+}
+
+/** Minuti trascorsi dall'osservazione (null se non calcolabile). */
+export function observationAgeMin(timeISO, nowMs = Date.now()) {
+  const t = new Date(timeISO).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.round((nowMs - t) / 60000));
+}
+
+/** Riga timestamp onesta: orario reale + eta' del dato, mai "live" finto. */
+export function satelliteTimestampLine(newestISO, nowMs = Date.now(), timezone = 'auto') {
+  if (!newestISO) return null;
+  const age = observationAgeMin(newestISO, nowMs);
+  const hhmm = formatSatTime(newestISO, timezone);
+  if (age === null) return `Satellite ${hhmm}`;
+  return `Satellite ${hhmm} · aggiornato ${age} min fa`;
+}
