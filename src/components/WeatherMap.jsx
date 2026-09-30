@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-// CSS MapLibre importato una sola volta in src/index.css.
+// CSS MapLibre qui nel chunk lazy (non nel CSS globale): si scarica solo
+// con la mappa. Gli override del tema restano in src/index.css.
+import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   Layers,
   Play,

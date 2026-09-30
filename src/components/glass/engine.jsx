@@ -1,5 +1,10 @@
-import React from 'react';
-import { Glass } from '@samasante/liquid-glass';
+import React, { Suspense, lazy } from 'react';
+
+// NOTA: nessun import statico di `@samasante/liquid-glass` qui sopra.
+// Il motore (~50KB) viaggia in un chunk separato caricato SOLO sul client
+// e solo quando una lente deve davvero renderizzare: in Classico, in SSR
+// o senza canvas non si scarica mai. Chi legge questo file non deve
+// aggiungere import statici della libreria.
 
 /**
  * ENGINE Liquid Glass — unico punto di contatto con `@samasante/liquid-glass`.
@@ -23,6 +28,40 @@ function cx(...parts) {
 }
 
 let cachedSupport = null;
+let glassModulePromise = null;
+
+/** Import dinamico con cache: un solo fetch del chunk anche con N lenti. */
+function loadGlassModule() {
+  if (!glassModulePromise) glassModulePromise = import('@samasante/liquid-glass');
+  return glassModulePromise;
+}
+
+/**
+ * Risolve il componente Glass solo quando serve davvero. Il lazy fa sì che
+ * il chunk (~50KB) si scarichi solo al primo render di una lente attiva;
+ * in SSR/test resta sempre il fallback: idratazione coerente, mai flash.
+ */
+const LazyGlass = lazy(() => loadGlassModule().then((m) => ({ default: m.Glass })));
+
+/**
+ * Se il chunk della lente non si carica (offline al primo avvio, CDN
+ * bloccato), si torna al fallback frost invece di bucare l'app.
+ */
+class GlassErrorGuard extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) return this.props.fallback;
+    return this.props.children;
+  }
+}
 
 /**
  * La lente richiede: DOM misurabile (ResizeObserver) + rasterizzazione della
@@ -153,23 +192,33 @@ export function LiquidLens({
   children,
   ...rest
 }) {
-  if (!enabled || !isLensEngineSupported()) {
+  const canLens = enabled && isLensEngineSupported();
+  if (!canLens) {
     return (
       <Tag className={className} style={style} {...rest}>
         {children}
       </Tag>
     );
   }
-  return (
-    <Glass
-      className={cx(className, 'lg-lens')}
-      style={tint ? { ...style, background: tint } : style}
-      optics={optics}
-      filterResolution={lensFilterResolution()}
-      {...rest}
-    >
+  const frostFallback = (
+    <Tag className={className} style={style} {...rest}>
       {children}
-    </Glass>
+    </Tag>
+  );
+  return (
+    <GlassErrorGuard fallback={frostFallback}>
+      <Suspense fallback={frostFallback}>
+        <LazyGlass
+          className={cx(className, 'lg-lens')}
+          style={tint ? { ...style, background: tint } : style}
+          optics={optics}
+          filterResolution={lensFilterResolution()}
+          {...rest}
+        >
+          {children}
+        </LazyGlass>
+      </Suspense>
+    </GlassErrorGuard>
   );
 }
 
@@ -188,22 +237,26 @@ export function LiquidLens({
 export function LensBackdrop({ enabled = false, className, tint, optics }) {
   if (!enabled || !isLensEngineSupported()) return null;
   return (
-    <Glass
-      aria-hidden="true"
-      className={className}
-      style={{
-        background: tint,
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        overflow: 'hidden',
-        pointerEvents: 'none',
-      }}
-      optics={optics}
-      filterResolution={lensFilterResolution()}
-    />
+    <GlassErrorGuard fallback={null}>
+      <Suspense fallback={null}>
+        <LazyGlass
+          aria-hidden="true"
+          className={className}
+          style={{
+            background: tint,
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            overflow: 'hidden',
+            pointerEvents: 'none',
+          }}
+          optics={optics}
+          filterResolution={lensFilterResolution()}
+        />
+      </Suspense>
+    </GlassErrorGuard>
   );
 }
 

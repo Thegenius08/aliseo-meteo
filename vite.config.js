@@ -22,4 +22,24 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_ID__: JSON.stringify(buildId),
   },
+  build: {
+    // React in un chunk vendor stabile: sopravvive ai deploy tra una
+    // versione e l'altra (gli hash degli altri chunk cambiano comunque).
+    // Forma funzione: richiesta da Rolldown (Vite 8), valida anche su Rollup.
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 })

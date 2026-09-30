@@ -6,29 +6,46 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import HourlyForecast from './HourlyForecast';
 
+function romeDayStr(offsetDays) {
+  // Data locale di Roma spostata di N giorni: i dati seguono il "now" reale,
+  // il test non scade mai (prima usava una data fissa, ormai nel passato).
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+}
+
 function hourly() {
+  // 72 slot (ieri/oggi/domani): la finestra di 24h da "adesso" contiene
+  // sempre un ciclo giorno/notte completo, a qualsiasi ora si esegua il test.
   const out = [];
-  for (let h = 0; h < 24; h++) {
-    const hh = String(h).padStart(2, '0');
-    out.push({
-      time: `2026-09-23T${hh}:00`,
-      temperature: 20,
-      precipitation: 0,
-      precipitationProbability: 0,
-      windSpeed: 5,
-      weatherCode: 0,
-    });
+  for (let day = -1; day <= 1; day++) {
+    const ds = romeDayStr(day);
+    for (let h = 0; h < 24; h++) {
+      const hh = String(h).padStart(2, '0');
+      out.push({
+        time: `${ds}T${hh}:00`,
+        temperature: 20,
+        precipitation: 0,
+        precipitationProbability: 0,
+        windSpeed: 5,
+        weatherCode: 0,
+      });
+    }
   }
   return out;
 }
 
-const daily = [{
-  time: '2026-09-23',
-  tempMax: 26,
-  tempMin: 15,
-  sunrise: '2026-09-23T07:11',
-  sunset: '2026-09-23T19:19',
-}];
+const daily = [-1, 0, 1].map((offset) => {
+  const ds = romeDayStr(offset);
+  return {
+    time: ds,
+    tempMax: 26,
+    tempMin: 15,
+    sunrise: `${ds}T07:11`,
+    sunset: `${ds}T19:19`,
+  };
+});
 
 describe('HourlyForecast (sole mai di notte)', () => {
   it('slot 20:00-05:00: niente icone sole, niente ambra, niente spin', () => {

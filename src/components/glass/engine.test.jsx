@@ -58,7 +58,10 @@ describe('engine (wrapper sopra @samasante/liquid-glass)', () => {
     expect(html).toBe('');
   });
 
-  it('LensBackdrop con engine → layer assoluto a dimensione zero sul layout', () => {
+  it('LensBackdrop in SSR resta fallback (chunk caricato solo sul client)', () => {
+    // Anche con engine supportato, senza effetti non si importa il chunk:
+    // idratazione coerente, nessun flash. In SSR (renderToString, che non
+    // supporta Suspense) non deve comparire nessun layer lente.
     const origRO = globalThis.ResizeObserver;
     const origGetContext = HTMLCanvasElement.prototype.getContext;
     try {
@@ -78,12 +81,8 @@ describe('engine (wrapper sopra @samasante/liquid-glass)', () => {
           className: 'lg-hero__lens',
         }),
       );
-      // Geometria inline anti-layout + nessun figlio dentro la lente.
-      expect(html).toContain('lg-hero__lens');
-      expect(html).toContain('position:absolute');
-      expect(html).toContain('width:100%');
-      expect(html).toContain('height:100%');
-      expect(html).toContain('aria-hidden="true"');
+      expect(html).not.toContain('lg-hero__lens');
+      expect(html).not.toContain('data-liquid-glass');
     } finally {
       if (origRO === undefined) delete globalThis.ResizeObserver;
       else globalThis.ResizeObserver = origRO;

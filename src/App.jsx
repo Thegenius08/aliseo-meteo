@@ -5,16 +5,18 @@ import CurrentWeather from './components/CurrentWeather';
 import HourlyForecast from './components/HourlyForecast';
 import DailyForecast from './components/DailyForecast';
 import WeatherDetails from './components/WeatherDetails';
-import ModelInfoModal from './components/ModelInfoModal';
-import AccessibilityModal from './components/AccessibilityModal';
-import PrivacyModal from './components/PrivacyModal';
 import AlertsBanner from './components/AlertsBanner';
 import PrecipNowcast from './components/PrecipNowcast';
 import ConsensusStrip from './components/ConsensusStrip';
-import SearchSheet from './components/sheets/SearchSheet';
-import SettingsSheet from './components/sheets/SettingsSheet';
-import ConsensusSheet from './components/sheets/ConsensusSheet';
-import DeveloperSheet from './components/sheets/DeveloperSheet';
+// Sheet e modali: chunk separati, scaricati solo alla prima apertura.
+// (La Home resta leggera: nessun costo finché restano chiusi.)
+const SearchSheet = lazy(() => import('./components/sheets/SearchSheet'));
+const SettingsSheet = lazy(() => import('./components/sheets/SettingsSheet'));
+const ConsensusSheet = lazy(() => import('./components/sheets/ConsensusSheet'));
+const DeveloperSheet = lazy(() => import('./components/sheets/DeveloperSheet'));
+const ModelInfoModal = lazy(() => import('./components/ModelInfoModal'));
+const AccessibilityModal = lazy(() => import('./components/AccessibilityModal'));
+const PrivacyModal = lazy(() => import('./components/PrivacyModal'));
 import { loadForecastData, readForecastCache } from './services/forecastClient';
 import useNowTick from './hooks/useNowTick';
 import useGpsWatch from './hooks/useGpsWatch';
@@ -582,73 +584,78 @@ export default function App() {
       </div>
 
       {/* Sheet: ricerca, impostazioni e dettaglio consenso (componenti dedicati) */}
-      <SearchSheet
-        open={sheet === 'search'}
-        onClose={() => setSheet(null)}
-        location={location}
-        favorites={favorites}
-        isCurrentFavorite={isCurrentFavorite}
-        onSelectLocation={handleSelectLocation}
-        onAddFavorite={handleAddFavorite}
-        onRemoveFavorite={handleRemoveFavorite}
-      />
+      <Suspense fallback={null}>
+        <SearchSheet
+          open={sheet === 'search'}
+          onClose={() => setSheet(null)}
+          location={location}
+          favorites={favorites}
+          isCurrentFavorite={isCurrentFavorite}
+          onSelectLocation={handleSelectLocation}
+          onAddFavorite={handleAddFavorite}
+          onRemoveFavorite={handleRemoveFavorite}
+        />
 
-      <SettingsSheet
-        open={sheet === 'settings'}
-        onClose={() => setSheet(null)}
-        version={version}
-        sourceCount={sourceCount}
-        alertsEnabled={alertsEnabled}
-        notifPermission={notifPermission}
-        onToggleAlerts={handleToggleAlerts}
-        onOpenA11y={() => { setSheet(null); setIsA11yOpen(true); }}
-        onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
-        onOpenPrivacy={() => { setSheet(null); setIsPrivacyOpen(true); }}
-        onOpenDeveloper={() => setSheet('developer')}
-      />
+        <SettingsSheet
+          open={sheet === 'settings'}
+          onClose={() => setSheet(null)}
+          version={version}
+          sourceCount={sourceCount}
+          alertsEnabled={alertsEnabled}
+          notifPermission={notifPermission}
+          onToggleAlerts={handleToggleAlerts}
+          onOpenA11y={() => { setSheet(null); setIsA11yOpen(true); }}
+          onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
+          onOpenPrivacy={() => { setSheet(null); setIsPrivacyOpen(true); }}
+          onOpenDeveloper={() => setSheet('developer')}
+        />
 
-      <ConsensusSheet
-        open={sheet === 'consensus'}
-        onClose={() => setSheet(null)}
-        current={weatherData?.current}
-        daily={weatherData?.daily}
-        hourly={weatherData?.hourly}
-        unit={unit}
-        sourceCount={sourceCount}
-        decision={jevDecision}
-        territorial={territorial}
-        onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
-      />
+        <ConsensusSheet
+          open={sheet === 'consensus'}
+          onClose={() => setSheet(null)}
+          current={weatherData?.current}
+          daily={weatherData?.daily}
+          hourly={weatherData?.hourly}
+          unit={unit}
+          sourceCount={sourceCount}
+          decision={jevDecision}
+          territorial={territorial}
+          onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
+        />
 
-      <DeveloperSheet
-        open={sheet === 'developer'}
-        onClose={() => setSheet(null)}
-        weatherData={weatherData}
-        location={location}
-        sourceCount={sourceCount}
-      />
+        <DeveloperSheet
+          open={sheet === 'developer'}
+          onClose={() => setSheet(null)}
+          weatherData={weatherData}
+          location={location}
+          sourceCount={sourceCount}
+        />
+      </Suspense>
 
-      {/* Model Info Modal */}
-      <ModelInfoModal
-        isOpen={isInfoOpen}
-        onClose={() => setIsInfoOpen(false)}
-      />
+      {/* Modali: chunk separati come le sheet */}
+      <Suspense fallback={null}>
+        {/* Model Info Modal */}
+        <ModelInfoModal
+          isOpen={isInfoOpen}
+          onClose={() => setIsInfoOpen(false)}
+        />
 
-      {/* Accessibility Modal */}
-      <AccessibilityModal
-        isOpen={isA11yOpen}
-        onClose={() => setIsA11yOpen(false)}
-        settings={a11y}
-        onChange={handleA11yChange}
-        onReset={handleA11yReset}
-        detectedQuality={deviceTier}
-      />
+        {/* Accessibility Modal */}
+        <AccessibilityModal
+          isOpen={isA11yOpen}
+          onClose={() => setIsA11yOpen(false)}
+          settings={a11y}
+          onChange={handleA11yChange}
+          onReset={handleA11yReset}
+          detectedQuality={deviceTier}
+        />
 
-      {/* Privacy Modal */}
-      <PrivacyModal
-        isOpen={isPrivacyOpen}
-        onClose={() => setIsPrivacyOpen(false)}
-      />
+        {/* Privacy Modal */}
+        <PrivacyModal
+          isOpen={isPrivacyOpen}
+          onClose={() => setIsPrivacyOpen(false)}
+        />
+      </Suspense>
     </div>
     </LiquidGlassProvider>
   );
