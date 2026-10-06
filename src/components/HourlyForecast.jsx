@@ -5,14 +5,6 @@ import JevBadge from './JevBadge';
 import { formatHour, formatTemp, formatDayName } from '../utils/formatters';
 import { getNowWallString, resolveWeatherDisplay } from '../services/weather/display/weatherDisplay';
 
-// Alba/tramonto del giorno a cui appartiene lo slot (stringhe locali dell'API).
-function solarForSlot(item, daily) {
-  const prefix = typeof item?.time === 'string' ? item.time.slice(0, 10) : '';
-  const day = (daily || []).find((d) => typeof d?.time === 'string' && d.time.slice(0, 10) === prefix)
-    || (daily || [])[0] || {};
-  return { sunrise: day.sunrise || null, sunset: day.sunset || null };
-}
-
 export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', timezone = 'auto', nowTick = 0, jevApplied = false, jevLatencyMs = null }) {
   const scrollRef = useRef(null);
   const [selectedDayIndex, setSelectedDayIndex] = useState(-1); // -1 means "Prossime 24h"
@@ -34,6 +26,21 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
   }, [hourly, nowTick, timezone]);
 
   const nowSlotTime = hourly[nowSlotIndex]?.time;
+
+  // Alba/tramonto per giorno: mappa O(1) invece di un find per ogni card (24+).
+  const dayByStr = useMemo(() => {
+    const m = new Map();
+    for (const d of daily || []) {
+      if (typeof d?.time === 'string') m.set(d.time.slice(0, 10), d);
+    }
+    return m;
+  }, [daily]);
+  const fallbackDay = daily?.[0] || {};
+  const solarForSlot = (item) => {
+    const prefix = typeof item?.time === 'string' ? item.time.slice(0, 10) : '';
+    const day = dayByStr.get(prefix) || fallbackDay;
+    return { sunrise: day.sunrise || null, sunset: day.sunset || null };
+  };
 
   // Determine hours to display based on tab selection
   let displayHours = [];
@@ -143,7 +150,7 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
           const rainProb = item.precipitationProbability || 0;
           const isRainy = rainProb >= 25 || (item.precipitation || 0) > 0.1;
           // Fonte di verita' unica: icona coerente con ora/alba/tramonto locali.
-          const solar = solarForSlot(item, daily);
+          const solar = solarForSlot(item);
           const display = resolveWeatherDisplay({
             code: item.weatherCode ?? 0,
             time: item.time,
@@ -193,6 +200,23 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
                   {rainProb}%
                 </span>
               </div>
+
+              {/* Confidence per ora: barra sottile, colore = livello (leggibile senza numeri) */}
+              {typeof item.confidence === 'number' ? (
+                <div
+                  className="mt-1 flex items-center justify-center gap-1"
+                  title={`Affidabilità ${Math.round(item.confidence)}%`}
+                  aria-label={`Affidabilità ${Math.round(item.confidence)}%`}
+                >
+                  <span
+                    className={`h-1 w-8 rounded-full ${
+                      item.confidence >= 80 ? 'bg-emerald-400/80'
+                        : item.confidence >= 65 ? 'bg-amber-400/80'
+                          : 'bg-rose-400/70'
+                    }`}
+                  />
+                </div>
+              ) : null}
             </div>
           );
         })}

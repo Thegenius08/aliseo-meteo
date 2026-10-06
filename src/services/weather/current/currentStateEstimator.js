@@ -62,13 +62,16 @@ export function estimateCurrentState(input = {}) {
   const rainLast1h = seriesSum(nowSeries, 4);
   const rainLast3h = seriesSum(nowSeries, 12);
 
-  const obsPrecip = num(observations.precipitation) ?? 0;
+  const obsPrecipRaw = num(observations.precipitation);
+  const obsPrecip = obsPrecipRaw ?? 0;
   const rainNow = Math.max(obsPrecip, rainLast30m ?? 0);
 
   const radarDry = radarSignal?.available ? radarSignal.signal === 'no_rain' : null;
   const nowcastMax = seriesMax(nowSeries, 12);
   const nowcastDry = nowcastMax === null ? null : nowcastMax <= 0.05;
-  const obsDry = obsPrecip <= 0.1;
+  // Osservazione di precipitazione ASSENTE = evidenza non disponibile (null),
+  // mai "asciutto": altrimenti il bias verso il secco falsa la probabilita'.
+  const obsDry = obsPrecipRaw === null ? null : obsPrecip <= 0.1;
   const cloudDry = Number.isFinite(cloudCover) ? clamp01(1 - cloudCover / 100) : null;
 
   // Accordo NWP sull'asciutto: 1 = tutti asciutti, 0 = tutti bagnati.
@@ -83,7 +86,7 @@ export function estimateCurrentState(input = {}) {
   if (cloudDry !== null) components.push({ name: 'cloud', dry: cloudDry, weight: 0.25 });
   if (radarDry !== null) components.push({ name: 'radar', dry: radarDry ? 1 : 0, weight: 0.20 });
   if (nowcastDry !== null) components.push({ name: 'nowcast', dry: nowcastDry ? 1 : 0, weight: 0.20 });
-  components.push({ name: 'observation', dry: obsDry ? 1 : 0, weight: 0.20 });
+  if (obsDry !== null) components.push({ name: 'observation', dry: obsDry ? 1 : 0, weight: 0.20 });
   if (nwpDryAgreement !== null) components.push({ name: 'nwp', dry: nwpDryAgreement, weight: 0.15 });
 
   const totalWeight = components.reduce((s, c) => s + c.weight, 0);
@@ -99,7 +102,7 @@ export function estimateCurrentState(input = {}) {
 
   // Dry score per singola evidenza: null = fonte NON disponibile (mai "dry").
   const dryScores = {
-    observation: obsDry ? 1 : 0,
+    observation: obsDry === null ? null : (obsDry ? 1 : 0),
     cloud: cloudDry === null ? null : Math.round(cloudDry * 1000) / 1000,
     radar: radarDry === null ? null : (radarDry ? 1 : 0),
     nowcast: nowcastDry === null ? null : (nowcastDry ? 1 : 0),

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeVariableWeights, resolutionWeight } from './dynamicWeights.js';
+import { computeVariableWeights, resolutionWeight, independenceFactor } from './dynamicWeights.js';
 import { REGIONS } from '../sources/weatherSources.js';
 import { createModelSkillStore } from '../validation/modelSkill.js';
 
@@ -61,5 +61,28 @@ describe('resolutionWeight', () => {
     expect(resolutionWeight({ resolution: 2 })).toBeGreaterThan(resolutionWeight({ resolution: 25 }));
     expect(resolutionWeight({ resolution: 25 })).toBeGreaterThan(1);
     expect(resolutionWeight({ resolution: 25 })).toBeLessThan(1.1);
+  });
+});
+
+describe('independenceFactor (anti-doppio-conteggio)', () => {
+  it('una fonte non derivata resta indipendente (1)', () => {
+    expect(independenceFactor({ id: 'ecmwf' }, {})).toBe(1);
+  });
+
+  it('una fonte derivata da componenti presenti viene scontata (< 1)', () => {
+    const sources = {
+      icon_eu: { hasAny: true },
+      ecmwf_ifs025: { hasAny: true },
+      italia_meteo_arpae_icon_2i: { hasAny: true },
+    };
+    const derived = { derivedFrom: ['italia_meteo_arpae_icon_2i', 'icon_eu', 'ecmwf_ifs025'] };
+    const f = independenceFactor(derived, sources);
+    expect(f).toBeGreaterThan(0);
+    expect(f).toBeLessThan(1);
+  });
+
+  it('se le componenti NON sono presenti, la derivata aggiunge informazione (1)', () => {
+    const derived = { derivedFrom: ['italia_meteo_arpae_icon_2i', 'icon_eu', 'ecmwf_ifs025'] };
+    expect(independenceFactor(derived, {})).toBe(1);
   });
 });

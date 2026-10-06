@@ -162,6 +162,8 @@ export function adaptForecast(input = {}) {
       freezingLevel: pick(a.freezingLevel, h.freezingLevel),
       uvIndex: pick(a.uvIndex, h.uvIndex),
       weatherCode: pick(a.weatherCode, h.weatherCode),
+      // Confidence PER ORA dal motore avanzato (0..100).
+      confidence: isNum(a.confidence) ? a.confidence : h.confidence,
       engine: 'advanced',
       ...(a.layers ? { advanced: { layers: a.layers } } : {}),
     };

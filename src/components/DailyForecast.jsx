@@ -39,9 +39,12 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
           const leftPercent = Math.max(0, Math.min(100, ((day.tempMin - globalMin) / tempRange) * 100));
           const widthPercent = Math.max(10, Math.min(100 - leftPercent, ((day.tempMax - day.tempMin) / tempRange) * 100));
 
-          // Estrai le 24 ore di questo giorno specifico
+          // Estrai le 24 ore di questo giorno SOLO se il giorno e' espanso:
+          // evita 10 filtri su ~240 slot a ogni render quando tutto e' chiuso.
           const dayDateStr = day.time ? day.time.slice(0, 10) : '';
-          const dayHours = hourly.filter(h => h.time && h.time.slice(0, 10) === dayDateStr);
+          const dayHours = isExpanded && dayDateStr
+            ? hourly.filter(h => h.time && h.time.slice(0, 10) === dayDateStr)
+            : [];
 
           // Giorno/notte da stringhe wall-clock locali (mai getHours del device:
           // con timezone diversa dal telefono l'icona sarebbe sbagliata).

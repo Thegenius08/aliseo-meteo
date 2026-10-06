@@ -130,6 +130,7 @@ export async function loadForecastData(loc) {
         horizonHours: 72,
         flags,
         requestTime,
+        includeLegacyConsensus: false,
         request: {
           core: { ids: modelIds(), latencyMs: coreLatencyMs },
           extended: extendedRaw ? { ids: extendedModelIds(), latencyMs: extendedLatencyMs } : null,

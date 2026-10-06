@@ -143,6 +143,10 @@ export function normalizeMinutely15(raw, timesFallback = []) {
     variables: source?.variables || [],
     times: m.time.slice(0, limit),
     timesFallback: timesFallback.slice(0, limit),
+    // Passo temporale dichiarato: il nowcast e' a 15', NON orario. Il motore
+    // avanzato lo esclude dall'ensemble orario (evita il disallineamento
+    // 15'-orario) e lo usa solo per stato corrente/radar/calibrazione.
+    timeStepMinutes: 15,
     hasAny: Object.values(values).some((v) => Array.isArray(v)),
   };
 }

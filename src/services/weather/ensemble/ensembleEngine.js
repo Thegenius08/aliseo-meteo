@@ -93,7 +93,10 @@ export function pointsFromSources(sources, variable, index, weights) {
     if (!Array.isArray(series)) continue;
     const value = series[index];
     if (!Number.isFinite(value)) continue;
-    const weight = weights?.[id] ?? source.defaultWeight ?? 0;
+    // Con un set di pesi calcolato, una fonte OMESSA (esclusa da geo/
+    // disponibilita') NON deve rientrare col default: solo chi ha un peso
+    // positivo partecipa. Senza `weights` si usa il default della fonte.
+    const weight = weights ? (weights[id] ?? 0) : (source.defaultWeight ?? 0);
     if (!(weight > 0)) continue;
     points.push({ sourceId: id, value, weight });
   }
@@ -121,4 +124,25 @@ export function agreementFromStats(stats, scale) {
 export function agreementFromMad(stats, scale) {
   if (!stats || !Number.isFinite(stats.mad) || !(scale > 0)) return null;
   return Math.max(0, Math.min(1, Math.exp(-stats.mad / scale)));
+}
+
+/**
+ * Valore robusto per l'ACCUMULO di precipitazione.
+ * La media e' sensibile agli outlier (asimmetria: molti 0/pochi picchi).
+ * - ensemble AMPIO: trimmed weighted mean (rimuove le code, non il segnale).
+ * - ensemble PICCOLO o forte disaccordo: ancora alla mediana (resiste al
+ *   singolo modello anomalo) senza azzerare la pioggia reale quando i modelli
+ *   concordano su valori alti.
+ * Con accordo pieno il risultato coincide con la media.
+ */
+export function robustPrecipitationValue(stats) {
+  if (!stats) return null;
+  const { mean, median, trimmedMean, spread, count } = stats;
+  if (!Number.isFinite(mean)) return Number.isFinite(median) ? median : null;
+  if (!Number.isFinite(median)) return mean;
+  const agreement = Math.exp(-(Number.isFinite(spread) ? spread : 0) / 3);
+  const robustBase = Number.isFinite(trimmedMean) ? trimmedMean : mean;
+  const lean = (Number.isFinite(count) && count >= 8) ? robustBase : median;
+  const value = lean + (mean - lean) * agreement * agreement;
+  return Math.round(Math.max(0, value) * 1000) / 1000;
 }

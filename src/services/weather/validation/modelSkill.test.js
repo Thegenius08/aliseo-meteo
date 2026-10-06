@@ -39,4 +39,18 @@ describe('createModelSkillStore', () => {
     store.record({ sourceId: 'a', variable: 'temperature', leadHours: 6, forecast: 20, observed: 20 });
     expect(store.snapshot().a.samples).toBe(1);
   });
+
+  it('anti-overfitting: con pochissimi campioni lo score resta vicino al prior', () => {
+    const store = createModelSkillStore({ minSamples: 10 });
+    // Un singolo campione impreciso NON deve far crollare lo score.
+    store.record({ sourceId: 'k', variable: 'temperature', leadHours: 6, forecast: 26, observed: 20 });
+    const s1 = store.score('k', 'temperature', 0.7);
+    expect(s1).toBeGreaterThan(0.6); // ritirato verso il prior 0.7
+    // Con molti campioni coerenti e precisi lo score si allontana dal prior (sale).
+    for (let i = 0; i < 40; i++) {
+      store.record({ sourceId: 'k', variable: 'temperature', leadHours: 6, forecast: 20.2, observed: 20 });
+    }
+    const s2 = store.score('k', 'temperature', 0.7);
+    expect(s2).toBeGreaterThan(s1);
+  });
 });

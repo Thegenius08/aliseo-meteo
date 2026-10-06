@@ -61,4 +61,15 @@ describe('estimateCurrentState', () => {
     expect(state.dryComponents.some((c) => c.name === 'radar')).toBe(false);
     expect(state.dryComponents.some((c) => c.name === 'nowcast')).toBe(false);
   });
+
+  it('osservazione di precipitazione ASSENTE non conta come asciutto (null)', () => {
+    const state = estimateCurrentState({
+      observations: { temperature: 20, cloudCover: 0 }, // niente precipitation
+      nowcastSource: null,
+      radarSignal: { available: false, signal: 'unavailable' },
+      ensembleAt0: { precipitationProbability: { mean: 5 }, cloudCover: { median: 0 } },
+    });
+    expect(state.dryScores.observation).toBeNull();
+    expect(state.dryComponents.some((c) => c.name === 'observation')).toBe(false);
+  });
 });

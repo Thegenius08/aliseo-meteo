@@ -35,4 +35,18 @@ describe('utility tempo', () => {
     const now = nowWallClock('UTC', new Date('2026-09-20T16:37:00Z'));
     expect(now.str).toBe('2026-09-20T16:37');
   });
+
+  it('rispetta l\'ora legale (DST) di Europe/Rome', () => {
+    // Inverno: CET = UTC+1 -> 12:00Z = 13:00 locale.
+    expect(nowWallClock('Europe/Rome', new Date('2026-01-15T12:00:00Z')).str).toBe('2026-01-15T13:00');
+    // Estate: CEST = UTC+2 -> 12:00Z = 14:00 locale.
+    expect(nowWallClock('Europe/Rome', new Date('2026-07-15T12:00:00Z')).str).toBe('2026-07-15T14:00');
+  });
+
+  it('nearestIndex sceglie un\'ora valida anche attraverso il cambio DST', () => {
+    // 29/03/2026: alle 02:00 locali si salta a 03:00 (l\'ora 02 non esiste).
+    const dstTimes = ['2026-03-29T00:00', '2026-03-29T01:00', '2026-03-29T03:00', '2026-03-29T04:00'];
+    const idx = nearestIndex(dstTimes, 'Europe/Rome', '2026-03-29T01:30:00Z');
+    expect([2, 3]).toContain(idx); // 03:00 o 04:00 locali, mai l'ora inesistente
+  });
 });

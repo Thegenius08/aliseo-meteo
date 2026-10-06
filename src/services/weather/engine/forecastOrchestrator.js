@@ -111,6 +111,7 @@ export async function runForecastOrchestrator(input = {}) {
     requestTime = null,
     lastCalibrationAt = null,
     now,
+    includeLegacyConsensus = true,
   } = input;
 
   if (!flags.ENABLE_50_SOURCE_ENSEMBLE || !coreRaw) {
@@ -158,9 +159,14 @@ export async function runForecastOrchestrator(input = {}) {
       return legacyFallback(mergedRawPayload(coreRaw, extendedRaw), 'insufficient_sources', { location });
     }
 
-    // Il consensus legacy usa TUTTE le fonti disponibili (core+estese), pesate per posizione.
-    const legacyConsensus = runLegacyEngine(mergedRawPayload(coreRaw, extendedRaw), { location });
-    return { engine: 'advanced', advanced, consensus: legacyConsensus.consensus };
+    // Il consensus legacy usa TUTTE le fonti disponibili (core+estese), pesate
+    // per posizione. In produzione e' ridondante: forecastClient ha gia' il
+    // consensus dal fetch core e legge solo `advanced`. `includeLegacyConsensus`
+    // (default true, per test/diagnostica) evita il ricalcolo nella UI reale.
+    const consensus = includeLegacyConsensus
+      ? runLegacyEngine(mergedRawPayload(coreRaw, extendedRaw), { location }).consensus
+      : undefined;
+    return { engine: 'advanced', advanced, consensus };
   } catch (err) {
     const fallback = legacyFallback(coreRaw, 'advanced_error', { location });
     return { ...fallback, error: err?.message || String(err) };

@@ -95,4 +95,53 @@ describe('runAdvancedEnsemble', () => {
     expect(result.hourly).toHaveLength(12);
     expect(result.hourly[0].temperature).toBeNull();
   });
+
+  it('il nowcast a 15 minuti NON entra nell’ensemble orario (niente disallineamento)', async () => {
+    const { sources, times } = qcSources(buildRaw(MODELS, { hours: 12 }));
+    const withNowcast = {
+      ...sources,
+      nowcast_minutely15: {
+        hasAny: true,
+        // Valore assurdo: se entrasse nella serie oraria, sposterebbe la temperatura.
+        values: { temperature: Array(96).fill(99), precipitation: Array(96).fill(9) },
+        reliability: 0.74,
+        defaultWeight: 0.9,
+        coverage: { type: 'global' },
+        providerType: 'nowcast',
+        resolution: 2,
+        timeStepMinutes: 15,
+      },
+    };
+    const base = await runAdvancedEnsemble({
+      sources, times, location: MILAN, horizonHours: 12,
+      flags: { ENABLE_JEV_MICRO_CALIBRATION: false },
+    });
+    const withNc = await runAdvancedEnsemble({
+      sources: withNowcast, times, location: MILAN, horizonHours: 12,
+      flags: { ENABLE_JEV_MICRO_CALIBRATION: false },
+    });
+    // Serie oraria identica: il nowcast 15' resta fuori dall'ensemble orario.
+    expect(withNc.hourly[0].temperature).toBe(base.hourly[0].temperature);
+    expect(withNc.hourly[3].temperature).toBe(base.hourly[3].temperature);
+  });
+
+  it('produce una confidence PER ORA (0..100), più bassa con forte disaccordo', async () => {
+    const low = qcSources(buildRaw(MODELS, { hours: 24, modelSpread: 0.3 }));
+    const high = qcSources(buildRaw(MODELS, { hours: 24, modelSpread: 3 }));
+    const rLow = await runAdvancedEnsemble({
+      sources: low.sources, times: low.times, location: MILAN, horizonHours: 24,
+      flags: { ENABLE_JEV_MICRO_CALIBRATION: false },
+    });
+    const rHigh = await runAdvancedEnsemble({
+      sources: high.sources, times: high.times, location: MILAN, horizonHours: 24,
+      flags: { ENABLE_JEV_MICRO_CALIBRATION: false },
+    });
+    for (const h of rLow.hourly) {
+      expect(typeof h.confidence).toBe('number');
+      expect(h.confidence).toBeGreaterThanOrEqual(0);
+      expect(h.confidence).toBeLessThanOrEqual(100);
+    }
+    // Con modelli più discordi la confidence della prima ora non deve aumentare.
+    expect(rLow.hourly[0].confidence).toBeGreaterThanOrEqual(rHigh.hourly[0].confidence);
+  });
 });

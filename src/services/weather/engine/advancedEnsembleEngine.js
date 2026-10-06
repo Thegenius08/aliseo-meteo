@@ -16,9 +16,10 @@ import {
   weightedStats,
   pointsFromSources,
   agreementFromMad,
+  robustPrecipitationValue,
 } from '../ensemble/ensembleEngine.js';
 import { detectOutliers, outlierWeightAdjustments } from '../ensemble/outlierDetection.js';
-import { computeVariableWeights } from '../weighting/dynamicWeights.js';
+import { computeVariableWeights, independenceFactor } from '../weighting/dynamicWeights.js';
 import { horizonBucket } from '../weighting/temporalWeights.js';
 import { estimateObservationBias } from '../observations/observationCorrection.js';
 import { computeConfidence } from '../confidence/confidenceEngine.js';
@@ -117,7 +118,10 @@ function weightedReliability(sources, weights) {
   let sum = 0;
   let wsum = 0;
   for (const [id, w] of Object.entries(weights || {})) {
-    const rel = sources[id]?.reliability ?? 0.7;
+    const src = sources[id];
+    // L'affidabilita' effettiva sconta l'indipendenza: le fonti DERIVATE da
+    // componenti gia' presenti non devono gonfiare la confidence.
+    const rel = (src?.reliability ?? 0.7) * independenceFactor(src, sources);
     sum += rel * w;
     wsum += w;
   }
@@ -159,6 +163,15 @@ export async function runAdvancedEnsemble(input = {}) {
   const length = Math.max(0, Math.min(times.length, horizonHours));
   const buckets = Object.keys(REPRESENTATIVE_HOURS);
 
+  // Il nowcast e' a 15': NON entra nell'ensemble orario (sarebbe indicizzato
+  // come se fosse orario, spostando temperatura/precipitazioni). Resta fonte
+  // di stato corrente, radar e calibrazione. I modelli NWP orari restano.
+  const seriesSources = {};
+  for (const [id, source] of Object.entries(sources)) {
+    if (source?.timeStepMinutes && source.timeStepMinutes !== 60) continue;
+    seriesSources[id] = source;
+  }
+
   // --- Allineamento temporale: usa l'ora CORRENTE, non la prima riga ---
   const requestDate = requestTime ? new Date(requestTime) : new Date(now());
   const nowIndex = requestTime ? nearestIndex(times, location?.timezone, requestDate) : 0;
@@ -166,9 +179,12 @@ export async function runAdvancedEnsemble(input = {}) {
   // Senza requestTime non penalizziamo la freschezza (nessun istante di riferimento noto).
   const dataFreshness = requestTime ? freshnessScore(forecastValidTime, location?.timezone, requestDate) : 1;
 
-  // Pesi per bucket temporale e variabile (geografici calcolati una volta).
+  // Pesi per i bucket temporali REALMENTE usati dagli indici 0..length-1
+  // (evita di calcolare i bucket long/extended quando l'orizzonte non li tocca).
+  const lastBucket = horizonBucket(Math.max(0, length - 1));
+  const neededBuckets = buckets.slice(0, buckets.indexOf(lastBucket) + 1);
   const weightsByBucket = {};
-  for (const bucket of buckets) {
+  for (const bucket of neededBuckets) {
     const byVariable = {};
     for (const variable of OUTPUT_VARIABLES) {
       byVariable[variable] = computeVariableWeights({
@@ -188,7 +204,7 @@ export async function runAdvancedEnsemble(input = {}) {
     const arr = new Array(length);
     for (let i = 0; i < length; i++) {
       const weights = weightsAt(i, variable);
-      const points = pointsFromSources(sources, variable, i, weights);
+      const points = pointsFromSources(seriesSources, variable, i, weights);
       let stats = weightedStats(points);
       if (stats) stats.rawMean = meanOf(points);
 
@@ -201,7 +217,8 @@ export async function runAdvancedEnsemble(input = {}) {
           stats = weightedStats(adjusted);
           stats.rawMean = meanOf(points);
         }
-        if (i === 0) outlierDiag[variable] = detection;
+        // Diagnostica outlier riferita all'ORA CORRENTE (nowIndex), non a index 0.
+        if (i === nowIndex) outlierDiag[variable] = detection;
       }
       arr[i] = stats;
     }
@@ -237,7 +254,7 @@ export async function runAdvancedEnsemble(input = {}) {
       windGusts: ensembleAt0.windGusts?.median ?? null,
       snowfall: ensembleAt0.snowfall?.median ?? null,
       visibility: ensembleAt0.visibility?.median ?? null,
-      weatherCode: weightedMode(pointsFromSources(sources, VARIABLES.WEATHER_CODE, 0, weightsAt(0, VARIABLES.WEATHER_CODE))),
+      weatherCode: weightedMode(pointsFromSources(seriesSources, VARIABLES.WEATHER_CODE, 0, weightsAt(0, VARIABLES.WEATHER_CODE))),
     },
   });
   const stability = regimeStability(regime);
@@ -247,12 +264,15 @@ export async function runAdvancedEnsemble(input = {}) {
   const modelAgreement = temp0 ? agreementFromMad(temp0, SPREAD_SCALE[VARIABLES.TEMPERATURE]) : null;
   const tempWeights = weightsAt(nowIndex, VARIABLES.TEMPERATURE);
   const dryAgreement = currentState.dryScore;
+  // Calcolati una sola volta (identici nella confidence iniziale e finale).
+  const tempReliability = weightedReliability(sources, tempWeights);
+  const obsAgreement = observationAgreementFromBias(obsApplied);
 
   const preConfidence = computeConfidence({
     modelAgreement,
-    sourceReliability: weightedReliability(sources, tempWeights),
-    observationAgreement: observationAgreementFromBias(obsApplied),
-    regionalSkill: weightedReliability(sources, tempWeights),
+    sourceReliability: tempReliability,
+    observationAgreement: obsAgreement,
+    regionalSkill: tempReliability,
     dataFreshness,
     ensembleSpread: modelAgreement,
     radarAgreement: radar.available ? 0.7 : null,
@@ -312,7 +332,10 @@ export async function runAdvancedEnsemble(input = {}) {
   const layer = (variable, index, correction = 0) => {
     const stats = series[variable]?.[index];
     if (!stats) return { ensembleRaw: null, ensembleWeighted: null, biasCorrected: null, jevCorrection: null, finalForecast: null };
-    const ensembleWeighted = stats.mean;
+    // Precipitazioni: aggregazione ROBUSTA (media sensibile agli outlier).
+    const ensembleWeighted = variable === VARIABLES.PRECIPITATION
+      ? (robustPrecipitationValue(stats) ?? stats.mean)
+      : stats.mean;
     const bias = biasModel && BIAS_VARIABLES.has(variable) ? biasModel.bias(variable) : 0;
     const biasCorrected = isFiniteNum(ensembleWeighted) ? round(ensembleWeighted + bias) : null;
     const jevCorrection = isFiniteNum(biasCorrected) ? correction : 0;
@@ -339,15 +362,40 @@ export async function runAdvancedEnsemble(input = {}) {
     const cape = series[VARIABLES.CAPE]?.[i]?.median ?? null;
 
     // Probabilita' di pioggia calibrata con le evidenze reali (non media cieca).
+    // Orizzonte REALE dalla prospettiva di adesso (lead time), non indice assoluto.
     const precipCal = calibratePrecipitationStep({
       probabilityStats: series[VARIABLES.PRECIPITATION_PROBABILITY]?.[i] || null,
       amountStats: series[VARIABLES.PRECIPITATION]?.[i] || null,
       currentState,
       regime,
-      horizonHours: i,
+      horizonHours: Math.max(0, i - nowIndex),
       cape,
     });
     precipitationDebug.push(precipCal);
+
+    // Confidence PER ORA: accordo reale all'istante (temp + prob. pioggia) +
+    // orizzonte REALE (lead time) + evidenze disponibili a quell'ora.
+    const tempStatsH = series[VARIABLES.TEMPERATURE]?.[i] || null;
+    const ppStatsH = series[VARIABLES.PRECIPITATION_PROBABILITY]?.[i] || null;
+    const agParts = [];
+    const tempAg = tempStatsH ? agreementFromMad(tempStatsH, SPREAD_SCALE[VARIABLES.TEMPERATURE]) : null;
+    const ppAg = ppStatsH ? agreementFromMad(ppStatsH, SPREAD_SCALE[VARIABLES.PRECIPITATION_PROBABILITY]) : null;
+    if (tempAg !== null) agParts.push(tempAg);
+    if (ppAg !== null) agParts.push(ppAg);
+    const hourAgreement = agParts.length ? agParts.reduce((s, v) => s + v, 0) / agParts.length : null;
+    const hourConf = computeConfidence({
+      modelAgreement: hourAgreement,
+      sourceReliability: tempReliability,
+      observationAgreement: obsAgreement,
+      regionalSkill: tempReliability,
+      dataFreshness,
+      ensembleSpread: hourAgreement,
+      radarAgreement: i === nowIndex && radar.available ? 0.7 : null,
+      regimeStability: stability,
+      dryAgreement: i === nowIndex ? dryAgreement : null,
+      jevCalibration: i === nowIndex && jev.applied ? 0.85 : null,
+      horizonHours: Math.max(1, i - nowIndex),
+    }).score;
 
     hourly.push({
       time: times[i],
@@ -358,7 +406,7 @@ export async function runAdvancedEnsemble(input = {}) {
       precipitationProbability: precipCal.finalProbability,
       windSpeed: wind.finalForecast,
       windGusts: layer(VARIABLES.WIND_GUSTS, i).finalForecast,
-      windDirection: circularMean(pointsFromSources(sources, VARIABLES.WIND_DIRECTION, i, weightsAt(i, VARIABLES.WIND_DIRECTION))),
+      windDirection: circularMean(pointsFromSources(seriesSources, VARIABLES.WIND_DIRECTION, i, weightsAt(i, VARIABLES.WIND_DIRECTION))),
       cloudCover: layer(VARIABLES.CLOUD_COVER, i).finalForecast,
       visibility: layer(VARIABLES.VISIBILITY, i).finalForecast,
       pressureMsl: layer(VARIABLES.PRESSURE, i).finalForecast,
@@ -366,7 +414,8 @@ export async function runAdvancedEnsemble(input = {}) {
       cape: layer(VARIABLES.CAPE, i).finalForecast,
       freezingLevel: layer(VARIABLES.FREEZING_LEVEL, i).finalForecast,
       uvIndex: layer(VARIABLES.UV_INDEX, i).finalForecast,
-      weatherCode: weightedMode(pointsFromSources(sources, VARIABLES.WEATHER_CODE, i, weightsAt(i, VARIABLES.WEATHER_CODE))),
+      weatherCode: weightedMode(pointsFromSources(seriesSources, VARIABLES.WEATHER_CODE, i, weightsAt(i, VARIABLES.WEATHER_CODE))),
+      confidence: hourConf,
       layers: {
         temperature,
         precipitation: precip,
@@ -379,9 +428,9 @@ export async function runAdvancedEnsemble(input = {}) {
   // --- Confidence finale (include regime, evidenze e aggiustamento JEV) ---
   const finalConfidence = computeConfidence({
     modelAgreement,
-    sourceReliability: weightedReliability(sources, tempWeights),
-    observationAgreement: observationAgreementFromBias(obsApplied),
-    regionalSkill: weightedReliability(sources, tempWeights),
+    sourceReliability: tempReliability,
+    observationAgreement: obsAgreement,
+    regionalSkill: tempReliability,
     dataFreshness,
     ensembleSpread: modelAgreement,
     radarAgreement: radar.available ? 0.7 : null,
@@ -400,7 +449,7 @@ export async function runAdvancedEnsemble(input = {}) {
   const sourcesUsed = Object.keys(tempWeights).length;
 
   // --- Contributi reali alla temperatura (chi ha spostato il valore) ---
-  const tempPoints = pointsFromSources(sources, VARIABLES.TEMPERATURE, nowIndex, tempWeights);
+  const tempPoints = pointsFromSources(seriesSources, VARIABLES.TEMPERATURE, nowIndex, tempWeights);
   const tempMean = temp0?.mean ?? 0;
   const contributions = {};
   for (const p of tempPoints) contributions[p.sourceId] = round(p.weight * (p.value - tempMean));

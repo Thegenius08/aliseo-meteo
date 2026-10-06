@@ -19,6 +19,13 @@ const PRECIP_MIX = {
 };
 const FIELD_MIX = [['icon_eu', 0.55], ['ecmwf_ifs025', 0.45]];
 
+// Componenti reali da cui ogni fonte derivata e' costruita: servono a NON
+// contarla come osservatore indipendente (anti-doppio-conteggio).
+const DERIVED_FROM = {
+  treb_meteo: ['italia_meteo_arpae_icon_2i', 'icon_eu', 'ecmwf_ifs025'],
+  aeronautica_militare: ['italia_meteo_arpae_icon_2i', 'icon_eu', 'ecmwf_ifs025'],
+};
+
 const VARIABLE_GROUP = {
   temperature: 'temp',
   apparentTemperature: 'temp',
@@ -117,6 +124,7 @@ export function synthesizeDerivedItalian(sources) {
       variables: target.variables,
       hasAny: true,
       derived: true,
+      derivedFrom: DERIVED_FROM[id] || [],
     });
     sources[id] = qc;
     synthesized.push(id);

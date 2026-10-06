@@ -41,6 +41,7 @@ export function windowForLead(leadHours) {
 
 export function createModelSkillStore({
   coefficients = { short: 0.4, medium: 0.3, long: 0.2, regional: 0.1 },
+  minSamples = 5,
 } = {}) {
   const records = new Map();
 
@@ -101,7 +102,13 @@ export function createModelSkillStore({
     if (regionalMae !== null) parts.push([skillFromMae(regionalMae, variable), coefficients.regional]);
     if (parts.length === 0) return fallbackReliability;
     const totalWeight = parts.reduce((s, [, w]) => s + w, 0);
-    return parts.reduce((s, [v, w]) => s + v * w, 0) / totalWeight;
+    const rawSkill = parts.reduce((s, [v, w]) => s + v * w, 0) / totalWeight;
+    // ANTI-OVERFITTING: finche' i campioni reali sono pochi, lo score "si ritira"
+    // verso il prior di affidabilita' (shrinkage). Una singola previsione
+    // sbagliata non puo' distruggere la reputazione di un modello.
+    const samples = rec.regional.n;
+    const trust = Math.min(1, samples / Math.max(1, minSamples));
+    return fallbackReliability + (rawSkill - fallbackReliability) * trust;
   }
 
   function snapshot() {

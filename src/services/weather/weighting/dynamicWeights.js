@@ -50,6 +50,26 @@ export function correlationFactor(sourceId, familyCounts) {
   return count > 1 ? 1 / Math.sqrt(count) : 1;
 }
 
+/**
+ * INDIPENDENZA (anti-doppio-conteggio): una fonte DERIVATA (es. 3B Meteo /
+ * Aeronautica in Italia) e' una combinazione di modelli GIA' presenti
+ * nell'ensemble: non e' un osservatore indipendente in piu'. Il fattore < 1
+ * viene applicato alla SUA affidabilita' nel calcolo della confidence, cosi'
+ * l'accordo tra fonti correlate non gonfia l'affidabilita' complessiva.
+ * NON riduce il peso nel consenso (la dominanza territoriale resta intatta).
+ * Se le componenti non sono presenti, la fonte aggiunge informazione -> 1.
+ */
+export function independenceFactor(source, sources) {
+  const base = Array.isArray(source?.derivedFrom) ? source.derivedFrom : null;
+  if (!base || base.length === 0) return 1;
+  let present = 0;
+  for (const id of base) {
+    if (sources?.[id]?.hasAny) present += 1;
+  }
+  if (present === 0) return 1;
+  return 1 / Math.sqrt(1 + present);
+}
+
 function availabilityWeight(source, variable) {
   const availability = source?.availability;
   if (availability && typeof availability === 'object') {
