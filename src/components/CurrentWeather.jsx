@@ -30,7 +30,8 @@ export default function CurrentWeather({
     sunrise: todayDaily.sunrise || null,
     sunset: todayDaily.sunset || null,
     timezone: location?.timezone || 'auto',
-    fallbackIsDay: current?.isDay ?? true,
+    // Solo se il dato API e' presente; altrimenti si deriva da alba/tramonto o dall'ora.
+    fallbackIsDay: typeof current?.isDay === 'boolean' ? current.isDay : null,
   });
   const weatherInfo = { label: display.label };
 

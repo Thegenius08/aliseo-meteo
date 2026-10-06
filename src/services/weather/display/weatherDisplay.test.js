@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   wallMinutes,
   isDayAtWall,
+  fallbackDayFromWall,
   timePhaseAt,
   backgroundClassFor,
   resolveWeatherDisplay,
@@ -177,5 +178,25 @@ describe('weatherDisplay (fonte di verita unica)', () => {
   it('backgroundClassFor: forti condizioni vincono sulla fase', () => {
     expect(backgroundClassFor({ condition: 'rain', timePhase: 'night', isDay: false })).toBe('bg-weather-rainy');
     expect(backgroundClassFor({ condition: 'storm', timePhase: 'day', isDay: true })).toBe('bg-weather-stormy');
+  });
+
+  it('senza alba/tramonto: la notte NON mostra il sole (fallback dall\'ora)', () => {
+    // Regressione: prima il fallback era sempre "giorno" -> sole di notte.
+    const night = expectCoherent(resolveWeatherDisplay({ code: 0, time: at('23:00') }));
+    expect(night.isDay).toBe(false);
+    expect(night.icon).toBe('Moon');
+    const partlyNight = expectCoherent(resolveWeatherDisplay({ code: 2, time: at('23:00') }));
+    expect(partlyNight.icon).toBe('CloudMoon');
+    const day = expectCoherent(resolveWeatherDisplay({ code: 0, time: at('12:00') }));
+    expect(day.isDay).toBe(true);
+    expect(day.icon).toBe('Sun');
+  });
+
+  it('fallbackDayFromWall: 06-20 = giorno, altrimenti notte', () => {
+    expect(fallbackDayFromWall(at('05:59'))).toBe(false);
+    expect(fallbackDayFromWall(at('06:00'))).toBe(true);
+    expect(fallbackDayFromWall(at('19:59'))).toBe(true);
+    expect(fallbackDayFromWall(at('20:00'))).toBe(false);
+    expect(fallbackDayFromWall(at('23:00'))).toBe(false);
   });
 });

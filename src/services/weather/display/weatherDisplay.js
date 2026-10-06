@@ -49,6 +49,17 @@ export function isDayAtWall(timeStr, sunriseStr, sunsetStr, fallback = true) {
 }
 
 /**
+ * Fallback giorno/notte dall'ora locale quando alba/tramonto NON sono
+ * disponibili: 06:00-20:00 = giorno. Evita di mostrare il SOLE di notte
+ * solo perche' mancava l'orario solare.
+ */
+export function fallbackDayFromWall(timeStr) {
+  const m = wallMinutes(timeStr);
+  if (m === null) return true;
+  return m >= 360 && m < 1200;
+}
+
+/**
  * Ora attuale come "YYYY-MM-DDTHH:MM" nel fuso della localita' (non del device).
  */
 export function getNowWallString(timezone) {
@@ -122,11 +133,16 @@ export function resolveWeatherDisplay({
   sunrise = null,
   sunset = null,
   timezone = 'auto',
-  fallbackIsDay = true,
+  fallbackIsDay = null,
 } = {}) {
   const info = getWeatherInfo(code);
   const timeStr = typeof time === 'string' ? time : getNowWallString(timezone);
-  const isDay = isDayAtWall(timeStr, sunrise, sunset, fallbackIsDay);
+  // Se mancano alba/tramonto, il fallback NON e' "giorno": si deriva dall'ora
+  // locale (06-20). Cosi' di notte esce la LUNA anche senza orari solari.
+  const resolvedFallback = typeof fallbackIsDay === 'boolean'
+    ? fallbackIsDay
+    : fallbackDayFromWall(timeStr);
+  const isDay = isDayAtWall(timeStr, sunrise, sunset, resolvedFallback);
   const active = getWeatherInfo(code, isDay);
   const timePhase = timePhaseAt(wallMinutes(timeStr), wallMinutes(sunrise), wallMinutes(sunset));
   const theme = resolveWeatherTheme({

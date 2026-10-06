@@ -339,7 +339,7 @@ export default function App() {
     sunrise: sunrise || null,
     sunset: sunset || null,
     timezone: location?.timezone || 'auto',
-    fallbackIsDay: current?.isDay ?? true,
+    fallbackIsDay: typeof current?.isDay === 'boolean' ? current.isDay : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [current?.weatherCode, current?.isDay, sunrise, sunset, location?.timezone, nowTick]);
 
