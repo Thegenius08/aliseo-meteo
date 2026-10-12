@@ -26,6 +26,8 @@ export const KEYS = {
   // e a non richiedere nulla a chi ha già completato il flusso).
   LOCATION_SETUP: 'meteo_location_setup_v1', // JSON { completed, lastFixAt }
   NOTIF_SETUP: 'meteo_notification_setup_v1', // JSON { completed, enabled, at }
+  // Preferenze degli avvisi nativi iOS (categorie, soglie, finestra).
+  NATIVE_NOTIF_PREFS: 'meteo_native_notif_prefs_v1', // JSON
 };
 
 function backend() {

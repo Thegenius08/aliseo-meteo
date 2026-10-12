@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Chiavi Info.plist AGGIUNTIVE per xtool (xtool parte da un Info.plist minimo
+  generato e sovrappone queste voci). Contiene solo cio' che serve davvero:
+  nome visibile, orientamento e la motivazione del permesso di localizzazione.
+  NIENTE permessi superflui.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Aliseo</string>
+
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+
+    <!-- Geolocalizzazione: usata SOLO quando l'utente tocca il tasto GPS.
+         WKWebView richiede questa chiave per poter inoltrare la richiesta a
+         navigator.geolocation. In alternativa resta sempre la scelta manuale
+         della localita' dalla ricerca. -->
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Aliseo usa la posizione solo per mostrare il meteo della zona in cui ti trovi, quando tocchi il tasto GPS. Puoi sempre scegliere una località manualmente.</string>
+
+    <key>UIViewControllerBasedStatusBarAppearance</key>
+    <true/>
+</dict>
+</plist>

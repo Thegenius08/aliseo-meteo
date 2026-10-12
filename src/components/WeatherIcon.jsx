@@ -39,12 +39,36 @@ const ICONS = {
 // UNICA fonte: `resolved` (da resolveWeatherDisplay). Mai mescolare `code` della
 // prop con il display: prima di questa correzione i colori/animazioni venivano
 // sempre dal default code=0 (sole di giorno su ogni icona, glow luna di notte).
-export default function WeatherIcon({ code = 0, isDay = null, size = 32, className = '', animate = true, display = null, time = null, sunrise = null, sunset = null }) {
+export default function WeatherIcon({
+  code = 0,
+  isDay = null,
+  size = 32,
+  className = '',
+  animate = true,
+  display = null,
+  time = null,
+  sunrise = null,
+  sunset = null,
+  precipitation = null,
+  precipitationProbability = null,
+  snowfall = null,
+  cloudCover = null,
+  temperature = null,
+  windGusts = null,
+  cape = null,
+}) {
   const resolved = display || resolveWeatherDisplay({
     code,
     time,
     sunrise,
     sunset,
+    precipitation,
+    precipitationProbability,
+    snowfall,
+    cloudCover,
+    temperature,
+    windGusts,
+    cape,
     // `isDay` esplicito solo se booleano; altrimenti si deriva da orari solari
     // o dall'ora locale (mai "giorno" per default di notte).
     fallbackIsDay: typeof isDay === 'boolean' ? isDay : null,

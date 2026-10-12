@@ -29,6 +29,8 @@ import { LiquidGlassProvider } from './components/glass/index.js';
 
 // Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera
 const WeatherMap = lazy(() => import('./components/WeatherMap'));
+// Pannello "Avvisi e funzioni iOS": caricato solo alla prima apertura.
+const NotificationsSheet = lazy(() => import('./components/sheets/NotificationsSheet'));
 
 function ViewFallback() {
   return (
@@ -52,6 +54,14 @@ import {
 } from './services/accessibility';
 import { detectCustomIcon, applyCustomIconToDocument } from './services/customIcon';
 import { KEYS, getPreference, setPreference } from './services/storage.js';
+import { getNotifPrefs } from './services/notificationPrefs.js';
+import { planWeatherNotifications } from './services/weatherNotificationPlanner.js';
+import {
+  isNativeApp,
+  scheduleNativeNotifications,
+  cancelNativeNotifications,
+  onNativeEvent,
+} from './services/nativeBridge.js';
 import {
   getSavedActiveLocation,
   saveActiveLocation,
@@ -91,6 +101,8 @@ export default function App() {
   const [isA11yOpen, setIsA11yOpen] = useState(false);
   const [a11y, setA11y] = useState(() => getA11ySettings());
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState(() => getNotifPrefs());
   // Icona SOLO da cartella app-icon/: niente picker dentro l'app
   const [customIcon, setCustomIcon] = useState(null);
 
@@ -135,6 +147,34 @@ export default function App() {
 
   const handleA11yReset = useCallback(() => {
     setA11y(resetA11ySettings());
+  }, []);
+
+  // Avvisi meteo nativi: quando cambiano dati/preferenze e siamo nell'app iOS,
+  // riprogramma le notifiche locali. Sul web è un no-op sicuro.
+  useEffect(() => {
+    if (!isNativeApp()) return undefined;
+    let alive = true;
+    (async () => {
+      if (!notifPrefs.enabled || !weatherData?.hourly?.length) {
+        await cancelNativeNotifications();
+        return;
+      }
+      const events = planWeatherNotifications({
+        weatherData,
+        prefs: notifPrefs,
+        timezone: location?.timezone || 'auto',
+        locationKey: location?.id || location?.name || 'loc',
+      });
+      if (alive) await scheduleNativeNotifications(events);
+    })();
+    return () => { alive = false; };
+  }, [weatherData, location, notifPrefs]);
+
+  // Apre la sezione avvisi quando l'utente tocca una notifica.
+  useEffect(() => {
+    return onNativeEvent((event) => {
+      if (event === 'notificationOpen') setIsNotifOpen(true);
+    });
   }, []);
 
   // Qualità grafica adattiva: rilevata una volta dal dispositivo, poi l'utente
@@ -340,8 +380,15 @@ export default function App() {
     sunset: sunset || null,
     timezone: location?.timezone || 'auto',
     fallbackIsDay: typeof current?.isDay === 'boolean' ? current.isDay : null,
+    precipitation: current?.precipitation ?? null,
+    precipitationProbability: current?.precipitationProbability ?? null,
+    snowfall: current?.snowfall ?? null,
+    cloudCover: current?.cloudCover ?? null,
+    temperature: current?.temperature ?? null,
+    windGusts: current?.windGusts ?? null,
+    cape: current?.cape ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [current?.weatherCode, current?.isDay, sunrise, sunset, location?.timezone, nowTick]);
+  }), [current?.weatherCode, current?.isDay, current?.precipitation, current?.precipitationProbability, current?.snowfall, current?.cloudCover, current?.temperature, current?.windGusts, current?.cape, sunrise, sunset, location?.timezone, nowTick]);
 
   const weatherInfo = { type: currentDisplay.condition };
   const bgClass = backgroundClassFor(currentDisplay);
@@ -608,6 +655,7 @@ export default function App() {
           onOpenInfo={() => { setSheet(null); setIsInfoOpen(true); }}
           onOpenPrivacy={() => { setSheet(null); setIsPrivacyOpen(true); }}
           onOpenDeveloper={() => setSheet('developer')}
+          onOpenNotifications={() => { setSheet(null); setIsNotifOpen(true); }}
         />
 
         <ConsensusSheet
@@ -629,6 +677,15 @@ export default function App() {
           weatherData={weatherData}
           location={location}
           sourceCount={sourceCount}
+        />
+
+        <NotificationsSheet
+          open={isNotifOpen}
+          onClose={() => setIsNotifOpen(false)}
+          prefs={notifPrefs}
+          onChange={setNotifPrefs}
+          weatherData={weatherData}
+          location={location}
         />
       </Suspense>
 

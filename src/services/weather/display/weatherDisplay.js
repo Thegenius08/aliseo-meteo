@@ -19,6 +19,7 @@
 
 import { WMO_CODES, getWeatherInfo } from '../../../utils/weatherCodes.js';
 import { resolveWeatherTheme } from '../../liquidGlass.js';
+import { classifyWeatherCondition } from '../condition/weatherCondition.js';
 
 // Finestre solari uniche (le stesse usate dal canvas): alba/tramonto hanno
 // priorita' solo a cielo libero o poco nuvoloso (vedi resolveWeatherTheme).
@@ -134,8 +135,16 @@ export function resolveWeatherDisplay({
   sunset = null,
   timezone = 'auto',
   fallbackIsDay = null,
+  // Campi fisici opzionali per la classificazione canonica (null = mancante):
+  precipitation = null,
+  precipitationProbability = null,
+  snowfall = null,
+  cloudCover = null,
+  temperature = null,
+  windGusts = null,
+  cape = null,
+  visibility = null,
 } = {}) {
-  const info = getWeatherInfo(code);
   const timeStr = typeof time === 'string' ? time : getNowWallString(timezone);
   // Se mancano alba/tramonto, il fallback NON e' "giorno": si deriva dall'ora
   // locale (06-20). Cosi' di notte esce la LUNA anche senza orari solari.
@@ -143,39 +152,68 @@ export function resolveWeatherDisplay({
     ? fallbackIsDay
     : fallbackDayFromWall(timeStr);
   const isDay = isDayAtWall(timeStr, sunrise, sunset, resolvedFallback);
-  const active = getWeatherInfo(code, isDay);
   const timePhase = timePhaseAt(wallMinutes(timeStr), wallMinutes(sunrise), wallMinutes(sunset));
+
+  // CLASSIFICAZIONE CANONICA UNICA: descrizione, icona, animazione e riepilogo
+  // derivano tutti da qui (mai logiche parallele).
+  const condition = classifyWeatherCondition({
+    weatherCode: code,
+    precipitation,
+    precipitationProbability,
+    snowfall,
+    cloudCover,
+    temperature,
+    windGusts,
+    cape,
+    visibility,
+    isDay,
+  });
+
+  const type = condition.type;
+  const info = getWeatherInfo(code);
+  const active = getWeatherInfo(code, isDay);
   const theme = resolveWeatherTheme({
-    type: info.type,
+    type,
     isDay,
     nowMins: wallMinutes(timeStr),
     riseMins: wallMinutes(sunrise),
     setMins: wallMinutes(sunset),
   });
+
   const display = {
     code,
     time: timeStr,
     isDay,
     isNight: !isDay,
     timePhase,
-    condition: info.type,
-    label: info.label,
+    // Condizione canonica (unica fonte).
+    kind: condition.kind,
+    condition: type,
+    label: condition.label,
     description: info.description,
-    icon: active.activeIcon,
+    icon: condition.icon,
+    intensity: condition.intensity,
+    precipType: condition.precipType,
+    precipAmount: condition.precipAmount,
+    precipProbability: condition.precipProbability,
+    cloudCover: condition.cloudCover,
+    possiblePrecip: condition.possiblePrecip,
+    dataQuality: condition.dataQuality,
+    conditionReason: condition.reason,
     theme: active.activeTheme,
     glassTheme: theme,
-    isRain: info.type === 'rain',
-    isSnow: info.type === 'snow',
-    isStorm: info.type === 'storm',
-    isFog: info.type === 'fog',
-    isCloudy: info.type === 'cloudy' || info.type === 'partly-cloudy',
-    isClear: info.type === 'clear' || info.type === 'partly-cloudy',
+    isRain: type === 'rain',
+    isSnow: type === 'snow',
+    isStorm: type === 'storm',
+    isFog: type === 'fog',
+    isCloudy: type === 'cloudy' || type === 'partly-cloudy',
+    isClear: type === 'clear' || type === 'partly-cloudy',
     effects: {
-      rain: info.type === 'rain' || info.type === 'storm',
-      snow: info.type === 'snow',
-      storm: info.type === 'storm',
-      fog: info.type === 'fog',
-      cloud: info.type === 'cloudy' || info.type === 'partly-cloudy',
+      rain: type === 'rain' || type === 'storm',
+      snow: type === 'snow',
+      storm: type === 'storm',
+      fog: type === 'fog',
+      cloud: type === 'cloudy' || type === 'partly-cloudy',
     },
   };
   display.background = backgroundClassFor(display);

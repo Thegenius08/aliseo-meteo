@@ -622,3 +622,28 @@ la licenza etica Hippocratic-2.1, compatibile con quest'uso personale).
 ## 👤 Autore
 
 Realizzato con cura e passione da **Fvma**.
+
+---
+
+## 📱 App iOS con xtool (fase 1 — test personale)
+
+Oltre alla PWA, il repository include un container iOS nativo (SwiftPM +
+`WKWebView`) **compatibile con [xtool](https://github.com/xtool-org/xtool)**, che
+include la build web nel bundle e la esegue offline su iPhone personale.
+
+- Codice del container: `xtool/`
+- Guida completa: [`docs/IOS-XTOOL.md`](docs/IOS-XTOOL.md)
+
+Preparazione della build web + asset iOS (eseguibile ovunque):
+
+```bash
+npm run ios:prepare
+```
+
+Compilazione/installazione (richiede host Linux/WSL/macOS con xtool):
+
+```bash
+cd xtool && xtool dev
+```
+
+Il progetto Capacitor precedente (`ios/`) è preservato e non viene usato da xtool.

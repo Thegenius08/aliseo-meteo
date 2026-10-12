@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Droplets, Clock, Wind, Sunrise, Sunset } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 import { formatDayName, formatTemp, formatHour, formatWind } from '../utils/formatters';
-import { isDayAtWall, wallMinutes } from '../services/weather/display/weatherDisplay';
+import { isDayAtWall, wallMinutes, resolveWeatherDisplay } from '../services/weather/display/weatherDisplay';
 
 export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
   const [expandedDay, setExpandedDay] = useState(null);
@@ -49,6 +49,21 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
           // Giorno/notte da stringhe wall-clock locali (mai getHours del device:
           // con timezone diversa dal telefono l'icona sarebbe sbagliata).
 
+          // Condizione CANONICA della giornata: stessa logica di ore/attuale,
+          // applicata ai valori aggregati del giorno (non copia dell'ora corrente).
+          const dayDisplay = resolveWeatherDisplay({
+            code: day.weatherCode ?? 0,
+            time: day.time,
+            sunrise: day.sunrise || null,
+            sunset: day.sunset || null,
+            fallbackIsDay: true,
+            precipitation: day.precipitationSum ?? null,
+            precipitationProbability: day.precipitationProbabilityMax ?? null,
+            snowfall: day.snowfallSum ?? null,
+            cloudCover: day.cloudCover ?? null,
+            temperature: day.tempMax ?? null,
+          });
+
           return (
             <div
               key={idx}
@@ -67,7 +82,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                     {formatDayName(day.time, idx)}
                   </span>
                   <div className="flex-shrink-0">
-                    <WeatherIcon code={day.weatherCode} isDay={true} size={22} animate={false} />
+                    <WeatherIcon display={dayDisplay} size={22} animate={false} />
                   </div>
                   {rainProb > 15 && (
                     <span className="text-[10px] sm:text-xs font-black text-sky-300 flex items-center gap-0.5 flex-shrink-0">
@@ -128,6 +143,9 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                       {day.precipitationSum > 0 && (
                         <span className="text-sky-300 font-bold">
                           Pioggia: {day.precipitationSum} mm
+                          {day.precipitationWindow
+                            ? ` • ${formatHour(day.precipitationWindow.start)}–${formatHour(day.precipitationWindow.end)}`
+                            : ''}
                         </span>
                       )}
                     </div>
@@ -143,6 +161,21 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                         const isDayHour = isDayAtWall(hItem.time, day.sunrise, day.sunset, fallbackDay);
                         const rProb = hItem.precipitationProbability || 0;
                         const isRainyHour = rProb >= 25 || (hItem.precipitation || 0) > 0.1;
+                        // Icona canonica dell'ora (stessa logica di tutto il resto).
+                        const hourDisplay = resolveWeatherDisplay({
+                          code: hItem.weatherCode ?? 0,
+                          time: hItem.time,
+                          sunrise: day.sunrise || null,
+                          sunset: day.sunset || null,
+                          fallbackIsDay: isDayHour,
+                          precipitation: hItem.precipitation ?? null,
+                          precipitationProbability: hItem.precipitationProbability ?? null,
+                          snowfall: hItem.snowfall ?? null,
+                          cloudCover: hItem.cloudCover ?? null,
+                          temperature: hItem.temperature ?? null,
+                          windGusts: hItem.windGusts ?? null,
+                          cape: hItem.cape ?? null,
+                        });
 
                         return (
                           <div
@@ -156,12 +189,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
 
                             {/* Weather Icon */}
                             <div className="my-1.5 group-hover:scale-110 transition-transform">
-                              <WeatherIcon
-                                code={hItem.weatherCode}
-                                isDay={isDayHour}
-                                size={26}
-                                animate={false}
-                              />
+                              <WeatherIcon display={hourDisplay} size={26} animate={false} />
                             </div>
 
                             {/* Temperature */}

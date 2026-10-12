@@ -1,0 +1,10 @@
+# Artefatti xtool / SwiftPM (non versionati)
+.build/
+xtool/
+*.ipa
+.swiftpm/
+
+# Build web generata (copiata da dist/) e icona generata
+Sources/Aliseo/Resources/web/*
+!Sources/Aliseo/Resources/web/.gitkeep
+Resources/AppIcon.png

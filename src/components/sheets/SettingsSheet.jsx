@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Settings as SettingsIcon, Droplets, Sparkles, MonitorSmartphone, Terminal } from 'lucide-react';
+import { AlertCircle, Settings as SettingsIcon, Droplets, Sparkles, MonitorSmartphone, Terminal, BellRing } from 'lucide-react';
 import Sheet from '../Sheet';
 import { useLiquidGlass } from '../glass/index.js';
 
@@ -18,6 +18,7 @@ export default function SettingsSheet({
   onOpenA11y,
   onOpenInfo,
   onOpenPrivacy,
+  onOpenNotifications,
   onOpenDeveloper,
 }) {
   const alertsSubtitle = alertsEnabled
@@ -151,6 +152,18 @@ export default function SettingsSheet({
           <span className="flex-1 min-w-0 text-left">
             <span className="block text-sm font-bold text-white">Accessibilità e qualità grafica</span>
             <span className="block text-[11px] text-slate-400">Testo, contrasto, animazioni, prestazioni</span>
+          </span>
+          <span aria-hidden="true" className="text-slate-500">›</span>
+        </button>
+
+        {/* Avvisi e funzioni iOS (notifiche locali native) */}
+        <button type="button" onClick={onOpenNotifications} className="ds-row-btn">
+          <span className="p-2 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-400/40 flex-shrink-0">
+            <BellRing size={16} />
+          </span>
+          <span className="flex-1 min-w-0 text-left">
+            <span className="block text-sm font-bold text-white">Avvisi e funzioni iOS</span>
+            <span className="block text-[11px] text-slate-400">Notifiche locali, categorie, soglie</span>
           </span>
           <span aria-hidden="true" className="text-slate-500">›</span>
         </button>

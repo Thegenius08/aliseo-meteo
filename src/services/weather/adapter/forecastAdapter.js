@@ -98,6 +98,17 @@ function buildDaily(baseDaily, hourly) {
     const windMax = Math.max(0, ...hrs.map((h) => (isNum(h.windSpeed) ? h.windSpeed : 0)));
     const maxT = temps.length ? Math.max(...temps) : legacy.tempMax;
     const minT = temps.length ? Math.min(...temps) : legacy.tempMin;
+    // Copertura nuvolosa media della giornata (per la classificazione canonica).
+    const cloudVals = hrs.map((h) => h.cloudCover).filter(isNum);
+    const cloudAvg = cloudVals.length
+      ? Math.round(cloudVals.reduce((s, v) => s + v, 0) / cloudVals.length)
+      : (isNum(legacy.cloudCover) ? legacy.cloudCover : null);
+    // Fascia oraria con precipitazione (per non dichiarare "simultaneo" ciò che
+    // avviene in momenti diversi: l'etichetta oraria resta esplicita).
+    const wetHours = hrs.filter((h) => (isNum(h.precipitation) && h.precipitation >= 0.1) || (isNum(h.snowfall) && h.snowfall >= 0.1));
+    const precipitationWindow = wetHours.length
+      ? { start: wetHours[0].time, end: wetHours[wetHours.length - 1].time, hours: wetHours.length }
+      : null;
 
     out.push({
       ...legacy,
@@ -110,6 +121,8 @@ function buildDaily(baseDaily, hourly) {
       minTempStdDev: legacy.minTempStdDev ?? 0,
       precipitationSum: round1(precip),
       precipitationProbabilityMax: Math.round(probMax),
+      cloudCover: cloudAvg,
+      precipitationWindow,
       windSpeedMax: round1(windMax),
       snowfallSum: round2(snow),
       weatherCode: mostSevereCode(hrs),

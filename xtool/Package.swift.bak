@@ -1,0 +1,26 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+// Container iOS nativo per MeteoConsensus/Aliseo, compatibile con xtool.
+//
+// xtool compila PACCHETTI SwiftPM (non progetti Xcode): questo target
+// eseguibile SwiftUI ospita una WKWebView che carica la build web locale
+// (copiata in Resources/web) tramite uno schema dedicato `aliseo://`.
+//
+// La build web NON e' versionata: viene generata da `npm run build` e copiata
+// da scripts/ios-xtool-prepare.mjs (vedi docs/IOS-XTOOL.md).
+let package = Package(
+    name: "Aliseo",
+    platforms: [
+        .iOS(.v16)
+    ],
+    targets: [
+        .executableTarget(
+            name: "Aliseo",
+            path: "Sources/Aliseo",
+            resources: [
+                .copy("Resources/web")
+            ]
+        )
+    ]
+)

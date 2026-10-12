@@ -156,6 +156,13 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
             time: item.time,
             sunrise: solar.sunrise,
             sunset: solar.sunset,
+            precipitation: item.precipitation ?? null,
+            precipitationProbability: item.precipitationProbability ?? null,
+            snowfall: item.snowfall ?? null,
+            cloudCover: item.cloudCover ?? null,
+            temperature: item.temperature ?? null,
+            windGusts: item.windGusts ?? null,
+            cape: item.cape ?? null,
           });
 
           return (

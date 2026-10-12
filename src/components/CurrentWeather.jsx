@@ -32,6 +32,14 @@ export default function CurrentWeather({
     timezone: location?.timezone || 'auto',
     // Solo se il dato API e' presente; altrimenti si deriva da alba/tramonto o dall'ora.
     fallbackIsDay: typeof current?.isDay === 'boolean' ? current.isDay : null,
+    // Campi fisici: la condizione canonica riconcilia codice + precipitazioni + nuvole.
+    precipitation: current?.precipitation ?? null,
+    precipitationProbability: current?.precipitationProbability ?? null,
+    snowfall: current?.snowfall ?? null,
+    cloudCover: current?.cloudCover ?? null,
+    temperature: current?.temperature ?? null,
+    windGusts: current?.windGusts ?? null,
+    cape: current?.cape ?? null,
   });
   const weatherInfo = { label: display.label };
 

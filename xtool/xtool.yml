@@ -1,0 +1,11 @@
+# Configurazione app per xtool (https://xtool.sh/documentation/xtooldocs/control)
+#
+# - bundleID: riutilizza l'appId gia' presente in capacitor.config.json
+#   (com.fvma.meteoconsensus). xtool aggiunge un prefisso di account al momento
+#   della firma su dispositivo fisico (es. XTL-1234.com.fvma.meteoconsensus).
+# - iconPath: PNG 1024x1024 generato da scripts/ios-xtool-prepare.mjs.
+# - infoPath: chiavi Info.plist aggiuntive (geolocalizzazione, orientamento).
+version: 1
+bundleID: com.fvma.meteoconsensus
+iconPath: Resources/AppIcon.png
+infoPath: Info.plist
