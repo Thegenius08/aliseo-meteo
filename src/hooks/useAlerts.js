@@ -40,7 +40,10 @@ export default function useAlerts(weatherData, location, decision = null) {
   const [notice, setNotice] = useState(null);
 
   // Le allerte derivano dal consenso locale: nessuna chiamata extra, seguono il GPS
-  const activeAlerts = useMemo(() => deriveAlerts(weatherData), [weatherData]);
+  const activeAlerts = useMemo(
+    () => deriveAlerts(weatherData, 6, { timezone: location?.timezone }),
+    [weatherData, location?.timezone]
+  );
   const locationRef = useRef(location);
   useEffect(() => {
     locationRef.current = location;
@@ -122,15 +125,25 @@ export default function useAlerts(weatherData, location, decision = null) {
         const key = alertNotifyKey(alert, location);
         if (shownRef.current.has(key)) return;
         shownRef.current.add(key);
-        try {
-          new Notification(`⚠️ ${alert.title}`, {
-            body: alert.description,
-            icon: './icons/icon-192.png',
-            tag: key,
-          });
-        } catch {
-          // Safari nega le notifiche fuori dalle web-app installate: resta il banner
-        }
+        const title = `⚠️ ${alert.title}`;
+        const options = {
+          body: alert.description,
+          icon: './icons/icon-192.png',
+          tag: key,
+        };
+        // Via service worker: su Android Chrome `new Notification()` lancia
+        // TypeError (Illegal constructor); registration.showNotification e'
+        // la via supportata. Fallback al costruttore dove non c'e' SW.
+        const viaWorker = typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+          ? navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, options))
+          : Promise.reject(new Error('no service worker'));
+        viaWorker.catch(() => {
+          try {
+            new Notification(title, options);
+          } catch {
+            // Safari nega le notifiche fuori dalle web-app installate: resta il banner
+          }
+        });
       });
   }, [activeAlerts, enabled, location, decision]);
 
