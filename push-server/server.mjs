@@ -90,6 +90,7 @@ function loadEnv() {
     DEVELOPER_PASSWORD_HASH: env.DEVELOPER_PASSWORD_HASH || process.env.DEVELOPER_PASSWORD_HASH || '',
     DEVELOPER_SESSION_TTL_MS: Number(env.DEVELOPER_SESSION_TTL_MS || process.env.DEVELOPER_SESSION_TTL_MS || 30 * 60 * 1000),
     DEVELOPER_MAX_ATTEMPTS: Number(env.DEVELOPER_MAX_ATTEMPTS || process.env.DEVELOPER_MAX_ATTEMPTS || 5),
+    DEVELOPER_GLOBAL_MAX_ATTEMPTS: Number(env.DEVELOPER_GLOBAL_MAX_ATTEMPTS || process.env.DEVELOPER_GLOBAL_MAX_ATTEMPTS || 50),
     DEVELOPER_LOCKOUT_MS: Number(env.DEVELOPER_LOCKOUT_MS || process.env.DEVELOPER_LOCKOUT_MS || 5 * 60 * 1000),
     // --- Storage metriche Developer condiviso (OPZIONALE in locale) ---
     // Se assenti -> telemetria in memoria di processo. Su Vercel sono fornite
@@ -131,6 +132,7 @@ const developerAuth = createDeveloperAuth({
   passwordHash: config.DEVELOPER_PASSWORD_HASH,
   sessionTtlMs: config.DEVELOPER_SESSION_TTL_MS,
   maxAttempts: config.DEVELOPER_MAX_ATTEMPTS,
+  globalMaxAttempts: config.DEVELOPER_GLOBAL_MAX_ATTEMPTS,
   lockoutMs: config.DEVELOPER_LOCKOUT_MS,
   verify: (password, hash) => verifyPassword(password, hash, {
     loadBcrypt: () => import('bcryptjs'),
@@ -169,7 +171,8 @@ async function handleDeveloperLogin(req, res) {
   if (!developerProtectionEnabled()) {
     return sendJson(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
   }
-  const result = await developerAuth.login(data?.password);
+  // Lockout per-IP: un terzo che sbaglia password blocca solo il suo IP.
+  const result = await developerAuth.login(data?.password, clientIpFromRequest(req));
   if (result.ok) {
     metrics.log('Developer login ok');
     return sendJson(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds });
@@ -223,6 +226,16 @@ function sampleWeatherData() {
     })),
     daily: [],
   };
+}
+
+// Status pubblico anonimo (/api/status, /api/jev/status): solo booleani
+// innocui, come su Vercel. Dettagli (modello, ultimo successo/errore,
+// latenza, TTL) solo negli endpoint Developer autenticati; il Launcher
+// legge questi endpoint solo come health check e ne logga il corpo.
+function publicJevStatusPayload() {
+  const available = config.JEV_ENABLED && Boolean(config.JEV_API_KEY)
+    && jevBreaker.snapshot().state !== 'open';
+  return { enabled: config.JEV_ENABLED, configured: Boolean(config.JEV_API_KEY), available };
 }
 
 async function jevStatusPayload() {
@@ -640,19 +653,11 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === 'GET' && req.url === '/api/status') {
-      const store = loadStore();
       res.writeHead(200);
       res.end(JSON.stringify({
         ok: true,
-        subscriptions: store.subs.length,
-        pollMinutes: config.POLL_MINUTES,
         push: pushEnabled,
-        jev: {
-          enabled: config.JEV_ENABLED,
-          configured: Boolean(config.JEV_API_KEY),
-          model: config.JEV_MODEL,
-          breaker: jevBreaker.snapshot().state,
-        },
+        jev: publicJevStatusPayload(),
       }));
       return;
     }
@@ -663,7 +668,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && req.url === '/api/jev/status') {
-      sendJson(res, 200, { ok: true, ...(await jevStatusPayload()) });
+      sendJson(res, 200, { ok: true, ...publicJevStatusPayload() });
       return;
     }
 

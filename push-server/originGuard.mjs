@@ -24,7 +24,7 @@ export function isLocalHostname(hostname) {
   if (!host) return false;
   if (host === 'localhost' || host.endsWith('.localhost')) return true;
   if (host === '::1') return true;
-  if (host.endsWith('.local')) return true; // mDNS (es. pc-di-matteo.local)
+  if (host.endsWith('.local')) return true; // mDNS (es. PC locale.local)
   return isPrivateIpv4(host);
 }
 
