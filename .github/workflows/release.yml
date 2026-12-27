@@ -1,0 +1,83 @@
+name: Release ATMO.exe
+
+# Compila Launcher.cs (C# .NET Framework, nessuna dipendenza: vedi README)
+# su runner Windows e pubblica ATMO.exe + checksum SHA-256 come asset della
+# GitHub Release del tag v*. Così il binario non deve stare nel tree del
+# repo: si scarica dalle Releases e si verifica con l'hash pubblicato.
+# workflow_dispatch compila soltanto (artifact), senza creare release:
+# utile per provare la build senza taggare.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write # serve solo per creare la Release e caricare gli asset
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compila ATMO.exe da Launcher.cs (csc .NET Framework)
+        shell: pwsh
+        run: |
+          $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path $csc)) {
+            # Fallback: cerca csc.exe del .NET Framework nel sistema.
+            $found = Get-ChildItem 'C:\Windows\Microsoft.NET' -Recurse -Filter csc.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match 'Framework64' } |
+              Select-Object -First 1
+            if (-not $found) { throw 'csc.exe (.NET Framework) non trovato sul runner' }
+            $csc = $found.FullName
+          }
+          Write-Host "Uso $csc"
+          & $csc /nologo /target:exe /platform:anycpu /out:ATMO.exe /r:System.dll /win32icon:ATMO.ico Launcher.cs
+          if ($LASTEXITCODE -ne 0) { throw "Compilazione fallita (exit $LASTEXITCODE)" }
+          if (-not (Test-Path ATMO.exe)) { throw 'ATMO.exe non prodotto' }
+
+      - name: Checksum SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash ATMO.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ATMO.exe" | Set-Content -NoNewline -Encoding ascii ATMO.exe.sha256
+          Write-Host "SHA256 ATMO.exe: $hash"
+          Get-Content ATMO.exe.sha256
+
+      - name: Artifact di build (sempre, anche da workflow_dispatch)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATMO-exe
+          path: |
+            ATMO.exe
+            ATMO.exe.sha256
+          if-no-files-found: error
+
+      - name: Pubblica Release del tag con ATMO.exe + SHA256
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $notes = @"
+          Launcher Windows ATMO.exe compilato da Launcher.cs (commit $env:GITHUB_SHA) su runner Windows.
+
+          Verifica integrita' (PowerShell): ``(Get-FileHash ATMO.exe -Algorithm SHA256).Hash`` deve coincidere con ATMO.exe.sha256.
+          Metti ATMO.exe nella radice del progetto, accanto a dist/ e push-server/ (serve Node.js: vedi README).
+          "@
+          # Idempotente: se la Release del tag esiste gia' (rerun), aggiorna gli asset.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag ATMO.exe ATMO.exe.sha256 --clobber
+          } else {
+            gh release create $tag ATMO.exe ATMO.exe.sha256 --title "ATMO $tag" --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Pubblicazione Release fallita (exit $LASTEXITCODE)" }

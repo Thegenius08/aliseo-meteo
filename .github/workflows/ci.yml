@@ -29,7 +29,7 @@ jobs:
       - name: Test
         run: npm test
       - name: Test push-server (guard CORS/validazione)
-        run: node --test push-server/originGuard.test.mjs
+        run: node --test push-server/originGuard.test.mjs push-server/subscriptionStore.test.mjs
       - name: Controllo sintassi push-server
         run: node --check push-server/server.mjs
       - name: Build
