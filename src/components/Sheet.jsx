@@ -9,17 +9,34 @@ import useLockBodyScroll from '../hooks/useLockBodyScroll';
 export default function Sheet({ open, onClose, title, subtitle, icon, children, wide = false }) {
   useLockBodyScroll(open);
   const closeRef = useRef(null);
+  const panelRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    // Ricorda il trigger per ripristinare il focus alla chiusura.
+    const previouslyFocused = document.activeElement;
     const t = setTimeout(() => closeRef.current?.focus(), 60);
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      // Focus trap: Tab resta dentro il dialog.
+      const focusables = panelRef.current.querySelectorAll(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      const visible = [...focusables].filter((el) => !el.disabled && el.offsetParent !== null);
+      if (visible.length === 0) return;
+      const first = visible[0];
+      const last = visible[visible.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKey);
     return () => {
       clearTimeout(t);
       document.removeEventListener('keydown', onKey);
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus();
+      }
     };
   }, [open, onClose]);
 
@@ -30,6 +47,7 @@ export default function Sheet({ open, onClose, title, subtitle, icon, children, 
       <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm animate-fade-in" aria-hidden="true" />
       <div className="absolute inset-x-0 bottom-0 flex justify-center pointer-events-none">
         <div
+          ref={panelRef}
           role="dialog"
           aria-modal="true"
           aria-label={title}

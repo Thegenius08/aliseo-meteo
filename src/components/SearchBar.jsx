@@ -20,6 +20,8 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const searchSeqRef = useRef(0);
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -30,9 +32,12 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
     }
 
     setIsLoading(true);
+    const seq = ++searchSeqRef.current;
     const timeoutId = setTimeout(async () => {
       const data = await searchLocations(query);
+      if (searchSeqRef.current !== seq) return; // risposta obsoleta
       setResults(data);
+      setActiveIndex(-1);
       setIsLoading(false);
       setIsOpen(true);
     }, 250);
@@ -53,7 +58,18 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
   const handleSelect = (loc) => {
     onSelectLocation(loc);
     setQuery('');
+    setActiveIndex(-1);
     setIsOpen(false);
+  };
+
+  const onInputKeyDown = (e) => {
+    if (e.key === 'Escape') { setIsOpen(false); setActiveIndex(-1); return; }
+    if (!isOpen || results.length === 0) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIndex((i) => Math.min(results.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIndex((i) => Math.max(-1, i - 1)); }
+    else if (e.key === 'Enter' && activeIndex >= 0 && results[activeIndex]) {
+      e.preventDefault(); handleSelect(results[activeIndex]);
+    }
   };
 
   const isGpsActive = isAutoGpsEnabled() || currentLocation?.isGps;
@@ -78,8 +94,17 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
           {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
         </div>
 
+        <label htmlFor="location-search" className="sr-only">Cerca una località</label>
         <input
+          id="location-search"
           type="text"
+          role="combobox"
+          aria-expanded={isOpen && results.length > 0}
+          aria-controls="location-search-results"
+          aria-activedescendant={activeIndex >= 0 ? `location-option-${activeIndex}` : undefined}
+          aria-autocomplete="list"
+          autoComplete="off"
+          onKeyDown={onInputKeyDown}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -96,6 +121,7 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
               onClick={() => { setQuery(''); setResults([]); }}
               className="p-1 text-slate-400 hover:text-white rounded-full transition"
               title="Cancella"
+              aria-label="Cancella ricerca"
             >
               <X size={15} />
             </button>
@@ -110,6 +136,7 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
                 : 'bg-gradient-to-r from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 border-white/20 shadow-sky-500/25'
             }`}
             title={isGpsActive ? 'Posizione GPS Attiva (Auto-aggiornamento memorizzato)' : 'Localizza la mia posizione attuale'}
+            aria-label={isGpsActive ? 'Posizione GPS attiva' : 'Usa la mia posizione GPS'}
           >
             {isGpsLoading ? (
               <Loader2 size={14} className="animate-spin" />
@@ -156,15 +183,19 @@ export default function SearchBar({ onSelectLocation, currentLocation }) {
       {isOpen && (
         <div className="absolute left-0 right-0 top-full mt-1.5 bg-slate-900/95 border border-white/20 rounded-3xl shadow-2xl backdrop-blur-3xl overflow-hidden divide-y divide-white/10 animate-in fade-in slide-in-from-top-2 duration-150 z-50">
           {results.length > 0 ? (
-            <div className="max-h-72 overflow-y-auto custom-scrollbar p-2">
+            <div id="location-search-results" role="listbox" aria-label="Località trovate" className="max-h-72 overflow-y-auto custom-scrollbar p-2">
               <div className="px-3 py-2 text-[11px] font-black uppercase tracking-wider text-slate-400">
                 Località Trovate ({results.length})
               </div>
-              {results.map((loc) => (
+              {results.map((loc, idx) => (
                 <button
                   key={loc.id}
+                  id={`location-option-${idx}`}
+                  role="option"
+                  aria-selected={idx === activeIndex}
+                  onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => handleSelect(loc)}
-                  className="w-full text-left px-3.5 py-2.5 hover:bg-sky-500/20 rounded-2xl transition flex items-center justify-between group"
+                  className={`w-full text-left px-3.5 py-2.5 hover:bg-sky-500/20 rounded-2xl transition flex items-center justify-between group ${idx === activeIndex ? 'bg-sky-500/20' : ''}`}
                 >
                   <div className="flex items-center space-x-3">
                     <div className="p-2 rounded-xl bg-white/10 text-sky-400 group-hover:bg-sky-500 group-hover:text-white transition">

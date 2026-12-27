@@ -49,21 +49,22 @@ import {
 // Base cartografica gratuita, senza account né API key.
 const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 
-// Benchmark cities coordinates for multi-model consensus on the map
+// Citta' benchmark: SOLO coordinate. Temperatura/confidence arrivano dai dati
+// live; senza dato live si mostra 'n/d', mai valori fissi di esempio.
 const BENCHMARK_CITIES = [
-  { name: 'Roma', lat: 41.8919, lon: 12.5113, temp: 24, confidence: 96 },
-  { name: 'Milano', lat: 45.4643, lon: 9.1895, temp: 22, confidence: 94 },
-  { name: 'Napoli', lat: 40.8518, lon: 14.2681, temp: 25, confidence: 95 },
-  { name: 'Firenze', lat: 43.7696, lon: 11.2558, temp: 23, confidence: 93 },
-  { name: 'Palermo', lat: 38.1157, lon: 13.3615, temp: 27, confidence: 98 },
-  { name: 'Torino', lat: 45.0703, lon: 7.6869, temp: 21, confidence: 91 },
-  { name: 'Bologna', lat: 44.4949, lon: 11.3426, temp: 23, confidence: 94 },
-  { name: 'Venezia', lat: 45.4408, lon: 12.3155, temp: 22, confidence: 92 },
-  { name: 'Cagliari', lat: 39.2238, lon: 9.1217, temp: 26, confidence: 97 },
-  { name: 'Parigi', lat: 48.8566, lon: 2.3522, temp: 19, confidence: 89 },
-  { name: 'Londra', lat: 51.5074, lon: -0.1278, temp: 18, confidence: 88 },
-  { name: 'New York', lat: 40.7128, lon: -74.0060, temp: 26, confidence: 93 },
-  { name: 'Tokyo', lat: 35.6762, lon: 139.6503, temp: 28, confidence: 90 },
+  { name: 'Roma', lat: 41.8919, lon: 12.5113 },
+  { name: 'Milano', lat: 45.4643, lon: 9.1895 },
+  { name: 'Napoli', lat: 40.8518, lon: 14.2681 },
+  { name: 'Firenze', lat: 43.7696, lon: 11.2558 },
+  { name: 'Palermo', lat: 38.1157, lon: 13.3615 },
+  { name: 'Torino', lat: 45.0703, lon: 7.6869 },
+  { name: 'Bologna', lat: 44.4949, lon: 11.3426 },
+  { name: 'Venezia', lat: 45.4408, lon: 12.3155 },
+  { name: 'Cagliari', lat: 39.2238, lon: 9.1217 },
+  { name: 'Parigi', lat: 48.8566, lon: 2.3522 },
+  { name: 'Londra', lat: 51.5074, lon: -0.1278 },
+  { name: 'New York', lat: 40.7128, lon: -74.0060 },
+  { name: 'Tokyo', lat: 35.6762, lon: 139.6503 },
 ];
 
 // Zoom NATIVI massimi RainViewer (radar solo z0-7): oltre, MapLibre ingrandisce
@@ -882,24 +883,24 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       const userPopup = new ml.Popup({ offset: 18 }).setHTML(
         `<div style="font-family:sans-serif"><strong style="font-size:13px">${escapeHtml(location?.name || '')}</strong><br/>` +
         `<span style="font-size:12px">Consenso 50 Fonti: <strong>${formatTemp(current?.temperature, unit)}</strong></span><br/>` +
-        `<span style="font-size:11px;color:#059669">Accordo: ${current?.confidence?.score || 95}%</span></div>`
+        `<span style="font-size:11px;color:#059669">Accordo: ${current?.confidence?.score != null ? `${Math.round(current.confidence.score)}%` : 'dato non disponibile'}</span></div>`
       );
       created.push(new ml.Marker({ element: userEl, anchor: 'center' }).setLngLat([lon, lat]).setPopup(userPopup).addTo(map));
 
       if (activeLayer === 'all' || viewScope !== 'local') {
         BENCHMARK_CITIES.forEach((c, i) => {
           const live = benchLive[i];
-          const shownTemp = live?.temp ?? c.temp;
+          const shownTemp = live?.temp ?? null;
           const el = document.createElement('div');
           el.innerHTML = `
             <div class="px-2 py-0.5 rounded-lg bg-slate-900/90 text-white border border-white/20 font-bold text-[10px] shadow-lg flex items-center space-x-1 whitespace-nowrap">
               ${live ? '<span style="display:inline-block;width:6px;height:6px;border-radius:9999px;background:#34d399"></span>' : ''}
               <span>${escapeHtml(c.name)}</span>
-              <span style="color:#7dd3fc;font-weight:900">${shownTemp}°</span>
+              <span style="color:#7dd3fc;font-weight:900">${shownTemp != null ? `${shownTemp}°` : 'n/d'}</span>
             </div>`;
           const popup = new ml.Popup({ offset: 12 }).setHTML(
-            `<div style="font-family:sans-serif;font-size:12px"><strong>${escapeHtml(c.name)}</strong>: ${shownTemp}°C<br/>` +
-            `<span style="font-size:10px;color:#059669;font-weight:600">${live ? '● Dato live' : 'Ultimo valore noto'}</span></div>`
+            `<div style="font-family:sans-serif;font-size:12px"><strong>${escapeHtml(c.name)}</strong>: ${shownTemp != null ? `${shownTemp}°C` : 'dato non disponibile'}<br/>` +
+            `<span style="font-size:10px;color:#059669;font-weight:600">${live ? '● Dato live' : 'Dato live non disponibile'}</span></div>`
           );
           created.push(new ml.Marker({ element: el, anchor: 'center' }).setLngLat([c.lon, c.lat]).setPopup(popup).addTo(map));
         });
