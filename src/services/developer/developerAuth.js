@@ -1,9 +1,24 @@
-// Autenticazione Developer: verifica password con hash sicuro + sessioni in-memory.
+// Autenticazione Developer: verifica password con hash sicuro + token di
+// sessione firmati HMAC (stateless).
+//
+// Perche' stateless: su Vercel login e richieste successive possono cadere su
+// Function/istanze diverse; una sessione solo in-memory dava 401 intermittenti
+// appena cambiava istanza. Il token e' `v1.<payload base64url>.<firma
+// base64url>`, payload {sub, iat, exp, jti} in millisecondi, firma
+// HMAC-SHA256 con chiave derivata da DEVELOPER_PASSWORD_HASH e, se impostato,
+// DEVELOPER_SESSION_SECRET (sessionSecret): cambiare password o secret
+// invalida tutti i token. Senza hash niente login e niente token validi
+// (fail-closed). Il logout aggiunge il jti a una denylist in-memory fino a
+// scadenza: efficace sull'istanza che lo riceve; su altre istanze il token
+// resta valido fino a exp (TTL breve, default 30 min) — limite noto dello
+// stateless senza store condiviso. Lockout anti brute-force: invariato,
+// in-memory per istanza (best-effort su serverless).
 //
 // - La password NON esiste mai in chiaro: si confronta con DEVELOPER_PASSWORD_HASH.
 // - Formati supportati: bcrypt ($2a$/$2b$/$2y$, via bcryptjs), argon2 ($argon2...,
 //   se il pacchetto argon2 e' installato) e scrypt (built-in di Node, zero dipendenze).
-// - Sessioni con scadenza (default 30 min); il token non e' mai persistito.
+// - Sessioni con scadenza (default 30 min) dentro il token firmato; il token
+//   non e' mai persistito lato server (solo denylist logout in-memory).
 // - Anti brute-force: blocco temporaneo PER IP dopo maxAttempts fallimenti
 //   (un terzo non puo' bloccare il proprietario sbagliando password dal suo
 //   IP), piu' un tetto globale molto piu' alto contro attacchi distribuiti
@@ -95,6 +110,40 @@ export async function verifyPassword(password, hash, options = {}) {
   return verifyScrypt(password, hash);
 }
 
+const TOKEN_VERSION = 'v1';
+const TOKEN_CLOCK_SKEW_MS = 60 * 1000;
+// Sanity cap sulla durata dichiarata nel payload: un token firmato con TTL
+// assurdo (config errata su un'altra istanza) non vale per sempre.
+const TOKEN_MAX_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+function base64urlEncode(buffer) {
+  return Buffer.from(buffer).toString('base64url');
+}
+
+function base64urlDecodeStrict(text) {
+  if (typeof text !== 'string' || !/^[A-Za-z0-9_-]+$/.test(text)) return null;
+  try {
+    return Buffer.from(text, 'base64url');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Chiave di firma derivata (mai l'hash/secret grezzi come chiave HMAC).
+ * Ritorna null senza passwordHash: fail-closed anche se fosse impostato
+ * solo il session secret.
+ */
+function deriveSessionKey(passwordHash, sessionSecret) {
+  if (typeof passwordHash !== 'string' || passwordHash.length === 0) return null;
+  const material = `atmo-developer-session-v1\0${passwordHash}\0${typeof sessionSecret === 'string' ? sessionSecret : ''}`;
+  return crypto.createHash('sha256').update(material, 'utf8').digest();
+}
+
+function signTokenPayload(key, payloadB64) {
+  return crypto.createHmac('sha256', key).update(`${TOKEN_VERSION}.${payloadB64}`, 'utf8').digest();
+}
+
 function positiveNumber(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -110,6 +159,11 @@ function positiveNumber(value, fallback) {
  */
 export function createDeveloperAuth({
   passwordHash = '',
+  // DEVELOPER_SESSION_SECRET (opzionale ma consigliato su Vercel): segreto
+  // dedicato combinato con l'hash nella derivazione della chiave di firma.
+  // Se impostato va impostato UGUALE su ogni istanza/backend che deve
+  // accettare gli stessi token; cambiarlo invalida le sessioni in corso.
+  sessionSecret = '',
   sessionTtlMs = DEVELOPER_DEFAULT_SESSION_TTL_MS,
   maxAttempts = DEVELOPER_DEFAULT_MAX_ATTEMPTS,
   globalMaxAttempts = DEVELOPER_DEFAULT_GLOBAL_MAX_ATTEMPTS,
@@ -124,7 +178,12 @@ export function createDeveloperAuth({
   const lockout = positiveNumber(lockoutMs, DEVELOPER_DEFAULT_LOCKOUT_MS);
   const sessionTtl = positiveNumber(sessionTtlMs, DEVELOPER_DEFAULT_SESSION_TTL_MS);
 
-  const sessions = new Map();
+  const sessionKey = deriveSessionKey(passwordHash, sessionSecret);
+  // Solo per snapshot/logout su QUESTA istanza: validate() NON richiede che
+  // il token sia presente qui (deve valere anche se emesso da un'altra
+  // istanza con la stessa chiave).
+  const issuedHere = new Map(); // jti -> expiresAt
+  const revokedHere = new Map(); // jti -> expiresAt (denylist logout)
   const attemptsByIp = new Map(); // ip -> { failed, lockedUntil, lastFailureAt }
   let globalFailed = 0;
   let globalLockedUntil = 0;
@@ -134,9 +193,57 @@ export function createDeveloperAuth({
   const isGloballyLocked = () => now() < globalLockedUntil;
 
   function cleanup() {
-    for (const [token, session] of sessions) {
-      if (now() >= session.expiresAt) sessions.delete(token);
+    const t = now();
+    for (const [jti, expiresAt] of issuedHere) {
+      if (t >= expiresAt) issuedHere.delete(jti);
     }
+    for (const [jti, expiresAt] of revokedHere) {
+      if (t >= expiresAt) revokedHere.delete(jti);
+    }
+  }
+
+  function issueToken() {
+    const iat = now();
+    const expiresAt = iat + sessionTtl;
+    const payload = {
+      sub: 'developer',
+      iat,
+      exp: expiresAt,
+      jti: crypto.randomBytes(16).toString('hex'),
+    };
+    const payloadB64 = base64urlEncode(Buffer.from(JSON.stringify(payload), 'utf8'));
+    const signatureB64 = base64urlEncode(signTokenPayload(sessionKey, payloadB64));
+    issuedHere.set(payload.jti, expiresAt);
+    return { token: `${TOKEN_VERSION}.${payloadB64}.${signatureB64}`, expiresAt };
+  }
+
+  /** Ritorna il payload se firma/formato/scadenza sono validi, altrimenti null. */
+  function verifyToken(token) {
+    if (!sessionKey || typeof token !== 'string' || token.length === 0 || token.length > 512) return null;
+    const parts = token.split('.');
+    if (parts.length !== 3 || parts[0] !== TOKEN_VERSION) return null;
+    const [, payloadB64, signatureB64] = parts;
+    const signature = base64urlDecodeStrict(signatureB64);
+    if (!signature || signature.length !== 32) return null;
+    const expected = signTokenPayload(sessionKey, payloadB64);
+    if (!crypto.timingSafeEqual(signature, expected)) return null;
+    const payloadRaw = base64urlDecodeStrict(payloadB64);
+    if (!payloadRaw) return null;
+    let payload;
+    try {
+      payload = JSON.parse(payloadRaw.toString('utf8'));
+    } catch {
+      return null;
+    }
+    if (!payload || payload.sub !== 'developer') return null;
+    if (!Number.isFinite(payload.iat) || !Number.isFinite(payload.exp)) return null;
+    if (typeof payload.jti !== 'string' || payload.jti.length < 16 || payload.jti.length > 64) return null;
+    const t = now();
+    if (payload.iat > t + TOKEN_CLOCK_SKEW_MS) return null;
+    if (payload.exp <= payload.iat || payload.exp - payload.iat > TOKEN_MAX_LIFETIME_MS) return null;
+    if (t >= payload.exp) return null;
+    if (revokedHere.has(payload.jti)) return null;
+    return payload;
   }
 
   // Memoria limitata: via le voci scadute; se ancora pieno (flood di IP
@@ -176,9 +283,8 @@ export function createDeveloperAuth({
     attemptsByIp.delete(ip);
     globalFailed = 0;
     globalLockedUntil = 0;
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = now() + sessionTtl;
-    sessions.set(token, { expiresAt });
+    cleanup();
+    const { token, expiresAt } = issueToken();
     return { ok: true, token, expiresAt, expiresInSeconds: Math.round(sessionTtl / 1000) };
   }
 
@@ -214,18 +320,15 @@ export function createDeveloperAuth({
   }
 
   function validate(token) {
-    if (typeof token !== 'string' || token.length === 0) return false;
-    const session = sessions.get(token);
-    if (!session) return false;
-    if (now() >= session.expiresAt) {
-      sessions.delete(token);
-      return false;
-    }
-    return true;
+    return verifyToken(token) !== null;
   }
 
   function logout(token) {
-    return sessions.delete(token);
+    const payload = verifyToken(token);
+    if (!payload) return false;
+    revokedHere.set(payload.jti, payload.exp);
+    issuedHere.delete(payload.jti);
+    return true;
   }
 
   function snapshot() {
@@ -242,7 +345,9 @@ export function createDeveloperAuth({
     const globalLockoutRemainingMs = Math.max(0, globalLockedUntil - t);
     return {
       configured: Boolean(passwordHash),
-      activeSessions: sessions.size,
+      // Sessioni emesse da QUESTA istanza e non scadute/revocate qui: con i
+      // token stateless il totale cross-istanza non e' conoscibile in locale.
+      activeSessions: issuedHere.size,
       // Campi storici: locked/failedAttempts/lockoutRemainingMs restano,
       // ora riferiti al tetto globale (failedAttempts) e a qualsiasi blocco.
       locked: isGloballyLocked() || lockedIps > 0,

@@ -187,4 +187,70 @@ describe('createDeveloperAuth', () => {
     const bad = await auth.login('password-124');
     expect(bad.ok).toBe(false);
   });
+
+  it('token HMAC stateless: valido su un\'altra istanza con stessa chiave (Vercel cross-Function)', async () => {
+    const opts = {
+      passwordHash: 'hash-condiviso',
+      sessionSecret: 'segreto-di-sessione-lungo-a-sufficienza',
+      verify: async (password) => password === 'giusta',
+      now: () => 1_000_000,
+    };
+    const instanceA = createDeveloperAuth(opts);
+    const instanceB = createDeveloperAuth(opts); // altra Function: nessuna sessione in-memory
+    const result = await instanceA.login('giusta', '198.51.100.7');
+    expect(result.ok).toBe(true);
+    expect(result.token.split('.')).toHaveLength(3);
+    expect(result.token.startsWith('v1.')).toBe(true);
+    expect(instanceB.validate(result.token)).toBe(true);
+  });
+
+  it('token rifiutato con hash o session secret diversi, e se manomesso', async () => {
+    const base = { passwordHash: 'hash-1', verify: async () => true, now: () => 5000 };
+    const issuer = createDeveloperAuth({ ...base, sessionSecret: 'secret-a' });
+    const { token } = await issuer.login('x');
+    expect(createDeveloperAuth({ ...base, passwordHash: 'hash-2', sessionSecret: 'secret-a' }).validate(token)).toBe(false);
+    expect(createDeveloperAuth({ ...base, sessionSecret: 'secret-b' }).validate(token)).toBe(false);
+    expect(createDeveloperAuth({ ...base }).validate(token)).toBe(false); // secret assente != secret impostato
+    const [v, payload, sig] = token.split('.');
+    const tamperedPayload = Buffer.from(JSON.stringify({ sub: 'developer', iat: 5000, exp: 9999999999999, jti: 'a'.repeat(32) })).toString('base64url');
+    expect(issuer.validate(`${v}.${tamperedPayload}.${sig}`)).toBe(false);
+    const flippedSig = (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);
+    expect(issuer.validate(`${v}.${payload}.${flippedSig}`)).toBe(false);
+    expect(issuer.validate(`${v}.${payload}`)).toBe(false);
+    expect(issuer.validate(`v2.${payload}.${sig}`)).toBe(false);
+    expect(issuer.validate('a'.repeat(64))).toBe(false); // vecchio formato random hex
+  });
+
+  it('scadenza nel token: un\'altra istanza rifiuta dopo exp', async () => {
+    let now = 10000;
+    const opts = { passwordHash: 'hash', verify: async () => true, sessionTtlMs: 1000, now: () => now };
+    const a = createDeveloperAuth(opts);
+    const b = createDeveloperAuth(opts);
+    const { token } = await a.login('x');
+    now = 10999;
+    expect(b.validate(token)).toBe(true);
+    now = 11000;
+    expect(b.validate(token)).toBe(false);
+  });
+
+  it('fail-closed: solo session secret senza hash -> niente login, niente token validi', async () => {
+    const withHash = createDeveloperAuth({ passwordHash: 'hash', sessionSecret: 's', verify: async () => true });
+    const { token } = await withHash.login('x');
+    const noHash = createDeveloperAuth({ sessionSecret: 's', verify: async () => true });
+    expect((await noHash.login('x')).reason).toBe('not_configured');
+    expect(noHash.validate(token)).toBe(false);
+  });
+
+  it('logout: revoca sull\'istanza che lo riceve (denylist jti), limite noto cross-istanza', async () => {
+    const opts = { passwordHash: 'hash', verify: async () => true, now: () => 7000 };
+    const a = createDeveloperAuth(opts);
+    const b = createDeveloperAuth(opts);
+    const { token } = await a.login('x');
+    expect(a.logout(token)).toBe(true);
+    expect(a.validate(token)).toBe(false);
+    expect(a.logout(token)).toBe(false); // gia' revocato/non piu' valido qui
+    // Stateless senza store condiviso: B non sa del logout finche' il token
+    // non scade (TTL breve). Documentato in developerAuth.js/README.
+    expect(b.validate(token)).toBe(true);
+  });
 });
