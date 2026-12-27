@@ -25,6 +25,7 @@ import useForecastConfidence from './hooks/useForecastConfidence';
 import LazyMount from './components/LazyMount';
 import Footer from './components/Footer';
 import { countActiveSources } from './services/sources';
+import { resolveFlags } from './services/weather/config/featureFlags.js';
 import { LiquidGlassProvider } from './components/glass/index.js';
 
 // Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera
@@ -189,7 +190,11 @@ export default function App() {
 
   // Decisione forecast (confidence/accordo/rischio/anomalia/notifica):
   // statistiche subito, Jev in background quando disponibile.
-  const { decision: jevDecision } = useForecastConfidence(weatherData, location);
+  const jevFlags = useMemo(() => resolveFlags(), []);
+  const { decision: jevDecision } = useForecastConfidence(weatherData, location, {
+    enabled: jevFlags.ENABLE_JEV,
+    fallbackEnabled: jevFlags.ENABLE_JEV_FALLBACK,
+  });
 
   // Riepilogo territoriale dei pesi (quali fonti pesano di più per questa zona).
   const territorial = weatherData?.advanced?.diagnostics?.territorial || null;
@@ -212,8 +217,12 @@ export default function App() {
   // Caricamento dati con avvio ISTANTANEO: se esiste una cache valida per
   // questa località la mostriamo subito (con l'età dichiarata) e aggiorniamo
   // in background; solo al primo avvio in assoluto si vede lo spinner.
+  const loadRequestRef = useRef(0);
   const loadWeatherData = useCallback(async (loc, refreshOnly = false) => {
     if (!loc) return;
+    // Guard anti-race: solo l'ultima richiesta puo' scrivere lo stato.
+    const requestId = ++loadRequestRef.current;
+    const isCurrent = () => loadRequestRef.current === requestId;
     setError(null);
 
     // 1. Cache-first: la Home appare immediatamente, niente schermata di caricamento
@@ -232,20 +241,24 @@ export default function App() {
     //    i vecchi senza bloccare nulla e senza far ripartire lo spinner.
     try {
       const { forecast, aqi, updatedAt: ts, stale } = await loadForecastData(loc);
+      if (!isCurrent()) return;
       setWeatherData(forecast);
       setAirQuality(aqi);
       setUpdatedAt(ts);
       setStaleData(stale);
       if (stale) setError('stale'); // dati datati: banner, non schermata d'errore
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('Errore caricamento dati meteo:', err);
       // Se avevamo già mostrato la cache, NON copriamo la Home con un errore
       if (!cached) {
         setError('Impossibile caricare i dati meteorologici per questa località. Verifica la connessione e riprova.');
       }
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      if (isCurrent()) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   }, []);
 
