@@ -1,7 +1,7 @@
 {
   "name": "Aliseo by Fvma",
   "short_name": "Aliseo",
-  "description": "Previsioni meteo multi-modello con consenso statistico su 21 fonti meteorologiche globali. by Fvma",
+  "description": "Previsioni meteo multi-modello con consenso statistico multi-modello. by Fvma",
   "id": "./",
   "start_url": "./",
   "scope": "./",

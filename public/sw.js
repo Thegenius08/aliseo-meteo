@@ -10,7 +10,6 @@ const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
-  './apple-touch-icon.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -72,8 +71,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+          // Solo risposte ok in cache: un 404/500 non deve diventare la shell offline.
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+          }
           return response;
         })
         .catch(() => caches.match('./index.html').then((m) => m || caches.match('./')))
@@ -93,7 +95,7 @@ self.addEventListener('fetch', (event) => {
       (cached) =>
         cached ||
         fetch(event.request).then((response) => {
-          if (!response || response.status !== 200) return response;
+          if (!response || !response.ok) return response;
           const clone = response.clone();
           caches.open(CACHE_NAME).then(async (cache) => {
             await cache.put(event.request, clone);
