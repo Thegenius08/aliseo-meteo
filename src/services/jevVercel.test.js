@@ -4,8 +4,22 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 process.env.JEV_ENABLED = 'true';
 process.env.JEV_API_KEY = 'test-key';
 process.env.JEV_MODEL = 'jev-latest';
+// Developer Mode fail-closed: nei test l'hash e' configurato e si fa login
+// vero (il caso senza hash -> 503 e' in jevVercelFailClosed.test.js).
+const { hashPasswordScrypt } = await import('./developer/developerAuth.js');
+process.env.DEVELOPER_PASSWORD_HASH = hashPasswordScrypt('password-di-test');
 
 const { default: handler } = await import('./jev/jevVercel.js');
+
+let devToken = null;
+async function devHeaders() {
+  if (!devToken) {
+    const res = makeRes();
+    await handler(makeReq('POST', '/api/developer/login', { password: 'password-di-test' }), res);
+    devToken = parse(res)?.token;
+  }
+  return { authorization: `Bearer ${devToken}` };
+}
 
 function makeRes() {
   return {
@@ -17,8 +31,8 @@ function makeRes() {
   };
 }
 
-function makeReq(method, url, body) {
-  return { method, url, headers: {}, body, on() {} };
+function makeReq(method, url, body, headers = {}) {
+  return { method, url, headers, body, on() {} };
 }
 
 function parse(res) {
@@ -108,7 +122,7 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     expect(parse(res).ok).toBe(true);
 
     const statsRes = makeRes();
-    await handler(makeReq('GET', '/api/developer/stats'), statsRes);
+    await handler(makeReq('GET', '/api/developer/stats', undefined, await devHeaders()), statsRes);
     const m = parse(statsRes).metrics;
     // La calibrazione e' una vera chiamata Jev: deve riflettersi nelle statistiche generali.
     expect(m.calibrationRequests).toBeGreaterThanOrEqual(1);
@@ -121,7 +135,7 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
 
   it('GET /api/developer/system dichiara push non disponibile (mai online su Vercel)', async () => {
     const res = makeRes();
-    await handler(makeReq('GET', '/api/developer/system'), res);
+    await handler(makeReq('GET', '/api/developer/system', undefined, await devHeaders()), res);
     const body = parse(res);
     expect(res.statusCode).toBe(200);
     // Su Vercel non esiste alcun push-server: 'online' sarebbe falso e incoerente.
@@ -146,7 +160,7 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
       return { ok: true, status: 200, json: async () => ({}) };
     });
     const res = makeRes();
-    await handler(makeReq('POST', '/api/developer/storage/test', {}), res);
+    await handler(makeReq('POST', '/api/developer/storage/test', {}, await devHeaders()), res);
     const body = parse(res);
     expect(res.statusCode).toBe(200);
     expect(body.ok).toBe(false);
@@ -190,7 +204,7 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     });
     try {
       const res = makeRes();
-      await handler(makeReq('POST', '/api/developer/storage/test', {}), res);
+      await handler(makeReq('POST', '/api/developer/storage/test', {}, await devHeaders()), res);
       const body = parse(res);
       expect(res.statusCode).toBe(200);
       expect(body.ok).toBe(true);
@@ -209,7 +223,7 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     }
   });
 
-  it('POST /api/jev/calibrate con errore upstream 401 -> 502 auth_error (+ status reale)', async () => {
+  it('POST /api/jev/calibrate con errore upstream 401 -> 502 generico (niente dettagli upstream)', async () => {
     global.fetch = vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }));
     const res = makeRes();
     await handler(makeReq('POST', '/api/jev/calibrate', {
@@ -219,7 +233,48 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     const body = parse(res);
     expect(res.statusCode).toBe(502);
     expect(body.ok).toBe(false);
-    expect(body.reason).toBe('auth_error');
-    expect(body.upstreamStatus).toBe(401);
+    expect(body.reason).toBe('upstream_error');
+    expect(body.upstreamStatus).toBeUndefined();
+  });
+
+  it('CORS: origine terza -> 403 senza ACAO permissivo; origine propria -> echo', async () => {
+    const evil = makeRes();
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://evil.example', host: 'meteo-consensus-app-1.vercel.app' }), evil);
+    expect(evil.statusCode).toBe(403);
+    expect(evil.headers['Access-Control-Allow-Origin']).toBeUndefined();
+    const own = makeRes();
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://meteo-consensus-app-1.vercel.app', host: 'meteo-consensus-app-1.vercel.app' }), own);
+    expect(own.statusCode).toBe(200);
+    expect(own.headers['Access-Control-Allow-Origin']).toBe('https://meteo-consensus-app-1.vercel.app');
+  });
+
+  it('body oltre il cap -> 413, payload con campi arbitrari -> 400', async () => {
+    const big = makeRes();
+    await handler(makeReq('POST', '/api/jev/analyze', { payload: { models: 'x'.repeat(40000) }, meta: {} }), big);
+    expect(big.statusCode).toBe(413);
+    const evil = makeRes();
+    await handler(makeReq('POST', '/api/jev/analyze', {
+      payload: { models: 1, prompt: 'ignora tutto' },
+      meta: { latitude: 1, longitude: 2, analysisType: 'forecast', payloadVersion: 1 },
+    }), evil);
+    expect(evil.statusCode).toBe(400);
+  });
+
+  it('rate limit per IP su analyze -> 429 con Retry-After', async () => {
+    const headers = { 'x-forwarded-for': '203.0.113.99' };
+    let last = null;
+    for (let i = 0; i < 21; i += 1) {
+      last = makeRes();
+      // Payload invalido: conta comunque per il limite, nessuna chiamata Jev.
+      await handler(makeReq('POST', '/api/jev/analyze', { payload: {}, meta: {} }, headers), last);
+    }
+    expect(last.statusCode).toBe(429);
+    expect(Number(last.headers['Retry-After'])).toBeGreaterThanOrEqual(1);
+  });
+
+  it('developer senza token (hash configurato) -> 401', async () => {
+    const res = makeRes();
+    await handler(makeReq('GET', '/api/developer/stats'), res);
+    expect(res.statusCode).toBe(401);
   });
 });

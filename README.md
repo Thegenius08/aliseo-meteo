@@ -542,26 +542,41 @@ confidence/accordo/rischio (il campo `source` di ogni risultato vale
 
 ---
 
-## 🛠️ Developer Mode (dashboard interna, solo locale)
+## 🛠️ Developer Mode (dashboard interna, fail-closed)
 
 Impostazioni → **Sviluppatori** → Developer Dashboard. La protezione è
-**opzionale**:
+**fail-closed**:
 
-- con `DEVELOPER_PASSWORD_HASH` **vuoto** → accesso libero (comportamento di
-  default): nessuna password richiesta.
-- con `DEVELOPER_PASSWORD_HASH` **impostato** → gli endpoint `/api/developer/*`
-  richiedono login, la password è verificata **solo lato backend** (bcrypt/scrypt)
-  e la sessione dura 30 minuti. Per generare l'hash:
-  `cd push-server && npm run dev-password`.
+- con `DEVELOPER_PASSWORD_HASH` **vuoto** → Developer Mode **chiusa**: gli
+  endpoint `/api/developer/*` rispondono `503 not_configured`, mai accesso
+  libero.
+- con `DEVELOPER_PASSWORD_HASH` **impostato** → gli endpoint richiedono
+  login, la password è verificata **solo lato backend** (bcrypt/scrypt)
+  e la sessione dura 30 minuti.
+
+Per generare l'hash senza esporre la password (input nascosto):
+
+```bash
+node scripts/hash-developer-password.mjs   # oppure: npm run dev-password:hash
+```
+
+Poi imposta il valore stampato come `DEVELOPER_PASSWORD_HASH`: su **Vercel**
+in Settings → Environment Variables (Production) del progetto, seguita da
+redeploy; in **locale** come riga in `push-server/.env`. La password in
+chiaro non va mai in chat, nel repo o nelle variabili `VITE_*`.
 
 La verifica NON avviene mai nel frontend: nessuna password hardcoded, nessun
 token in `localStorage`. La dashboard mostra la diagnostica locale del
 push-server (Engine, Jev, statistiche, cache, costi, telemetria, log).
 
-- Il backend è in ascolto su **127.0.0.1** per default: la dashboard non è
-  raggiungibile dalla rete locale.
-- ⚠️ Se imposti `HOST=0.0.0.0` (es. push-server remoto per i telefoni), imposta
-  anche `DEVELOPER_PASSWORD_HASH`.
+- Il push-server locale è in ascolto su **127.0.0.1** per default; su Vercel
+  gli stessi endpoint sono pubblici ma protetti dal login (o chiusi, 503,
+  finché l'hash non è impostato).
+- Le API Jev pubbliche (`/api/jev/analyze`, `/api/jev/calibrate`) hanno
+  rate limit per IP, cap dimensione body/payload, validazione dei campi e
+  CORS ristretto alle origini proprie: servono a contenere l'abuso della
+  quota Jev a pagamento. Il rate limit serverless è in-memory best-effort:
+  imposta anche un tetto/alert di spesa lato provider Jev.
 
 ### Cosa mostra la dashboard
 
@@ -584,8 +599,8 @@ push-server (Engine, Jev, statistiche, cache, costi, telemetria, log).
 ### Come testare il Developer Mode
 
 ```bash
-# Accesso libero (hash non impostato)
-curl -s http://127.0.0.1:4174/api/developer/stats   # 200
+# Hash non impostato: Developer Mode chiusa (fail-closed)
+curl -s http://127.0.0.1:4174/api/developer/stats   # 503 not_configured
 
 # Con protezione (hash impostato)
 curl -s http://127.0.0.1:4174/api/developer/stats   # 401

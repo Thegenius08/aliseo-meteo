@@ -2,7 +2,7 @@
 //
 // Il push-server ascolta su 127.0.0.1 (o sulla LAN se HOST=0.0.0.0) e serve
 // endpoint sensibili: iscrizione push, API Jev (a pagamento) e Developer Mode
-// (accesso libero se DEVELOPER_PASSWORD_HASH non è impostato). Con CORS '*'
+// (chiusa fail-closed senza DEVELOPER_PASSWORD_HASH). Con CORS '*'
 // qualsiasi sito pubblico aperto nel browser poteva chiamarlo e leggere le
 // risposte. Qui l'accesso cross-origin è consentito solo a origini locali o
 // di rete privata: l'app servita da Launcher/Vite/Capacitor o dal telefono in

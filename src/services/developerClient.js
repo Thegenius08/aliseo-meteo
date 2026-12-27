@@ -1,7 +1,7 @@
-// Client Developer Mode: parla SOLO con il push-server locale.
-// Se il backend ha abilitato la protezione (DEVELOPER_PASSWORD_HASH), usa un
-// token di sessione tenuto in memoria (mai in localStorage). Se la protezione è
-// spenta, gli endpoint rispondono normalmente e nessun login è richiesto.
+// Client Developer Mode: backend Vercel same-origin o push-server locale.
+// Fail-closed: senza DEVELOPER_PASSWORD_HASH sul server gli endpoint
+// rispondono 503; con l'hash richiedono login e token di sessione tenuto
+// in memoria (mai in localStorage).
 
 import { getBackendBase } from './pushClient.js';
 

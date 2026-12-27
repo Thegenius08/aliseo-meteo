@@ -15,6 +15,21 @@ import { createLazyMetricsStore, createMetricsStore, describeMetricsStoreEnv, TE
 import { createDeveloperAuth, verifyPassword } from '../developer/developerAuth.js';
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../developer/jevCost.js';
 import { deriveStatisticalDecision } from './jevFallback.js';
+import {
+  createRateLimiter,
+  clientIpFromRequest,
+  isAllowedApiOrigin,
+  validateJevRequestBody,
+  JEV_MAX_BODY_BYTES,
+} from './apiGuard.js';
+
+// Rate limit anti-abuso quota Jev (in-memory best-effort su serverless:
+// ogni istanza ha il suo contatore; il tetto duro resta il limite di spesa
+// lato provider). Valori larghi per l'uso normale dell'app (analyze a ogni
+// cambio localita', calibrate al massimo ogni ~10 min per area).
+const analyzeLimiter = createRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_ANALYZE || 20), windowMs: 60 * 1000 });
+const calibrateLimiter = createRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_CALIBRATE || 10), windowMs: 60 * 1000 });
+const jevGlobalLimiter = createRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_GLOBAL || 300), windowMs: 60 * 1000 });
 
 const jev = readJevEnv(process.env);
 const cacheTtlMs = Number(process.env.JEV_CACHE_TTL_MS || 12 * 60 * 1000);
@@ -60,15 +75,45 @@ function routePath(req) {
   return q >= 0 ? url.slice(0, q) : url;
 }
 
+class BodyTooLargeError extends Error {}
+
 async function readBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
-  return new Promise((resolve) => {
+  if (req.body && typeof req.body === 'object') {
+    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > JEV_MAX_BODY_BYTES) {
+      throw new BodyTooLargeError('payload_too_large');
+    }
+    return req.body;
+  }
+  return new Promise((resolve, reject) => {
     let data = '';
-    req.on('data', (c) => { data += c; });
+    let settled = false;
+    req.on('data', (c) => {
+      if (settled) return;
+      data += c;
+      if (Buffer.byteLength(data, 'utf8') > JEV_MAX_BODY_BYTES) {
+        settled = true;
+        reject(new BodyTooLargeError('payload_too_large'));
+        req.destroy?.();
+      }
+    });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try { resolve(data ? JSON.parse(data) : {}); } catch { resolve({}); }
     });
+    req.on('error', () => { if (!settled) { settled = true; resolve({}); } });
   });
+}
+
+function checkJevRateLimit(req, res, limiter) {
+  const ip = clientIpFromRequest(req);
+  const perIp = limiter.check(ip);
+  const global = perIp.allowed ? jevGlobalLimiter.check('global') : perIp;
+  if (perIp.allowed && global.allowed) return true;
+  const retryAfterMs = Math.max(perIp.retryAfterMs, global.retryAfterMs);
+  res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+  send(res, 429, { ok: false, reason: 'rate_limited' });
+  return false;
 }
 
 function readAuthToken(req) {
@@ -123,8 +168,14 @@ function developerProtectionEnabled() {
   return Boolean(process.env.DEVELOPER_PASSWORD_HASH);
 }
 
+// Fail-closed: senza DEVELOPER_PASSWORD_HASH la Developer Mode e' CHIUSA
+// (503 not_configured), mai ad accesso libero. Su Vercel l'hash va impostato
+// nelle Environment Variables; in locale in push-server/.env.
 function requireDeveloper(req, res) {
-  if (!developerProtectionEnabled()) return true;
+  if (!developerProtectionEnabled()) {
+    send(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
+    return false;
+  }
   if (developerAuth.validate(readAuthToken(req))) return true;
   send(res, 401, { ok: false, error: 'Autenticazione richiesta.' });
   return false;
@@ -142,7 +193,17 @@ async function callTypeSafe(payload, questions) {
 }
 
 export async function handleRequest(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // CORS ristretto alle origini proprie (dominio principale, same-host,
+  // localhost/LAN, Capacitor): niente '*' che permetteva a qualsiasi sito
+  // di chiamare le API Jev a pagamento dal browser dei visitatori.
+  const origin = req.headers?.origin;
+  if (origin && !isAllowedApiOrigin(origin, req.headers?.host)) {
+    return send(res, 403, { ok: false, error: 'Origine non consentita.' });
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
@@ -160,11 +221,13 @@ export async function handleRequest(req, res) {
     }
 
     if (method === 'POST' && path === '/api/jev/analyze') {
+      if (!checkJevRateLimit(req, res, analyzeLimiter)) return;
       if (!jev.enabled) { await metrics.noteFallback({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
       if (!jev.apiKey) { await metrics.noteFallback({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
-      const { payload, meta } = data || {};
-      if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') return send(res, 400, { ok: false, reason: 'invalid_request' });
+      const validation = validateJevRequestBody(data, 'analyze');
+      if (!validation.ok) return send(res, validation.status, { ok: false, reason: validation.reason });
+      const { payload, meta } = data;
       const key = buildJevCacheKey(meta);
       const cached = jevCache.get(key);
       // Cache HIT: nessuna richiesta API reale -> non incrementa "Richieste".
@@ -188,16 +251,19 @@ export async function handleRequest(req, res) {
         const reason = err?.code || 'upstream_error';
         await metrics.noteFailure({ reason, latencyMs });
         const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
-        return send(res, status, { ok: false, reason, upstreamStatus: err?.status ?? null });
+        console.error(`[jev] analyze upstream error reason=${reason} status=${err?.status ?? 'n/a'}`);
+        return send(res, status, { ok: false, reason: 'upstream_error' });
       }
     }
 
     if (method === 'POST' && path === '/api/jev/calibrate') {
+      if (!checkJevRateLimit(req, res, calibrateLimiter)) return;
       if (!jev.enabled) { await metrics.noteCalibrationFailure({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
       if (!jev.apiKey) { await metrics.noteCalibrationFailure({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
-      const { payload, meta } = data || {};
-      if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') return send(res, 400, { ok: false, reason: 'invalid_request' });
+      const validation = validateJevRequestBody(data, 'calibrate');
+      if (!validation.ok) return send(res, validation.status, { ok: false, reason: validation.reason });
+      const { payload, meta } = data;
       const key = buildJevCacheKey(meta);
       const cached = jevCache.get(key);
       // Cache HIT: nessuna richiesta API reale -> solo hit/miss coerenti.
@@ -222,14 +288,15 @@ export async function handleRequest(req, res) {
         await metrics.noteCalibrationFailure({ reason, latencyMs });
         metrics.log(`Jev calibration ${reason}${Number.isFinite(err?.status) ? ` (${err.status})` : ''}`);
         const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
-        return send(res, status, { ok: false, reason, upstreamStatus: err?.status ?? null });
+        console.error(`[jev] calibrate upstream error reason=${reason} status=${err?.status ?? 'n/a'}`);
+        return send(res, status, { ok: false, reason: 'upstream_error' });
       }
     }
 
     // --- Developer Mode ---
     if (method === 'POST' && path === '/api/developer/login') {
       const data = await readBody(req);
-      if (!developerProtectionEnabled()) return send(res, 200, { ok: true, open: true });
+      if (!developerProtectionEnabled()) return send(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
       const result = await developerAuth.login(data?.password);
       if (result.ok) { await metrics.noteLogin(true); return send(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds }); }
       await metrics.noteLogin(false);
@@ -237,7 +304,7 @@ export async function handleRequest(req, res) {
       return send(res, 401, { ok: false, error: 'Autenticazione fallita.' });
     }
     if (method === 'POST' && path === '/api/developer/logout') {
-      if (!developerProtectionEnabled()) return send(res, 200, { ok: true });
+      if (!developerProtectionEnabled()) return send(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
       const token = readAuthToken(req);
       if (!developerAuth.validate(token)) return send(res, 401, { ok: false, error: 'Autenticazione richiesta.' });
       developerAuth.logout(token);
@@ -303,10 +370,10 @@ export async function handleRequest(req, res) {
           storage: { provider: testStore.kind === 'redis-rest' ? desc.provider : 'memory', configured: true, available: ok },
         });
       } catch (err) {
+        console.error('[jev] developer storage test error', err?.message || err);
         return send(res, 200, {
           ok: false,
           reason: 'storage_error',
-          detail: err?.message || 'storage_error',
           steps,
           storage: { provider: desc.provider, configured: true, available: false },
         });
@@ -345,7 +412,11 @@ export async function handleRequest(req, res) {
 
     return send(res, 404, { ok: false, error: 'Not found' });
   } catch (err) {
-    return send(res, 400, { ok: false, error: err?.message || 'Bad request' });
+    if (err instanceof BodyTooLargeError) {
+      return send(res, 413, { ok: false, reason: 'payload_too_large' });
+    }
+    console.error('[jev] request error', err?.message || err);
+    return send(res, 400, { ok: false, error: 'Richiesta non valida.' });
   }
 }
 

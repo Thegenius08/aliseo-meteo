@@ -143,9 +143,13 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
         setError(null);
       } catch (err) {
         if (!alive) return;
-        if (err?.status === 401) {
+        if (err?.status === 401 || err?.status === 503) {
+          // 401 = login richiesto; 503 = Developer Mode non configurata
+          // sul server (fail-closed finche' manca DEVELOPER_PASSWORD_HASH).
           setAuthed(false);
-          setError(null);
+          setError(err?.status === 503
+            ? 'Developer Mode non configurata sul server: imposta DEVELOPER_PASSWORD_HASH (vedi README).'
+            : null);
           return;
         }
         setError(err?.message || 'Backend non raggiungibile');
@@ -188,12 +192,16 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
     try {
       const result = await developerLogin(password);
       setPassword('');
-      if (result?.open || result?.token) {
+      if (result?.token) {
         setAuthed(true);
         setTick((t) => t + 1);
       }
     } catch (err) {
-      setAuthError(err?.status === 429 ? 'Troppi tentativi, riprova tra poco.' : 'Autenticazione fallita.');
+      setAuthError(err?.status === 429
+        ? 'Troppi tentativi, riprova tra poco.'
+        : err?.status === 503
+          ? 'Developer Mode non configurata sul server (manca DEVELOPER_PASSWORD_HASH).'
+          : 'Autenticazione fallita.');
     } finally {
       setAuthBusy(false);
     }
@@ -282,7 +290,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
       open={open}
       onClose={onClose}
       title="Sviluppatori"
-      subtitle="Diagnostica locale — accesso libero"
+      subtitle="Diagnostica — accesso protetto"
       wide
       icon={(
         <span className="p-2 rounded-xl bg-slate-500/20 text-slate-200 border border-white/20 flex-shrink-0">

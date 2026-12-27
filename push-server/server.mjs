@@ -29,6 +29,22 @@ import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js
 import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
 import { isAllowedOrigin, isValidLatLon, isValidPushEndpoint } from './originGuard.mjs';
+import { createRateLimiter, clientIpFromRequest, validateJevRequestBody } from '../src/services/jev/apiGuard.js';
+
+// Rate limit anti-abuso quota Jev (stessi valori del backend Vercel).
+const analyzeLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 1000 });
+const calibrateLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 1000 });
+const jevGlobalLimiter = createRateLimiter({ limit: 300, windowMs: 60 * 1000 });
+
+function checkJevRateLimit(req, res, limiter) {
+  const perIp = limiter.check(clientIpFromRequest(req));
+  const global = perIp.allowed ? jevGlobalLimiter.check('global') : perIp;
+  if (perIp.allowed && global.allowed) return true;
+  const retryAfterMs = Math.max(perIp.retryAfterMs, global.retryAfterMs);
+  res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+  sendJson(res, 429, { ok: false, reason: 'rate_limited' });
+  return false;
+}
 
 const webpush = webpushModule.default || webpushModule;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -67,10 +83,10 @@ function loadEnv() {
     JEV_FAILURE_THRESHOLD: Number(env.JEV_FAILURE_THRESHOLD || process.env.JEV_FAILURE_THRESHOLD || JEV_DEFAULT_FAILURE_THRESHOLD),
     JEV_COOLDOWN_MS: Number(env.JEV_COOLDOWN_MS || process.env.JEV_COOLDOWN_MS || JEV_DEFAULT_COOLDOWN_MS),
     JEV_PRICE_PER_MTOK: Number(env.JEV_PRICE_PER_MTOK || process.env.JEV_PRICE_PER_MTOK || JEV_DEFAULT_PRICE_PER_MTOK),
-    // --- Developer Mode: protezione OPZIONALE (solo locale) ---
-    // Se DEVELOPER_PASSWORD_HASH e' impostato, gli endpoint /api/developer/*
-    // richiedono login; se e' vuoto restano ad accesso libero (comportamento attuale).
-    // Genera l'hash con: cd push-server && npm run dev-password
+    // --- Developer Mode: fail-closed ---
+    // Senza DEVELOPER_PASSWORD_HASH gli endpoint /api/developer/* sono CHIUSI
+    // (503 not_configured), mai ad accesso libero. Genera l'hash con:
+    //   node scripts/hash-developer-password.mjs   (dalla root del progetto)
     DEVELOPER_PASSWORD_HASH: env.DEVELOPER_PASSWORD_HASH || process.env.DEVELOPER_PASSWORD_HASH || '',
     DEVELOPER_SESSION_TTL_MS: Number(env.DEVELOPER_SESSION_TTL_MS || process.env.DEVELOPER_SESSION_TTL_MS || 30 * 60 * 1000),
     DEVELOPER_MAX_ATTEMPTS: Number(env.DEVELOPER_MAX_ATTEMPTS || process.env.DEVELOPER_MAX_ATTEMPTS || 5),
@@ -132,9 +148,12 @@ function readAuthToken(req) {
   return match ? match[1].trim() : '';
 }
 
-/** Consente l'accesso se la protezione e' spenta o la sessione e' valida. */
+/** Fail-closed: senza hash configurato nega sempre (503), mai accesso libero. */
 function requireDeveloper(req, res) {
-  if (!developerProtectionEnabled()) return true;
+  if (!developerProtectionEnabled()) {
+    sendJson(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
+    return false;
+  }
   if (developerAuth.validate(readAuthToken(req))) return true;
   sendJson(res, 401, { ok: false, error: 'Autenticazione richiesta.' });
   return false;
@@ -148,7 +167,7 @@ async function handleDeveloperLogin(req, res) {
     return sendJson(res, 400, { ok: false, error: 'Richiesta non valida.' });
   }
   if (!developerProtectionEnabled()) {
-    return sendJson(res, 200, { ok: true, open: true });
+    return sendJson(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
   }
   const result = await developerAuth.login(data?.password);
   if (result.ok) {
@@ -156,7 +175,7 @@ async function handleDeveloperLogin(req, res) {
     return sendJson(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds });
   }
   if (result.reason === 'not_configured') {
-    return sendJson(res, 200, { ok: true, open: true });
+    return sendJson(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
   }
   if (result.reason === 'locked') {
     res.setHeader('Retry-After', String(Math.max(1, Math.ceil((result.retryAfterMs || 0) / 1000))));
@@ -167,7 +186,9 @@ async function handleDeveloperLogin(req, res) {
 }
 
 function handleDeveloperLogout(req, res) {
-  if (!developerProtectionEnabled()) return sendJson(res, 200, { ok: true });
+  if (!developerProtectionEnabled()) {
+    return sendJson(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
+  }
   const token = readAuthToken(req);
   if (!developerAuth.validate(token)) {
     return sendJson(res, 401, { ok: false, error: 'Autenticazione richiesta.' });
@@ -231,6 +252,7 @@ async function jevStatusPayload() {
 // Qui NON vengono duplicate.
 
 async function handleJevAnalyze(req, res) {
+  if (!checkJevRateLimit(req, res, analyzeLimiter)) return;
   if (!config.JEV_ENABLED) {
     await metrics.noteFallback({ reason: 'disabled' });
     metrics.log('Jev disabled -> fallback statistics');
@@ -243,10 +265,9 @@ async function handleJevAnalyze(req, res) {
   }
 
   const data = await readJson(req);
-  const { payload, meta } = data || {};
-  if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') {
-    return sendJson(res, 400, { ok: false, reason: 'invalid_request' });
-  }
+  const validation = validateJevRequestBody(data, 'analyze');
+  if (!validation.ok) return sendJson(res, validation.status, { ok: false, reason: validation.reason });
+  const { payload, meta } = data;
 
   const key = buildJevCacheKey(meta);
   const cached = jevCache.get(key);
@@ -282,12 +303,13 @@ async function handleJevAnalyze(req, res) {
     await metrics.noteFailure({ reason, latencyMs });
     metrics.log(`Jev ${reason} -> fallback statistics`);
     const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
-    return sendJson(res, status, { ok: false, reason });
+    return sendJson(res, status, { ok: false, reason: 'upstream_error' });
   }
 }
 
 // --- Micro-calibrazione Jev (ultimo livello del motore avanzato) ---
 async function handleJevCalibrate(req, res) {
+  if (!checkJevRateLimit(req, res, calibrateLimiter)) return;
   if (!config.JEV_ENABLED) {
     await metrics.noteCalibrationFailure({ reason: 'disabled' });
     return sendJson(res, 503, { ok: false, reason: 'disabled' });
@@ -298,10 +320,9 @@ async function handleJevCalibrate(req, res) {
   }
 
   const data = await readJson(req);
-  const { payload, meta } = data || {};
-  if (!payload || typeof payload !== 'object' || !meta || typeof meta !== 'object') {
-    return sendJson(res, 400, { ok: false, reason: 'invalid_request' });
-  }
+  const validation = validateJevRequestBody(data, 'calibrate');
+  if (!validation.ok) return sendJson(res, validation.status, { ok: false, reason: validation.reason });
+  const { payload, meta } = data;
 
   const key = buildJevCacheKey(meta);
   const cached = jevCache.get(key);
@@ -336,13 +357,13 @@ async function handleJevCalibrate(req, res) {
     await metrics.noteCalibrationFailure({ reason, latencyMs });
     metrics.log(`Jev calibration ${reason} -> solo motore locale`);
     const status = reason === 'timeout' ? 504 : reason === 'rate_limit' ? 429 : 502;
-    return sendJson(res, status, { ok: false, reason });
+    return sendJson(res, status, { ok: false, reason: 'upstream_error' });
   }
 }
 
-// --- Developer Mode (solo locale, accesso libero) ---
-// La dashboard e' aperta: nessuna password. Gli endpoint restano comunque
-// locali per default (HOST=127.0.0.1), quindi non sono raggiungibili dalla rete.
+// --- Developer Mode (fail-closed: senza hash e' chiusa) ---
+// Gli endpoint restano locali per default (HOST=127.0.0.1) E richiedono
+// login con DEVELOPER_PASSWORD_HASH impostato.
 
 function developerSystemPayload() {
   const breaker = jevBreaker.snapshot();
@@ -574,11 +595,11 @@ function readJson(req) {
     req.on('data', (c) => {
       if (settled) return;
       body += c;
-      if (body.length > 64 * 1024) {
+      if (body.length > 32 * 1024) {
         // Oltre il limite si smette di accumulare e si chiude la richiesta:
         // prima il body continuava a crescere in memoria senza tetto.
         settled = true;
-        reject(new Error('Payload troppo grande'));
+        const err = new Error('Payload troppo grande'); err.code = 'payload_too_large'; reject(err);
         req.destroy();
       }
     });
@@ -651,7 +672,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // --- Developer Mode: dashboard locale (protezione opzionale via env) ---
+    // --- Developer Mode: fail-closed, login obbligatorio ---
     if (req.method === 'POST' && req.url === '/api/developer/login') {
       await handleDeveloperLogin(req, res);
       return;
@@ -743,8 +764,14 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(404);
     res.end(JSON.stringify({ ok: false, error: 'Not found' }));
   } catch (err) {
+    if (err?.code === 'payload_too_large') {
+      res.writeHead(413);
+      res.end(JSON.stringify({ ok: false, reason: 'payload_too_large' }));
+      return;
+    }
+    console.error('[push-server] request error', err?.message || err);
     res.writeHead(400);
-    res.end(JSON.stringify({ ok: false, error: err.message }));
+    res.end(JSON.stringify({ ok: false, error: 'Richiesta non valida.' }));
   }
 });
 
@@ -757,7 +784,9 @@ server.listen(config.PORT, config.HOST, () => {
   } else {
     console.log('[push-server] JEV_API_KEY assente: Jev non disponibile, solo statistiche.');
   }
-  console.log('[push-server] Developer Mode attivo (accesso libero, endpoint locali).');
+  console.log(developerProtectionEnabled()
+    ? '[push-server] Developer Mode protetta da password.'
+    : '[push-server] Developer Mode CHIUSA: imposta DEVELOPER_PASSWORD_HASH per abilitarla.');
   if (!pushEnabled) return;
   console.log(`[push-server] Controllo push ogni ${config.POLL_MINUTES} min.`);
   pollOnce().catch((e) => console.warn('[push-server] Primo controllo:', e.message));

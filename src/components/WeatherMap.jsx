@@ -18,6 +18,7 @@ import {
   LocateFixed,
 } from 'lucide-react';
 import { formatTemp, formatWind, getWindDirection } from '../utils/formatters';
+import { escapeHtml } from '../utils/escapeHtml';
 import MapLegend from './MapLegend';
 import MapTimeCursor from './MapTimeCursor';
 import {
@@ -875,11 +876,11 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           <div class="absolute w-10 h-10 rounded-full bg-sky-400/30 animate-ping"></div>
           <div class="relative px-3 py-1.5 bg-slate-900/90 text-sky-300 border border-sky-400/90 rounded-full font-black text-xs shadow-2xl flex items-center space-x-1.5">
             <span class="text-amber-400">📍</span>
-            <span>${location?.name || 'Zona'}: ${formatTemp(current?.temperature, unit)}</span>
+            <span>${escapeHtml(location?.name || 'Zona')}: ${formatTemp(current?.temperature, unit)}</span>
           </div>
         </div>`;
       const userPopup = new ml.Popup({ offset: 18 }).setHTML(
-        `<div style="font-family:sans-serif"><strong style="font-size:13px">${location?.name || ''}</strong><br/>` +
+        `<div style="font-family:sans-serif"><strong style="font-size:13px">${escapeHtml(location?.name || '')}</strong><br/>` +
         `<span style="font-size:12px">Consenso 50 Fonti: <strong>${formatTemp(current?.temperature, unit)}</strong></span><br/>` +
         `<span style="font-size:11px;color:#059669">Accordo: ${current?.confidence?.score || 95}%</span></div>`
       );
@@ -893,11 +894,11 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           el.innerHTML = `
             <div class="px-2 py-0.5 rounded-lg bg-slate-900/90 text-white border border-white/20 font-bold text-[10px] shadow-lg flex items-center space-x-1 whitespace-nowrap">
               ${live ? '<span style="display:inline-block;width:6px;height:6px;border-radius:9999px;background:#34d399"></span>' : ''}
-              <span>${c.name}</span>
+              <span>${escapeHtml(c.name)}</span>
               <span style="color:#7dd3fc;font-weight:900">${shownTemp}°</span>
             </div>`;
           const popup = new ml.Popup({ offset: 12 }).setHTML(
-            `<div style="font-family:sans-serif;font-size:12px"><strong>${c.name}</strong>: ${shownTemp}°C<br/>` +
+            `<div style="font-family:sans-serif;font-size:12px"><strong>${escapeHtml(c.name)}</strong>: ${shownTemp}°C<br/>` +
             `<span style="font-size:10px;color:#059669;font-weight:600">${live ? '● Dato live' : 'Ultimo valore noto'}</span></div>`
           );
           created.push(new ml.Marker({ element: el, anchor: 'center' }).setLngLat([c.lon, c.lat]).setPopup(popup).addTo(map));

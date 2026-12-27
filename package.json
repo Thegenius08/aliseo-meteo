@@ -16,7 +16,8 @@
     "icon": "node scripts/make-app-icon.cjs",
     "ios:prepare": "node scripts/ios-xtool-prepare.mjs",
     "replit": "vite --host 0.0.0.0 --port 8080",
-    "icon:exe": "node scripts/make-exe-icon.mjs"
+    "icon:exe": "node scripts/make-exe-icon.mjs",
+    "dev-password:hash": "node scripts/hash-developer-password.mjs"
   },
   "dependencies": {
     "@samasante/liquid-glass": "0.1.1",
