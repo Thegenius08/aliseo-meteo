@@ -24,28 +24,34 @@ function locKey(loc) {
   return `${Number(loc.latitude).toFixed(2)}_${Number(loc.longitude).toFixed(2)}`;
 }
 
-function withTimeout(promise, ms) {
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      const err = new Error(`Timeout dopo ${ms}ms`);
-      err.code = 'TIMEOUT';
-      reject(err);
-    }, ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
-async function resilient(promiseFactory, { timeoutMs = 20000, retries = 1 } = {}) {
+/**
+ * Timeout + retry con AbortController REALE: al timeout la richiesta in volo
+ * viene abortita (prima la Promise.race la lasciava correre e il retry ne
+ * lanciava una seconda in parallelo). Ogni tentativo riceve un signal fresco.
+ * La factory deve accettare il signal e passarlo a fetch.
+ */
+export async function resilient(promiseFactory, { timeoutMs = 20000, retries = 1 } = {}) {
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let timer;
     try {
-      return await withTimeout(promiseFactory(), timeoutMs);
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          try { controller?.abort(); } catch { /* gia' annullato */ }
+          const err = new Error(`Timeout dopo ${timeoutMs}ms`);
+          err.code = 'TIMEOUT';
+          reject(err);
+        }, timeoutMs);
+      });
+      return await Promise.race([promiseFactory(controller?.signal), timeout]);
     } catch (err) {
       lastErr = err;
       if (attempt < retries) {
         await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw lastErr;
@@ -79,7 +85,7 @@ export async function loadForecastData(loc) {
   const coreStartedAt = Date.now();
   try {
     forecast = await resilient(
-      () => fetchMultiModelForecast(loc.latitude, loc.longitude, tz),
+      (signal) => fetchMultiModelForecast(loc.latitude, loc.longitude, tz, { signal }),
       { timeoutMs: 20000, retries: 1 }
     );
   } catch (err) {
@@ -156,6 +162,9 @@ export async function loadForecastData(loc) {
     minutely15,
     advancedFallback,
   });
+  // Fuso della localita' sul payload: allerte/Jev/nowcast ancorano le finestre
+  // "prossime ore" all'ora corrente locale, non a mezzanotte ne' al fuso device.
+  unified.timezone = tz;
 
   try {
     recordForecastTelemetry({

@@ -3,16 +3,17 @@ import { processMultiModelPayload, MODEL_KEYS, MODEL_METADATA, weightFor } from 
 import { buildRaw } from './weather/testUtils.js';
 
 describe('registry esteso e pesatura geografica', () => {
-  it('il motore statistico usa ~50 fonti (>=40 modelli) con pesi che sommano a 1', () => {
+  it('il pool modelli del motore statistico ha pesi che sommano a 1', () => {
     expect(MODEL_KEYS.length).toBeGreaterThanOrEqual(40);
     const sum = MODEL_KEYS.reduce((acc, k) => acc + (MODEL_METADATA[k].weight || 0), 0);
     expect(sum).toBeCloseTo(1, 5);
   });
 
-  it('ogni modello ha bandiera, colore e risoluzione per la UI', () => {
+  it('ogni modello ha colore e peso per la UI (bandiera solo per gli enti reali)', () => {
     for (const k of MODEL_KEYS) {
       const m = MODEL_METADATA[k];
-      expect(m.flag).toBeTruthy();
+      if (m.derived) expect(m.flag).toBe('');
+      else expect(m.flag).toBeTruthy();
       expect(m.color).toMatch(/^#/);
       expect(m.weight).toBeGreaterThan(0);
     }

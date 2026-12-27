@@ -4,8 +4,9 @@ const GEOCODING_BASE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const WEATHER_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_BASE_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
-// Modelli effettivi da richiedere all'API Open-Meteo (19 modelli reali + 2 sintesi italiane = 21 fonti)
-// Le 2 fonti italiane (3BMeteo, Aeronautica Militare) sono sintetizzate in statisticalEngine.js da ICON-EU/ECMWF.
+// Modelli effettivi da richiedere all'API Open-Meteo (19 modelli reali core).
+// Le 2 Stime Italia derivate sono miscele calcolate in statisticalEngine.js
+// da modelli gia' richiesti: nessun ente aggiuntivo viene interrogato.
 // ItaliaMeteo ARPAE copre solo l'Italia: altrove le sue chiavi mancano e il motore lo ignora da solo.
 const API_MODELS = [
   'ecmwf_ifs025',               // ECMWF IFS 0.25° (EU)
@@ -137,6 +138,27 @@ export function parseTolerantJson(text) {
   return JSON.parse(cleaned);
 }
 
+/**
+ * fetch con timeout REALE (abort della richiesta, non solo Promise.race).
+ * AbortSignal.timeout dove disponibile; fallback AbortController+timer per
+ * i browser piu' vecchi (Safari < 16) che non lo espongono.
+ */
+export async function fetchWithTimeout(url, timeoutMs = 8000) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  }
+  if (typeof AbortController === 'undefined') return fetch(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    try { controller.abort(); } catch { /* gia' annullato */ }
+  }, timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** GET + status check + parsing tollerante. */
 async function fetchJson(url, options) {
   const res = await fetch(url, options);
@@ -151,7 +173,7 @@ async function fetchJson(url, options) {
 /**
  * Recupera le previsioni multi-modello (fonti core).
  */
-export async function fetchMultiModelForecast(latitude, longitude, timezone = 'auto') {
+export async function fetchMultiModelForecast(latitude, longitude, timezone = 'auto', options = {}) {
   try {
     const models = eligibleModelIds(latitude, longitude, API_MODELS);
     const modelsParam = models.join(',');
@@ -208,7 +230,7 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
 
     const url = `${WEATHER_BASE_URL}?latitude=${latitude}&longitude=${longitude}&models=${modelsParam}&hourly=${hourlyParams}&daily=${dailyParams}&current=${currentParams}&timezone=${encodeURIComponent(timezone)}&forecast_days=10`;
 
-    const rawData = await fetchJson(url);
+    const rawData = await fetchJson(url, options.signal ? { signal: options.signal } : undefined);
     return processMultiModelPayload(rawData);
   } catch (err) {
     console.error('Errore durante il recupero delle previsioni multi-modello:', err);
@@ -308,9 +330,11 @@ export async function fetchMinutely15(latitude, longitude, timezone = 'auto') {
     `&minutely_15=${MINUTELY_VARS}&forecast_minutely_15=96&past_minutely_15=4` +
     `&timezone=${encodeURIComponent(timezone)}&forecast_days=3`;
 
-  // 1. Tentativo multi-modello (stesse fonti del consenso)
+  // 1. Tentativo multi-modello (stesse fonti del consenso, solo eleggibili
+  // per questa posizione: niente modelli regionali fuori copertura)
   try {
-    const res = await fetch(`${base}&models=${API_MODELS.join(',')}`);
+    const models = eligibleModelIds(latitude, longitude, API_MODELS);
+    const res = await fetchWithTimeout(`${base}&models=${models.join(',')}`, 8000);
     if (res.ok) return parseTolerantJson(await res.text());
   } catch (e) {
     console.warn('Minutely15 multi-modello non riuscito, provo best-match:', e?.message || e);
@@ -318,7 +342,7 @@ export async function fetchMinutely15(latitude, longitude, timezone = 'auto') {
 
   // 2. Fallback best-match (serie singola di consenso automatico)
   try {
-    const res = await fetch(base);
+    const res = await fetchWithTimeout(base, 8000);
     if (res.ok) return parseTolerantJson(await res.text());
   } catch (e) {
     console.warn('Minutely15 non disponibile:', e?.message || e);
@@ -332,7 +356,7 @@ export async function fetchMinutely15(latitude, longitude, timezone = 'auto') {
 export async function fetchAirQuality(latitude, longitude, timezone = 'auto') {
   try {
     const url = `${AIR_QUALITY_BASE_URL}?latitude=${latitude}&longitude=${longitude}&current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=${encodeURIComponent(timezone)}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, 8000);
     if (!res.ok) return null;
     const data = parseTolerantJson(await res.text());
     return data.current || null;
@@ -439,13 +463,26 @@ export function getRecentLocations() {
   return stored || DEFAULT_CITIES.slice(0, 4);
 }
 
+/**
+ * Stessa localita'? Confronto UNICO e coerente per preferiti/recenti/selezione:
+ * stesso ID (se entrambi presenti) oppure coordinate entro ~1 km. Prima
+ * isCurrentFavorite usava ID+coordinate ma rimozione/aggiunta solo l'ID:
+ * un preferito GPS (ID diverso, stesse coordinate) risultava attivo ma non
+ * si poteva rimuovere col cuore e poteva duplicarsi.
+ */
+export function isSameLocation(a, b) {
+  if (!a || !b) return false;
+  if (a.id != null && b.id != null && a.id === b.id) return true;
+  return Number.isFinite(a.latitude) && Number.isFinite(b.latitude)
+    && Number.isFinite(a.longitude) && Number.isFinite(b.longitude)
+    && Math.abs(a.latitude - b.latitude) < 0.01
+    && Math.abs(a.longitude - b.longitude) < 0.01;
+}
+
 export function addRecentLocation(loc) {
   if (!isValidLocation(loc)) return;
   const recents = getRecentLocations();
-  // Filtra duplicati basandosi su coordinate o ID
-  const filtered = recents.filter(
-    r => r.id !== loc.id && !(Math.abs(r.latitude - loc.latitude) < 0.01 && Math.abs(r.longitude - loc.longitude) < 0.01)
-  );
+  const filtered = recents.filter((r) => !isSameLocation(r, loc));
   writeJSON(KEYS.RECENT_LOCATIONS, [loc, ...filtered].slice(0, 8));
 }
 

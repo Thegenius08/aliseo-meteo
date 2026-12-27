@@ -3,6 +3,8 @@
 // dai dati di consenso (posizione attuale dell'utente, GPS incluso): funzionano
 // anche offline e seguono sempre la posizione, senza API aggiuntive.
 
+import { nearestIndex, nowWallClock } from './weather/normalization/temporalAlignment.js';
+
 const STORM_CODES = [95, 96, 99];
 const FOG_CODES = [45, 48];
 const SNOW_CODES = [71, 73, 75, 77, 85, 86];
@@ -19,28 +21,49 @@ function hourLabel(iso) {
   return m ? `${m[1]}:${m[2]}` : '';
 }
 
-function dayLabel(iso) {
+function dayLabel(iso, timezone = 'auto', now = new Date()) {
   if (typeof iso !== 'string') return '';
-  const today = new Date();
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  const diff = Math.round((new Date(d.toDateString()) - new Date(today.toDateString())) / 86400000);
-  if (diff <= 0) return 'oggi';
+  // "Oggi/domani" nel fuso della LOCALITA', non in quello del dispositivo:
+  // gli orari hourly sono wall-clock della localita'.
+  const todayKey = nowWallClock(timezone, now instanceof Date ? now : new Date(now)).str.slice(0, 10);
+  const diff = Math.round((Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) - Date.parse(`${todayKey}T00:00:00Z`)) / 86400000);
+  if (!Number.isFinite(diff) || diff <= 0) return 'oggi';
   if (diff === 1) return 'domani';
-  return d.toLocaleDateString('it-IT', { weekday: 'long' });
+  return d.toLocaleDateString('it-IT', { weekday: 'long', timeZone: 'UTC' });
+}
+
+/**
+ * Indice dell'ora corrente nella serie hourly (wall-clock della localita').
+ * Esportata per riuso/test: le finestre "prossime 12/24h" partono da qui,
+ * non da mezzanotte (indice 0).
+ */
+export function currentHourIndex(hourly, timezone = 'auto', now = new Date()) {
+  if (!Array.isArray(hourly) || hourly.length === 0) return 0;
+  return nearestIndex(hourly.map((h) => h?.time), timezone, now);
 }
 
 /**
  * Calcola le allerte attive dai dati di consenso.
  * @param {object} weatherData {current, hourly[], daily[]}
+ * @param {number} [maxAlerts]
+ * @param {{timezone?: string, now?: Date|string}} [options] fuso della
+ *   localita' e istante di riferimento (default: weatherData.timezone / adesso)
  * @returns {Array} allerte ordinate per gravità poi per tempo
  */
-export function deriveAlerts(weatherData, maxAlerts = 6) {
+export function deriveAlerts(weatherData, maxAlerts = 6, options = {}) {
   if (!weatherData) return [];
   const { current = {}, hourly = [], daily = [] } = weatherData;
   const alerts = [];
-  const next12 = hourly.slice(0, 12);
-  const next24 = hourly.slice(0, 24);
+  const timezone = options.timezone || weatherData.timezone || weatherData.location?.timezone || 'auto';
+  const now = options.now || options.requestTime || new Date();
+  const day = (iso) => dayLabel(iso, timezone, now);
+  // Finestre ancorate all'ORA CORRENTE della localita', non a mezzanotte:
+  // alle 18:00 le "prossime 12h" sono 18:00-06:00, non 00:00-12:00 gia' passate.
+  const nowIdx = currentHourIndex(hourly, timezone, now);
+  const next12 = hourly.slice(nowIdx, nowIdx + 12);
+  const next24 = hourly.slice(nowIdx, nowIdx + 24);
   const nextDays = daily.slice(0, 3);
 
   // 1. Temporali (12h)
@@ -52,9 +75,9 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       type: 'storm',
       severity: violent ? 'estrema' : 'alta',
       title: violent ? 'Temporale violento con grandine' : 'Temporale in arrivo',
-      description: `${violent ? 'Rovesci violenti e grandine' : 'Tuoni e fulmini'} attesi verso le ${hourLabel(storm.time)} (${dayLabel(storm.time)}). Evita spostamenti non necessari.`,
+      description: `${violent ? 'Rovesci violenti e grandine' : 'Tuoni e fulmini'} attesi verso le ${hourLabel(storm.time)} (${day(storm.time)}). Evita spostamenti non necessari.`,
       code: storm.weatherCode,
-      when: `${dayLabel(storm.time)} ${hourLabel(storm.time)}`.trim(),
+      when: `${day(storm.time)} ${hourLabel(storm.time)}`.trim(),
     });
   }
 
@@ -73,9 +96,9 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       type: 'rain',
       severity: intensa ? 'alta' : 'moderata',
       title: intensa ? 'Pioggia intensa' : 'Pioggia in arrivo',
-      description: `Accumuli fino a ${Math.round(mm)} mm ${dayLabel(ref.time)}${wettestHour && !wetDay ? ` verso le ${hourLabel(ref.time)}` : ''}. Guida con prudenza.`,
+      description: `Accumuli fino a ${Math.round(mm)} mm ${day(ref.time)}${wettestHour && !wetDay ? ` verso le ${hourLabel(ref.time)}` : ''}. Guida con prudenza.`,
       code: ref.weatherCode ?? 61,
-      when: dayLabel(ref.time),
+      when: day(ref.time),
     });
   }
 
@@ -92,7 +115,7 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       title: kmh >= 70 ? 'Raffiche pericolose' : 'Vento forte',
       description: `Raffiche fino a ${kmh} km/h. Fissa oggetti su balconi e giardini.`,
       code: null,
-      when: dayLabel((windyDay || windyHour || {}).time) || 'oggi',
+      when: day((windyDay || windyHour || {}).time) || 'oggi',
     });
   } else if ((windyDay?.windSpeedMax || 0) >= 40 || (windyHour?.windSpeed || 0) >= 40) {
     alerts.push({
@@ -102,7 +125,7 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       title: 'Vento sostenuto',
       description: `Vento fino a ${Math.round(Math.max(windyDay?.windSpeedMax || 0, windyHour?.windSpeed || 0))} km/h. Attenzione in bici e moto.`,
       code: null,
-      when: dayLabel((windyDay || windyHour || {}).time) || 'oggi',
+      when: day((windyDay || windyHour || {}).time) || 'oggi',
     });
   }
 
@@ -115,9 +138,9 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       type: 'heat',
       severity: extreme ? 'estrema' : 'alta',
       title: extreme ? 'Caldo estremo' : 'Ondata di calore',
-      description: `Fino a ${Math.round(hotDay.tempMax)}°C ${dayLabel(hotDay.time)}. Bevi molto e evita il sole nelle ore centrali.`,
+      description: `Fino a ${Math.round(hotDay.tempMax)}°C ${day(hotDay.time)}. Bevi molto e evita il sole nelle ore centrali.`,
       code: 0,
-      when: dayLabel(hotDay.time),
+      when: day(hotDay.time),
     });
   }
 
@@ -130,9 +153,9 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       type: 'frost',
       severity: hard ? 'alta' : 'moderata',
       title: hard ? 'Gelo intenso' : 'Gelate notturne',
-      description: `Minime fino a ${Math.round(frostDay.tempMin)}°C ${dayLabel(frostDay.time)}. Possibile ghiaccio su strade e marciapiedi.`,
+      description: `Minime fino a ${Math.round(frostDay.tempMin)}°C ${day(frostDay.time)}. Possibile ghiaccio su strade e marciapiedi.`,
       code: 0,
-      when: dayLabel(frostDay.time),
+      when: day(frostDay.time),
     });
   }
 
@@ -144,9 +167,9 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       type: 'fog',
       severity: 'moderata',
       title: 'Nebbia fitta',
-      description: `Visibilità ridotta verso le ${hourLabel(fog.time)} (${dayLabel(fog.time)}). Usa i fendinebbia.`,
+      description: `Visibilità ridotta verso le ${hourLabel(fog.time)} (${day(fog.time)}). Usa i fendinebbia.`,
       code: fog.weatherCode,
-      when: `${dayLabel(fog.time)} ${hourLabel(fog.time)}`.trim(),
+      when: `${day(fog.time)} ${hourLabel(fog.time)}`.trim(),
     });
   } else if (current.visibility !== null && current.visibility !== undefined && current.visibility < 1000) {
     alerts.push({
@@ -169,9 +192,9 @@ export function deriveAlerts(weatherData, maxAlerts = 6) {
       type: 'snow',
       severity: blizzard ? 'estrema' : 'alta',
       title: blizzard ? 'Bufera di neve' : 'Nevicate in arrivo',
-      description: `${blizzard ? 'Forti accumuli e visibilità scarsa' : 'Fiocchi in arrivo'} ${dayLabel(snow.time)} verso le ${hourLabel(snow.time)}. Monta le gomme invernali.`,
+      description: `${blizzard ? 'Forti accumuli e visibilità scarsa' : 'Fiocchi in arrivo'} ${day(snow.time)} verso le ${hourLabel(snow.time)}. Monta le gomme invernali.`,
       code: snow.weatherCode,
-      when: `${dayLabel(snow.time)} ${hourLabel(snow.time)}`.trim(),
+      when: `${day(snow.time)} ${hourLabel(snow.time)}`.trim(),
     });
   }
 

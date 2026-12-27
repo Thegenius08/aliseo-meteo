@@ -43,8 +43,9 @@ describe('consenso codici meteo', () => {
     expect(code).toBe(61);
   });
 
-  it('ritorna 0 senza voti validi', () => {
-    expect(computeWeatherCodeConsensus([])).toBe(0);
+  it('ritorna null senza voti validi (niente sereno inventato)', () => {
+    expect(computeWeatherCodeConsensus([])).toBeNull();
+    expect(computeWeatherCodeConsensus([{ code: null, weight: 1 }])).toBeNull();
   });
 });
 
@@ -71,11 +72,22 @@ describe('metadata modelli', () => {
     expect(sum).toBeCloseTo(1, 6);
   });
 
+  it('le derivate sono etichettate Stima Italia (derivata), senza nomi di enti', () => {
+    for (const k of ['treb_meteo', 'aeronautica_militare']) {
+      const m = MODEL_METADATA[k];
+      expect(m.name).toMatch(/^Stima Italia \d \(derivata\)$/);
+      expect(m.agency).not.toMatch(/3B|Aeronautica/);
+      expect(m.description).toMatch(/derivata/);
+    }
+  });
+
   it('ogni modello ha i campi richiesti dalla UI', () => {
     for (const k of MODEL_KEYS) {
       const m = MODEL_METADATA[k];
       expect(m.name).toBeTruthy();
-      expect(m.flag).toBeTruthy();
+      // Le stime derivate NON hanno bandiera: non sono enti interrogati.
+      if (m.derived) expect(m.flag).toBe('');
+      else expect(m.flag).toBeTruthy();
       expect(m.color).toMatch(/^#/);
       expect(m.weight).toBeGreaterThan(0);
     }
@@ -151,6 +163,85 @@ describe('processMultiModelPayload', () => {
     // icon_eu, ecmwf_ifs025, italia_meteo + treb_meteo e aeronautica_militare
     // (le 2 fonti italiane sono sintetizzate da ICON-EU/ECMWF: è voluto)
     expect(withData.length).toBe(5);
+  });
+
+  it('sintesi derivate: null non passa, media solo degli ingredienti presenti', () => {
+    // Open-Meteo usa null oltre orizzonte: prima null !== undefined faceva
+    // passare il null (null * peso = 0) e ?? 0/10/12 inventava pioggia/vento/sereno.
+    const raw = {
+      hourly: {
+        time: ['2026-01-01T12:00', '2026-01-01T13:00'],
+        temperature_2m_icon_eu: [null, null],
+        temperature_2m_ecmwf_ifs025: [20, null],
+        temperature_2m_meteofrance_seamless: [null, null],
+        temperature_2m_italia_meteo_arpae_icon_2i: [null, null],
+        precipitation_icon_eu: [null, null],
+        precipitation_ecmwf_ifs025: [2, null],
+        precipitation_probability_icon_eu: [null, null],
+        precipitation_probability_ecmwf_ifs025: [30, null],
+        wind_speed_10m_icon_eu: [null, null],
+        wind_speed_10m_ecmwf_ifs025: [14, null],
+        weather_code_icon_eu: [null, null],
+        weather_code_ecmwf_ifs025: [61, null],
+      },
+      daily: { time: [] },
+      current: {},
+    };
+    const out = processMultiModelPayload(raw);
+    const treb = out.hourly[0].models.treb_meteo;
+    expect(treb.temperature).toBe(20); // solo ECMWF presente, non 20*0.4=8
+    expect(treb.precipitation).toBe(2);
+    expect(treb.precipitationProbability).toBe(30);
+    expect(treb.windSpeed).toBe(14); // non il fallback inventato 10
+    expect(treb.weatherCode).toBe(61); // non sereno inventato 0
+    const aero = out.hourly[0].models.aeronautica_militare;
+    expect(aero.temperature).toBe(20);
+    expect(aero.precipitation).toBeUndefined();
+    expect(aero.windSpeed).toBeUndefined(); // non 12
+    expect(aero.weatherCode).toBeUndefined();
+
+    // Slot senza nessun ingrediente: derivate escluse, consenso null.
+    expect(out.hourly[1].models.treb_meteo.temperature).toBeUndefined();
+    expect(out.hourly[1].models.aeronautica_militare.temperature).toBeUndefined();
+    expect(out.hourly[1].temperature).toBeNull();
+    expect(out.hourly[1].precipitation).toBeNull();
+    expect(out.hourly[1].precipitationProbability).toBeNull();
+    expect(out.hourly[1].weatherCode).toBeNull();
+    expect(out.hourly[1].windSpeed).toBeNull();
+  });
+
+  it('giorni oltre orizzonte: derivate escluse e consenso giornaliero null', () => {
+    const raw = {
+      hourly: { time: [] },
+      daily: {
+        time: ['2026-01-01', '2026-01-02'],
+        temperature_2m_max_icon_eu: [null, null],
+        temperature_2m_max_ecmwf_ifs025: [25, null],
+        temperature_2m_min_icon_eu: [10, null],
+        temperature_2m_min_ecmwf_ifs025: [null, null],
+        precipitation_sum_icon_eu: [null, null],
+        precipitation_sum_ecmwf_ifs025: [4, null],
+        wind_speed_10m_max_icon_eu: [null, null],
+        wind_speed_10m_max_ecmwf_ifs025: [30, null],
+        weather_code_icon_eu: [null, null],
+        weather_code_ecmwf_ifs025: [63, null],
+      },
+      current: {},
+    };
+    const out = processMultiModelPayload(raw);
+    // Max e min indipendenti: ognuno usa il solo ingrediente presente.
+    expect(out.daily[0].models.treb_meteo.tempMax).toBe(25);
+    expect(out.daily[0].models.treb_meteo.tempMin).toBe(10);
+    expect(out.daily[0].models.treb_meteo.windSpeedMax).toBe(30); // non 15
+    expect(out.daily[0].models.aeronautica_militare.windSpeedMax).toBeUndefined(); // non 16
+    expect(out.daily[0].models.aeronautica_militare.weatherCode).toBeUndefined();
+    // Giorno oltre orizzonte: niente valori inventati.
+    expect(out.daily[1].models.treb_meteo.tempMax).toBeUndefined();
+    expect(out.daily[1].tempMax).toBeNull();
+    expect(out.daily[1].tempMin).toBeNull();
+    expect(out.daily[1].precipitationSum).toBeNull();
+    expect(out.daily[1].weatherCode).toBeNull();
+    expect(out.daily[1].windSpeedMax).toBeNull();
   });
 
   it('payload nullo -> null (nessun crash)', () => {

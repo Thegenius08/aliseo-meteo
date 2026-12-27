@@ -58,3 +58,23 @@ describe('forecastClient -> UI (percorso principale)', () => {
     expect(forecast.minutely15).toBeTruthy();
   });
 });
+
+describe('resilient: AbortController reale su timeout e retry', () => {
+  it('al timeout abortisce la richiesta in volo e il retry usa un signal fresco', async () => {
+    const { resilient } = await import('./forecastClient.js');
+    const signals = [];
+    let attempt = 0;
+    const factory = (signal) => {
+      signals.push(signal);
+      attempt += 1;
+      if (attempt === 1) return new Promise(() => {}); // resta appesa: deve abortire
+      return Promise.resolve('ok');
+    };
+    const result = await resilient(factory, { timeoutMs: 20, retries: 1 });
+    expect(result).toBe('ok');
+    expect(signals).toHaveLength(2);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+    expect(signals[0]).not.toBe(signals[1]);
+  });
+});
