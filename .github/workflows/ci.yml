@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Vite 8 richiede Node >=22.12 (vedi engines in package.json)
+          node-version: 22
+          cache: npm
+      - name: Installa dipendenze (da lockfile)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Test push-server (guard CORS/validazione)
+        run: node --test push-server/originGuard.test.mjs
+      - name: Controllo sintassi push-server
+        run: node --check push-server/server.mjs
+      - name: Build
+        run: npm run build
