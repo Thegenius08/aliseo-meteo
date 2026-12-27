@@ -42,7 +42,7 @@ export function isAllowedOrigin(origin) {
     return false;
   }
   // WebView Capacitor / app native
-  if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return true;
+  if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return url.hostname === 'localhost';
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
   return isLocalHostname(url.hostname);
 }

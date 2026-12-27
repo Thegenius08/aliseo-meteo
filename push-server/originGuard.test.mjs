@@ -10,6 +10,9 @@ test('origini locali e LAN consentite (Launcher, Vite, telefono in casa)', () =>
   assert.equal(isAllowedOrigin('http://172.16.0.9:4173'), true);
   assert.equal(isAllowedOrigin('http://pc-di-matteo.local:4173'), true);
   assert.equal(isAllowedOrigin('capacitor://localhost'), true);
+  assert.equal(isAllowedOrigin('ionic://localhost'), true);
+  assert.equal(isAllowedOrigin('capacitor://evil.example.com'), false);
+  assert.equal(isAllowedOrigin('ionic://evil.example.com'), false);
   assert.equal(isAllowedOrigin(undefined), true); // non-browser / same-origin
 });
 

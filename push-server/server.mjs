@@ -459,7 +459,39 @@ function loadStore() {
   return { subs: [] };
 }
 function saveStore(store) {
-  fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
+  // Scrittura atomica: tmp + rename, mai un subscriptions.json troncato
+  // se il processo muore a meta' scrittura. Le richieste sono gestite in
+  // sequenza dal singolo processo Node (read-modify-write sincrono), quindi
+  // non servono lock tra richieste dello stesso server.
+  const tmp = `${STORE_PATH}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
+  fs.renameSync(tmp, STORE_PATH);
+}
+
+const MAX_SUBSCRIPTIONS = 1000;
+// Rate limit iscrizioni per IP: l'endpoint e' senza autenticazione per
+// design (il client si registra con la propria subscription push, che e'
+// gia' un segreto per-dispositivo), ma va protetto da flood/riempimento.
+const subscribeBuckets = new Map();
+function subscribeRateLimited(req) {
+  const ip = String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
+  const now = Date.now();
+  let bucket = subscribeBuckets.get(ip);
+  if (!bucket || now >= bucket.resetAt) {
+    if (subscribeBuckets.size > 10000) subscribeBuckets.clear();
+    bucket = { count: 0, resetAt: now + 60 * 1000 };
+    subscribeBuckets.set(ip, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count > 30;
+}
+function isValidSubscriptionKeys(sub) {
+  const keys = sub?.keys;
+  return Boolean(
+    keys &&
+    typeof keys.p256dh === 'string' && keys.p256dh.length >= 20 && keys.p256dh.length <= 200 &&
+    typeof keys.auth === 'string' && keys.auth.length >= 8 && keys.auth.length <= 100
+  );
 }
 
 // --- Derivazione allerte gravi (stesse soglie dell'app, solo alta/estrema) ---
@@ -731,14 +763,24 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && req.url === '/api/subscribe') {
+      if (subscribeRateLimited(req)) {
+        res.writeHead(429, { 'Retry-After': '60' });
+        res.end(JSON.stringify({ ok: false, error: 'Troppe richieste' }));
+        return;
+      }
       const data = await readJson(req);
-      if (!isValidPushEndpoint(data.subscription?.endpoint) || !isValidLatLon(data.latitude, data.longitude)) {
+      if (!isValidPushEndpoint(data.subscription?.endpoint) || !isValidSubscriptionKeys(data.subscription) || !isValidLatLon(data.latitude, data.longitude)) {
         res.writeHead(400);
         res.end(JSON.stringify({ ok: false, error: 'endpoint push https valido + latitude/longitude nei range richiesti' }));
         return;
       }
       const store = loadStore();
       const existing = store.subs.find((s) => s.endpoint === data.subscription.endpoint);
+      if (!existing && store.subs.length >= MAX_SUBSCRIPTIONS) {
+        res.writeHead(507);
+        res.end(JSON.stringify({ ok: false, error: 'Limite iscrizioni raggiunto' }));
+        return;
+      }
       const entry = {
         endpoint: data.subscription.endpoint,
         subscription: data.subscription,
@@ -757,6 +799,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && req.url === '/api/unsubscribe') {
+      if (subscribeRateLimited(req)) {
+        res.writeHead(429, { 'Retry-After': '60' });
+        res.end(JSON.stringify({ ok: false, error: 'Troppe richieste' }));
+        return;
+      }
       const data = await readJson(req);
       const store = loadStore();
       store.subs = store.subs.filter((s) => s.endpoint !== data.endpoint);
