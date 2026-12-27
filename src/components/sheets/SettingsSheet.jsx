@@ -171,7 +171,7 @@ export default function SettingsSheet({
         <button type="button" onClick={onOpenInfo} className="ds-row-btn">
           <span className="flex-1 min-w-0 text-left">
             <span className="block text-sm font-bold text-white">Come funziona il consenso</span>
-            <span className="block text-[11px] text-slate-400">Le {sourceCount || 50} fonti e la statistica</span>
+            <span className="block text-[11px] text-slate-400">{sourceCount ? `Le ${sourceCount} fonti e la statistica` : 'Le fonti e la statistica'}</span>
           </span>
           <span aria-hidden="true" className="text-slate-500">›</span>
         </button>

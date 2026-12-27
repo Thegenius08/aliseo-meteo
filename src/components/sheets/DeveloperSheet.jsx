@@ -557,7 +557,7 @@ export default function DeveloperSheet({ open, onClose, weatherData, location, s
           )}
         </Panel>
 
-          {/* Motore avanzato: ensemble ~50 fonti, pesi, eventi, contributo JEV */}
+          {/* Motore avanzato: ensemble multi-fonte, pesi, eventi, contributo JEV */}
           <Panel title="Motore avanzato (ensemble)">
             {advanced ? (
               <>

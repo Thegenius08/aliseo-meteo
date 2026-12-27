@@ -2,6 +2,7 @@ import React from 'react';
 import { MapPin } from 'lucide-react';
 import Sheet from '../Sheet';
 import SearchBar from '../SearchBar';
+import { isSameLocation } from '../../services/weatherApi';
 
 /**
  * Sheet di ricerca: città, GPS, zone recenti e preferiti.
@@ -47,7 +48,7 @@ export default function SearchSheet({
           ) : (
             <ul className="mt-3 space-y-2">
               {favorites.map((fav) => {
-                const selected = fav.id === location?.id;
+                const selected = isSameLocation(fav, location);
                 return (
                   <li
                     key={fav.id || `${fav.latitude}_${fav.longitude}`}
@@ -67,7 +68,7 @@ export default function SearchSheet({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onRemoveFavorite(fav.id)}
+                      onClick={() => onRemoveFavorite(fav)}
                       aria-label={`Rimuovi ${fav.name} dai preferiti`}
                       className="p-2 rounded-xl text-slate-400 hover:text-rose-300 hover:bg-white/10 transition min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
                     >
