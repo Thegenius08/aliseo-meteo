@@ -68,6 +68,7 @@ import {
   saveActiveLocation,
   getStoredFavorites,
   saveStoredFavorites,
+  isSameLocation,
   setAutoGpsEnabled,
   fetchCurrentGpsLocation,
   getLastGpsError
@@ -350,29 +351,26 @@ export default function App() {
 
 
   // Gestione Preferiti
-  const isCurrentFavorite = favorites.some(
-    f => f.id === location?.id || (Math.abs(f.latitude - (location?.latitude || 0)) < 0.01 && Math.abs(f.longitude - (location?.longitude || 0)) < 0.01)
-  );
+  const isCurrentFavorite = favorites.some((f) => isSameLocation(f, location));
 
   const handleToggleFavorite = () => {
-    let updated;
-    if (isCurrentFavorite) {
-      updated = favorites.filter(f => f.id !== location.id);
-    } else {
-      updated = [location, ...favorites];
-    }
+    const updated = isCurrentFavorite
+      ? favorites.filter((f) => !isSameLocation(f, location))
+      : [location, ...favorites];
     setFavorites(updated);
     saveStoredFavorites(updated);
   };
 
-  const handleRemoveFavorite = (id) => {
-    const updated = favorites.filter(f => f.id !== id);
+  const handleRemoveFavorite = (favOrId) => {
+    const updated = favOrId && typeof favOrId === 'object'
+      ? favorites.filter((f) => !isSameLocation(f, favOrId))
+      : favorites.filter((f) => f.id == null || f.id !== favOrId);
     setFavorites(updated);
     saveStoredFavorites(updated);
   };
 
   const handleAddFavorite = (loc) => {
-    if (!favorites.some(f => f.id === loc.id)) {
+    if (!favorites.some((f) => isSameLocation(f, loc))) {
       const updated = [loc, ...favorites];
       setFavorites(updated);
       saveStoredFavorites(updated);
@@ -462,10 +460,10 @@ export default function App() {
               </div>
               <div className="text-center space-y-1 px-4">
                 <h3 className="font-extrabold text-base sm:text-lg text-white">
-                  Consenso Statistico 50 Fonti in Corso...
+                  Consenso Statistico{sourceCount ? ` ${sourceCount} Fonti` : ' Multi-Fonte'} in Corso...
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Interrogazione di 3BMeteo, Aeronautica Militare, ItaliaMeteo 2km, ECMWF, ICON, GFS, Météo-France, UKMO, KNMI, JMA...
+                  Interrogazione dei modelli (ItaliaMeteo 2km, ECMWF, ICON, GFS, Météo-France, UKMO, KNMI, JMA...) e calcolo delle Stime Italia derivate
                 </p>
               </div>
             </div>
@@ -598,6 +596,7 @@ export default function App() {
                   locationName={location?.label || location?.name || ''}
                   nowTick={nowTick}
                   isDay={currentDisplay.isDay}
+                  sourceCount={sourceCount}
                 />
 
                 {/* 9. Prossimi 10 giorni */}
@@ -613,6 +612,7 @@ export default function App() {
                       <WeatherMap
                         location={location}
                         current={weatherData?.current}
+                        sourceCount={sourceCount}
                         unit={unit}
                         timezone={location?.timezone}
                         sunrise={sunrise}
