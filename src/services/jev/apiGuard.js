@@ -7,6 +7,12 @@
 // tetto reale e' limit x istanze attive; per un tetto duro serve uno store
 // condiviso o il limite di spesa lato provider), allowlist CORS e
 // validazione stretta di body/payload (solo i campi che l'app invia davvero).
+// createSharedRateLimiter usa lo stesso Redis REST (Upstash/Vercel KV) gia'
+// previsto per le metriche quando le env sono configurate: contatore unico
+// tra istanze serverless. Senza env (o se Redis non risponde) ripiega sul
+// limiter in-memory: mai illimitato, mai bloccante per un guasto Redis.
+
+import { createHash } from 'node:crypto';
 
 export const JEV_MAX_BODY_BYTES = 32 * 1024;
 export const JEV_MAX_PAYLOAD_BYTES = 16 * 1024;
@@ -124,9 +130,209 @@ function validateValue(value, depth, state) {
     const keys = Object.keys(value);
     state.keys += keys.length;
     if (state.keys > 200) return false;
-    return keys.every((k) => k.length <= 64 && validateValue(value[k], depth + 1, state));
+    return keys.every((k) => k.length <= 64
+      && k !== '__proto__' && k !== 'constructor' && k !== 'prototype'
+      && validateValue(value[k], depth + 1, state));
   }
   return false;
+}
+
+// --- Validazione semantica -------------------------------------------------
+// L'allowlist da sola non basta: un campo noto con tipo/range assurdi
+// (temp come oggetto, temperatura 9999) arrivava upstream e poteva anche
+// avvelenare la cache condivisa. Qui ogni campo noto ha tipo e range fisico
+// ragionevole, modellato sul payload reale del client (jevPayload.js /
+// jevCalibrationPayload.js: valori gia' arrotondati, null ammesso dove il
+// client lo produce). Campi assenti = ok (payload parziali di test/fallback),
+// campi presenti ma sbagliati = 400 prima di qualsiasi chiamata a pagamento.
+
+const isNumOrNull = (v, min, max) => v === null
+  || (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max);
+const isIntOrNull = (v, min, max) => v === null
+  || (Number.isInteger(v) && v >= min && v <= max);
+
+/** Oggetto con sole chiavi note, ognuna validata dal suo checker. */
+function checkObject(value, spec) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.entries(value).every(([k, v]) => Object.hasOwn(spec, k) && typeof spec[k] === 'function' && spec[k](v));
+}
+
+const tempC = (v) => isNumOrNull(v, -90, 65); // record terrestri con margine
+const spreadC = (v) => isNumOrNull(v, 0, 80);
+const pct = (v) => isNumOrNull(v, 0, 100);
+const ratio = (v) => isNumOrNull(v, 0, 1);
+
+function validateAnalyzePayload(p) {
+  if (!isIntOrNull(p.models, 0, 128)) return false;
+  if (p.temp !== undefined && !checkObject(p.temp, {
+    avg: tempC, min: tempC, max: tempC, spread: spreadC,
+  })) return false;
+  if (p.precipitation !== undefined && !checkObject(p.precipitation, {
+    probability_avg: pct,
+    probability_spread: pct,
+    amount_avg: (v) => isNumOrNull(v, 0, 500),
+    amount_max: (v) => isNumOrNull(v, 0, 1000),
+  })) return false;
+  if (p.wind !== undefined && !checkObject(p.wind, {
+    avg: (v) => isNumOrNull(v, 0, 400),
+    max: (v) => isNumOrNull(v, 0, 500),
+    gust_max: (v) => isNumOrNull(v, 0, 600),
+  })) return false;
+  if (p.thunderstorm_probability !== undefined && !pct(p.thunderstorm_probability)) return false;
+  if (p.snow_probability !== undefined && !pct(p.snow_probability)) return false;
+  if (p.official_warning !== undefined && typeof p.official_warning !== 'boolean') return false;
+  if (p.forecast_horizon_hours !== undefined
+    && !isIntOrNull(p.forecast_horizon_hours, 1, 24 * 16)) return false;
+  if (p.statistical_agreement !== undefined && !ratio(p.statistical_agreement)) return false;
+  if (p.outlier_count !== undefined && !isIntOrNull(p.outlier_count, 0, 128)) return false;
+  return true;
+}
+
+function validateCalibratePayload(p) {
+  if (p.location !== undefined && !checkObject(p.location, {
+    lat: (v) => isNumOrNull(v, -90, 90),
+    lon: (v) => isNumOrNull(v, -180, 180),
+  })) return false;
+  if (p.leadHours !== undefined && !isIntOrNull(p.leadHours, 0, 24 * 16)) return false;
+  if (!checkObject(p.ensemble, {
+    temperature: (v) => checkObject(v, {
+      p10: tempC, p50: tempC, p90: tempC, spread: spreadC,
+      // Il client puo' inviare l'intero oggetto statistica temperatura:
+      // accettiamo le chiavi extra note con gli stessi range.
+      mean: tempC, median: tempC, min: tempC, max: tempC, std: spreadC,
+      count: (n) => isIntOrNull(n, 0, 512),
+    }),
+    precipitationProbability: (v) => isNumOrNull(v, 0, 100),
+    precipitation: (v) => isNumOrNull(v, 0, 1000),
+    wind: (v) => isNumOrNull(v, 0, 500),
+    windGusts: (v) => isNumOrNull(v, 0, 600),
+  })) return false;
+  if (p.topSignals !== undefined) {
+    if (!Array.isArray(p.topSignals) || p.topSignals.length > 5) return false;
+    const okSignal = (s) => checkObject(s, {
+      type: (v) => typeof v === 'string' && v.length >= 1 && v.length <= 64,
+      signal: (v) => (typeof v === 'string' && v.length <= 64)
+        || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1000),
+    });
+    if (!p.topSignals.every(okSignal)) return false;
+  }
+  if (p.confidence !== undefined && !ratio(p.confidence)) return false;
+  if (p.observationBias !== undefined && !checkObject(p.observationBias, {
+    temperature: (v) => isNumOrNull(v, -30, 30),
+    precipitation: (v) => isNumOrNull(v, -500, 500),
+    wind: (v) => isNumOrNull(v, -200, 200),
+  })) return false;
+  return true;
+}
+
+/**
+ * JSON canonico stabile del payload per la chiave cache: chiavi ordinate,
+ * numeri normalizzati a 2 decimali (il client invia gia' temp a 0.1,
+ * precipitazioni a 0.01, probabilita' intere: utenti con gli stessi dati
+ * producono lo stesso hash e condividono la cache; payload diversi anche di
+ * poco producono chiavi diverse e non si avvelenano a vicenda).
+ */
+export function canonicalJevPayload(value) {
+  if (value === null || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return 'null';
+    const rounded = Math.round(value * 100) / 100;
+    return JSON.stringify(Object.is(rounded, -0) ? 0 : rounded);
+  }
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJevPayload).join(',')}]`;
+  if (typeof value === 'object') {
+    const entries = Object.keys(value).sort()
+      .filter((k) => value[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonicalJevPayload(value[k])}`);
+    return `{${entries.join(',')}}`;
+  }
+  return 'null';
+}
+
+/** SHA-256 (hex) del payload normalizzato: suffisso anti-poisoning della cache. */
+export function jevPayloadHash(payload) {
+  return createHash('sha256').update(canonicalJevPayload(payload), 'utf8').digest('hex');
+}
+
+// --- Rate limiter condiviso (Redis REST) -----------------------------------
+
+function redisRestConfig(env = {}) {
+  const clean = (v) => (typeof v === 'string' ? v.trim() : '');
+  const kvUrl = clean(env.KV_REST_API_URL);
+  const kvToken = clean(env.KV_REST_API_TOKEN);
+  if (kvUrl && kvToken) return { url: kvUrl.replace(/\/+$/, ''), token: kvToken };
+  const upUrl = clean(env.UPSTASH_REDIS_REST_URL);
+  const upToken = clean(env.UPSTASH_REDIS_REST_TOKEN);
+  if (upUrl && upToken) return { url: upUrl.replace(/\/+$/, ''), token: upToken };
+  return null;
+}
+
+// INCR + PEXPIRE atomici via Lua: la finestra parte dalla prima richiesta.
+const RATE_LIMIT_SCRIPT = `
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('PTTL', KEYS[1])
+if count == 1 or ttl < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return {count, ttl}`;
+
+/**
+ * Rate limiter a finestra fissa con contatore CONDIVISO tra istanze
+ * serverless quando Redis REST e' configurato (stesse env delle metriche:
+ * KV_REST_API_URL/TOKEN oppure UPSTASH_REDIS_REST_URL/TOKEN). Senza env, o
+ * se Redis non risponde entro timeoutMs, ripiega sul limiter in-memory
+ * locale: il tetto torna best-effort ma non sparisce mai.
+ * check() e' async; la chiave IP viene hashata (niente IP in chiaro in Redis).
+ */
+export function createSharedRateLimiter({
+  limit = 20,
+  windowMs = 60 * 1000,
+  namespace = 'jev',
+  env = (typeof process !== 'undefined' ? process.env : {}),
+  fetchImpl = (typeof fetch !== 'undefined' ? fetch : null),
+  now = () => Date.now(),
+  timeoutMs = 800,
+} = {}) {
+  const local = createRateLimiter({ limit, windowMs, now });
+  const redis = redisRestConfig(env);
+  return {
+    shared: Boolean(redis && fetchImpl),
+    async check(key) {
+      if (!redis || !fetchImpl) return local.check(key);
+      const bucket = Math.floor(now() / windowMs);
+      const idHash = createHash('sha256').update(String(key || 'unknown')).digest('hex').slice(0, 24);
+      const redisKey = `atmo:rl:${namespace}:${bucket}:${idHash}`;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = setTimeout(() => { try { controller?.abort(); } catch { /* */ } }, timeoutMs);
+      try {
+        const res = await fetchImpl(`${redis.url}/pipeline`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${redis.token}` },
+          body: JSON.stringify([['EVAL', RATE_LIMIT_SCRIPT, '1', redisKey, String(windowMs)]]),
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+        if (!res.ok) throw new Error(`redis HTTP ${res.status}`);
+        const body = await res.json();
+        const entry = Array.isArray(body) ? body[0] : body;
+        if (!entry || entry.error || !Array.isArray(entry.result)) throw new Error('redis bad response');
+        const [count, ttl] = entry.result.map(Number);
+        if (!Number.isFinite(count)) throw new Error('redis bad count');
+        const allowed = count <= limit;
+        return {
+          allowed,
+          remaining: Math.max(0, limit - count),
+          retryAfterMs: allowed ? 0 : Math.max(0, Number.isFinite(ttl) ? ttl : windowMs),
+        };
+      } catch {
+        // Redis irraggiungibile: limite locale best-effort, mai illimitato.
+        return local.check(key);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
 }
 
 /**
@@ -180,6 +386,12 @@ export function validateJevRequestBody(data, kind) {
     return { ok: false, status: 400, reason: 'invalid_request' };
   }
   if (kind === 'calibrate' && (!payload.ensemble || typeof payload.ensemble !== 'object')) {
+    return { ok: false, status: 400, reason: 'invalid_request' };
+  }
+  const semanticOk = kind === 'calibrate'
+    ? validateCalibratePayload(payload)
+    : validateAnalyzePayload(payload);
+  if (!semanticOk) {
     return { ok: false, status: 400, reason: 'invalid_request' };
   }
   if (!validateValue(payload, 0, { keys: 0 }) || !validateValue(meta, 0, { keys: 0 })) {

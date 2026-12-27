@@ -1,10 +1,10 @@
-// Aliseo Service Worker — v7
+// Aliseo Service Worker — v8
 // - app shell in precache, navigazioni network-first con fallback offline
 // - cache runtime same-origin con potatura (non cresce all'infinito)
 // - cleanup delle cache di versioni precedenti su activate
 // NOTA: attivo solo su HTTPS o localhost. Su HTTP da IP di rete il browser lo ignora.
 
-const CACHE_NAME = 'aliseo-v7';
+const CACHE_NAME = 'aliseo-v8';
 const RUNTIME_LIMIT = 80; // voci massime nella cache runtime
 const PRECACHE_URLS = [
   './',
@@ -83,6 +83,10 @@ self.addEventListener('fetch', (event) => {
 
   // Solo same-origin in cache runtime (niente API meteo di terze parti)
   if (url.origin !== self.location.origin) return;
+
+  // Mai in cache le risposte /api/*: status/metriche devono essere fresche
+  // e non restare sul dispositivo (potrebbero diventare sensibili).
+  if (url.pathname.includes('/api/')) return;
 
   event.respondWith(
     caches.match(event.request).then(

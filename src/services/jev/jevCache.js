@@ -2,7 +2,11 @@
 // localita' e sullo stesso forecast NON devono produrre una chiamata ciascuno.
 //
 // La chiave dipende da: coordinate arrotondate + timestamp del forecast (ora) +
-// tipo di analisi + versione del payload. TTL configurabile.
+// tipo di analisi + versione del payload + (lato server) hash del payload.
+// Senza l'hash, chi invia per primo un payload arbitrario per una localita'
+// farebbe servire la sua risposta agli altri utenti (cache poisoning):
+// il server passa payloadHash = SHA-256 del payload normalizzato (apiGuard).
+// TTL configurabile.
 
 import {
   JEV_DEFAULT_CACHE_TTL_MS,
@@ -17,6 +21,7 @@ export function buildJevCacheKey({
   forecastTime,
   analysisType = 'forecast',
   payloadVersion = JEV_PAYLOAD_VERSION,
+  payloadHash = '',
 } = {}) {
   const lat = Number.isFinite(Number(latitude)) ? Number(latitude).toFixed(2) : 'na';
   const lon = Number.isFinite(Number(longitude)) ? Number(longitude).toFixed(2) : 'na';
@@ -25,7 +30,10 @@ export function buildJevCacheKey({
     ? forecastTime.slice(0, 13)
     : 'na';
   const type = typeof analysisType === 'string' && analysisType ? analysisType : 'forecast';
-  return `jev:v${payloadVersion}:${type}:${lat}_${lon}:${time}`;
+  const hash = typeof payloadHash === 'string' && /^[a-f0-9]{16,64}$/.test(payloadHash)
+    ? `:${payloadHash.slice(0, 32)}`
+    : '';
+  return `jev:v${payloadVersion}:${type}:${lat}_${lon}:${time}${hash}`;
 }
 
 /**

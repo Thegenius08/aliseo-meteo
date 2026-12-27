@@ -60,16 +60,7 @@
     <!-- Nessun web font: usiamo il font di sistema (SF Pro su Apple, Segoe su
          Windows). Zero richieste esterne, zero flash, rendering immediato. -->
 
-    <script>
-      // Register Service Worker for PWA (scope relativo: ok su root e sottocartelle, solo HTTPS/localhost)
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: './' })
-            .then(reg => console.log('PWA Service Worker registrato con successo:', reg.scope))
-            .catch(err => console.log('Errore registrazione Service Worker:', err));
-        });
-      }
-    </script>
+    <script src="./register-sw.js"></script>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-sky-500 selection:text-white">
     <div id="root"></div>

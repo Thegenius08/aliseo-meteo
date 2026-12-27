@@ -16,20 +16,23 @@ import { createDeveloperAuth, verifyPassword } from '../developer/developerAuth.
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../developer/jevCost.js';
 import { deriveStatisticalDecision } from './jevFallback.js';
 import {
-  createRateLimiter,
+  createSharedRateLimiter,
+  jevPayloadHash,
   clientIpFromRequest,
   isAllowedApiOrigin,
   validateJevRequestBody,
   JEV_MAX_BODY_BYTES,
 } from './apiGuard.js';
 
-// Rate limit anti-abuso quota Jev (in-memory best-effort su serverless:
-// ogni istanza ha il suo contatore; il tetto duro resta il limite di spesa
-// lato provider). Valori larghi per l'uso normale dell'app (analyze a ogni
+// Rate limit anti-abuso quota Jev. Contatore CONDIVISO tra istanze
+// serverless via Redis REST quando le env KV/Upstash sono configurate
+// (stesse delle metriche); senza env ripiega in-memory best-effort
+// (tetto = limite x istanze) e il tetto duro resta il limite di spesa
+// lato provider. Valori larghi per l'uso normale dell'app (analyze a ogni
 // cambio localita', calibrate al massimo ogni ~10 min per area).
-const analyzeLimiter = createRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_ANALYZE || 20), windowMs: 60 * 1000 });
-const calibrateLimiter = createRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_CALIBRATE || 10), windowMs: 60 * 1000 });
-const jevGlobalLimiter = createRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_GLOBAL || 300), windowMs: 60 * 1000 });
+const analyzeLimiter = createSharedRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_ANALYZE || 20), windowMs: 60 * 1000, namespace: 'analyze' });
+const calibrateLimiter = createSharedRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_CALIBRATE || 10), windowMs: 60 * 1000, namespace: 'calibrate' });
+const jevGlobalLimiter = createSharedRateLimiter({ limit: Number(process.env.JEV_RATE_LIMIT_GLOBAL || 300), windowMs: 60 * 1000, namespace: 'global' });
 
 const jev = readJevEnv(process.env);
 const cacheTtlMs = Number(process.env.JEV_CACHE_TTL_MS || 12 * 60 * 1000);
@@ -105,10 +108,10 @@ async function readBody(req) {
   });
 }
 
-function checkJevRateLimit(req, res, limiter) {
+async function checkJevRateLimit(req, res, limiter) {
   const ip = clientIpFromRequest(req);
-  const perIp = limiter.check(ip);
-  const global = perIp.allowed ? jevGlobalLimiter.check('global') : perIp;
+  const perIp = await limiter.check(ip);
+  const global = perIp.allowed ? await jevGlobalLimiter.check('global') : perIp;
   if (perIp.allowed && global.allowed) return true;
   const retryAfterMs = Math.max(perIp.retryAfterMs, global.retryAfterMs);
   res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
@@ -221,14 +224,14 @@ export async function handleRequest(req, res) {
     }
 
     if (method === 'POST' && path === '/api/jev/analyze') {
-      if (!checkJevRateLimit(req, res, analyzeLimiter)) return;
+      if (!(await checkJevRateLimit(req, res, analyzeLimiter))) return;
       if (!jev.enabled) { await metrics.noteFallback({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
       if (!jev.apiKey) { await metrics.noteFallback({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
       const validation = validateJevRequestBody(data, 'analyze');
       if (!validation.ok) return send(res, validation.status, { ok: false, reason: validation.reason });
       const { payload, meta } = data;
-      const key = buildJevCacheKey(meta);
+      const key = buildJevCacheKey({ ...meta, payloadHash: jevPayloadHash(payload) });
       const cached = jevCache.get(key);
       // Cache HIT: nessuna richiesta API reale -> non incrementa "Richieste".
       if (cached) { await metrics.noteCacheHit(); metrics.log('Cache hit'); return send(res, 200, { ok: true, ...cached }); }
@@ -257,14 +260,14 @@ export async function handleRequest(req, res) {
     }
 
     if (method === 'POST' && path === '/api/jev/calibrate') {
-      if (!checkJevRateLimit(req, res, calibrateLimiter)) return;
+      if (!(await checkJevRateLimit(req, res, calibrateLimiter))) return;
       if (!jev.enabled) { await metrics.noteCalibrationFailure({ reason: 'disabled' }); return send(res, 503, { ok: false, reason: 'disabled' }); }
       if (!jev.apiKey) { await metrics.noteCalibrationFailure({ reason: 'missing_api_key' }); return send(res, 503, { ok: false, reason: 'missing_api_key' }); }
       const data = await readBody(req);
       const validation = validateJevRequestBody(data, 'calibrate');
       if (!validation.ok) return send(res, validation.status, { ok: false, reason: validation.reason });
       const { payload, meta } = data;
-      const key = buildJevCacheKey(meta);
+      const key = buildJevCacheKey({ ...meta, payloadHash: jevPayloadHash(payload) });
       const cached = jevCache.get(key);
       // Cache HIT: nessuna richiesta API reale -> solo hit/miss coerenti.
       if (cached) { await metrics.noteCacheHit(); return send(res, 200, { ok: true, ...cached }); }

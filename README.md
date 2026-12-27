@@ -575,8 +575,16 @@ push-server (Engine, Jev, statistiche, cache, costi, telemetria, log).
 - Le API Jev pubbliche (`/api/jev/analyze`, `/api/jev/calibrate`) hanno
   rate limit per IP, cap dimensione body/payload, validazione dei campi e
   CORS ristretto alle origini proprie: servono a contenere l'abuso della
-  quota Jev a pagamento. Il rate limit serverless è in-memory best-effort:
-  imposta anche un tetto/alert di spesa lato provider Jev.
+  quota Jev a pagamento. La cache Jev è chiave su hash SHA-256 del payload
+  normalizzato (niente cache poisoning tra utenti) e la validazione è
+  semantica (tipi/range fisici, chiavi `__proto__` rifiutate).
+- **Rate limit condiviso**: se su Vercel sono impostate le env Redis REST
+  (`KV_REST_API_URL` + `KV_REST_API_TOKEN`, oppure
+  `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` — stesse delle
+  metriche, Upstash free tier basta), il contatore è unico tra istanze
+  serverless. Senza env ripiega in-memory best-effort (tetto = limite ×
+  istanze). In ogni caso imposta anche un tetto/alert di spesa lato
+  provider Jev.
 
 ### Cosa mostra la dashboard
 

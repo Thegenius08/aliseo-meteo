@@ -29,7 +29,7 @@ import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js
 import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
 import { isAllowedOrigin, isValidLatLon, isValidPushEndpoint } from './originGuard.mjs';
-import { createRateLimiter, clientIpFromRequest, validateJevRequestBody } from '../src/services/jev/apiGuard.js';
+import { createRateLimiter, clientIpFromRequest, validateJevRequestBody, jevPayloadHash } from '../src/services/jev/apiGuard.js';
 
 // Rate limit anti-abuso quota Jev (stessi valori del backend Vercel).
 const analyzeLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 1000 });
@@ -269,7 +269,7 @@ async function handleJevAnalyze(req, res) {
   if (!validation.ok) return sendJson(res, validation.status, { ok: false, reason: validation.reason });
   const { payload, meta } = data;
 
-  const key = buildJevCacheKey(meta);
+  const key = buildJevCacheKey({ ...meta, payloadHash: jevPayloadHash(payload) });
   const cached = jevCache.get(key);
   if (cached) {
     await metrics.noteCacheHit();
@@ -324,7 +324,7 @@ async function handleJevCalibrate(req, res) {
   if (!validation.ok) return sendJson(res, validation.status, { ok: false, reason: validation.reason });
   const { payload, meta } = data;
 
-  const key = buildJevCacheKey(meta);
+  const key = buildJevCacheKey({ ...meta, payloadHash: jevPayloadHash(payload) });
   const cached = jevCache.get(key);
   if (cached) {
     await metrics.noteCacheHit();
