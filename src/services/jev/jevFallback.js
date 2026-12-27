@@ -30,10 +30,10 @@ function agreementFromScore(score) {
   return MODEL_AGREEMENT.VERY_LOW;
 }
 
-function riskFromAlerts(weatherData) {
+function riskFromAlerts(weatherData, options = {}) {
   let alerts = [];
   try {
-    alerts = deriveAlerts(weatherData) || [];
+    alerts = deriveAlerts(weatherData, 6, options) || [];
   } catch {
     alerts = [];
   }
@@ -72,8 +72,9 @@ function priorityFromRisk(risk) {
 /**
  * Decisione statistica di fallback (sempre disponibile, mai un crash).
  * @param {object|null} weatherData consenso multi-modello
+ * @param {{timezone?: string, now?: Date|string}} [options]
  */
-export function deriveStatisticalDecision(weatherData) {
+export function deriveStatisticalDecision(weatherData, options = {}) {
   const current = weatherData?.current || {};
   const score = current?.confidence?.score;
   const agreement = computeAgreement(current);
@@ -84,7 +85,7 @@ export function deriveStatisticalDecision(weatherData) {
     confidence = clamp01(agreement.agree / agreement.total);
   }
 
-  const risk = riskFromAlerts(weatherData);
+  const risk = riskFromAlerts(weatherData, options);
   const priority = priorityFromRisk(risk);
 
   return {

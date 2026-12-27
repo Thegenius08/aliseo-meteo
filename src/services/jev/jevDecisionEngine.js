@@ -119,7 +119,7 @@ function withTimeout(makePromise, ms) {
  * @returns {Promise<object>} decisione con campo `source`: 'jev' | 'statistics'
  */
 export async function analyzeForecastDecision(weatherData, options = {}) {
-  const stats = deriveStatisticalDecision(weatherData);
+  const stats = deriveStatisticalDecision(weatherData, { timezone: options.location?.timezone });
   const {
     enabled = true,
     fallbackEnabled = true,
@@ -147,13 +147,13 @@ export async function analyzeForecastDecision(weatherData, options = {}) {
   let meta;
   let key;
   try {
-    payload = buildJevPayload(weatherData, { horizonHours });
+    payload = buildJevPayload(weatherData, { horizonHours, timezone: location?.timezone });
     if (!isJevPayloadUsable(payload)) {
       throw new JevError('incomplete_data', 'Dati meteo incompleti');
     }
     meta = {
-      latitude: location?.latitude ?? null,
-      longitude: location?.longitude ?? null,
+      latitude: Number.isFinite(location?.latitude) ? Math.round(location.latitude*100)/100 : null,
+      longitude: Number.isFinite(location?.longitude) ? Math.round(location.longitude*100)/100 : null,
       forecastTime: weatherData?.hourly?.[0]?.time ?? null,
       analysisType,
       payloadVersion,

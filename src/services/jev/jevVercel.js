@@ -56,6 +56,9 @@ try {
 } catch { /* log best effort */ }
 const developerAuth = createDeveloperAuth({
   passwordHash: process.env.DEVELOPER_PASSWORD_HASH || '',
+  // Token HMAC stateless (validi cross-istanza): chiave derivata da hash +
+  // questo secret opzionale. Stesso valore su ogni istanza (env di progetto).
+  sessionSecret: process.env.DEVELOPER_SESSION_SECRET || '',
   sessionTtlMs: Number(process.env.DEVELOPER_SESSION_TTL_MS || 30 * 60 * 1000),
   maxAttempts: Number(process.env.DEVELOPER_MAX_ATTEMPTS || 5),
   globalMaxAttempts: Number(process.env.DEVELOPER_GLOBAL_MAX_ATTEMPTS || 50),

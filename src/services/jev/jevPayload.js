@@ -9,7 +9,7 @@
 
 import { mean, categorizePrecip } from '../statisticalEngine.js';
 import { countActiveSources } from '../sources.js';
-import { deriveAlerts } from '../weatherAlerts.js';
+import { deriveAlerts, currentHourIndex } from '../weatherAlerts.js';
 import { JEV_DEFAULT_HORIZON_HOURS } from '../../types/jev.js';
 
 function round1(n) {
@@ -33,13 +33,16 @@ function sumCategories(hourly, wanted) {
 /**
  * Trasforma il consenso multi-modello in un payload minimale per Jev.
  * @param {object} weatherData output di processMultiModelPayload
- * @param {{horizonHours?: number}} [options]
+ * @param {{horizonHours?: number, timezone?: string, now?: Date|string}} [options]
  */
 export function buildJevPayload(weatherData, options = {}) {
   const horizonHours = Math.max(1, Math.round(options.horizonHours ?? JEV_DEFAULT_HORIZON_HOURS));
   const hourly = Array.isArray(weatherData?.hourly) ? weatherData.hourly : [];
   const current = weatherData?.current || {};
-  const horizon = hourly.slice(0, horizonHours);
+  // Orizzonte ancorato all'ora corrente della localita', non a mezzanotte.
+  const timezone = options.timezone || weatherData?.timezone || weatherData?.location?.timezone || 'auto';
+  const nowIdx = currentHourIndex(hourly, timezone, options.now || new Date());
+  const horizon = hourly.slice(nowIdx, nowIdx + horizonHours);
 
   const temps = numbers(horizon.map((h) => h?.temperature));
   if (temps.length === 0 && Number.isFinite(current.temperature)) temps.push(current.temperature);
@@ -49,7 +52,7 @@ export function buildJevPayload(weatherData, options = {}) {
   const winds = numbers(horizon.map((h) => h?.windSpeed));
   if (winds.length === 0 && Number.isFinite(current.windSpeed)) winds.push(current.windSpeed);
 
-  const alerts = safeAlerts(weatherData);
+  const alerts = safeAlerts(weatherData, { timezone, now: options.now });
   const agreementScore = current?.confidence?.score;
 
   return {
@@ -87,9 +90,9 @@ function maxGust(current, winds) {
   return Math.max(gust ?? 0, windMax ?? 0);
 }
 
-function safeAlerts(weatherData) {
+function safeAlerts(weatherData, options = {}) {
   try {
-    return deriveAlerts(weatherData) || [];
+    return deriveAlerts(weatherData, 6, options) || [];
   } catch {
     return [];
   }
