@@ -193,6 +193,23 @@ describe('analyzeForecastDecision — feature flag e dati', () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  it('fallback disabilitato + Jev disabilitato -> nessuna decisione', async () => {
+    const transport = vi.fn(async () => validRaw());
+    const result = await analyzeForecastDecision(
+      makeWeatherData(), deps({ transport, enabled: false, fallbackEnabled: false })
+    );
+    expect(result).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('fallback disabilitato + errore Jev -> nessuna decisione statistica', async () => {
+    const transport = vi.fn(async () => { throw new Error('offline'); });
+    const result = await analyzeForecastDecision(
+      makeWeatherData(), deps({ transport, fallbackEnabled: false })
+    );
+    expect(result).toBeNull();
+  });
+
   it('dati meteo incompleti -> statistiche, nessuna chiamata a Jev', async () => {
     const transport = vi.fn(async () => validRaw());
     const incomplete = { current: { models: {} }, hourly: [], daily: [] };

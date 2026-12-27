@@ -122,6 +122,7 @@ export async function analyzeForecastDecision(weatherData, options = {}) {
   const stats = deriveStatisticalDecision(weatherData);
   const {
     enabled = true,
+    fallbackEnabled = true,
     location = null,
     transport = serverJevTransport,
     cache = jevCache,
@@ -136,9 +137,10 @@ export async function analyzeForecastDecision(weatherData, options = {}) {
     notifyThreshold,
   } = options;
 
+  const fallback = (reason) => (fallbackEnabled ? { ...stats, reason } : null);
   if (!enabled) {
     logger({ event: 'jev_disabled' });
-    return { ...stats, reason: 'disabled' };
+    return fallback('disabled');
   }
 
   let payload;
@@ -159,7 +161,7 @@ export async function analyzeForecastDecision(weatherData, options = {}) {
     key = buildJevCacheKey(meta);
   } catch (err) {
     logger({ event: 'jev_skip', code: err?.code || 'invalid_payload' });
-    return { ...stats, reason: err?.code || 'invalid_payload' };
+    return fallback(err?.code || 'invalid_payload');
   }
 
   const cached = cache.get(key);
@@ -171,7 +173,7 @@ export async function analyzeForecastDecision(weatherData, options = {}) {
 
   if (!breaker.canAttempt()) {
     logger({ event: 'jev_circuit_open' });
-    return { ...stats, reason: 'circuit_open' };
+    return fallback('circuit_open');
   }
 
   const started = now();
@@ -203,6 +205,6 @@ export async function analyzeForecastDecision(weatherData, options = {}) {
       code: err?.code || 'error',
       latencyMs: now() - started,
     });
-    return { ...stats, reason: err?.code || 'jev_error' };
+    return fallback(err?.code || 'jev_error');
   }
 }

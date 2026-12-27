@@ -85,8 +85,8 @@ function localOriginsAllowed(host, env) {
  * true se l'Origin puo' chiamare le API da browser.
  * Origin assente = same-origin o client non-browser: consentita
  * (la protezione economica e' il rate limit, non il CORS).
- * capacitor:/ionic: sempre consentite: un sito web normale non puo' inviare
- * quell'Origin (lo imposta solo la WebView nativa dell'app iOS).
+ * capacitor:/ionic: consentite solo con host localhost (origin reale della
+ * WebView nativa): un sito web normale non puo' inviare quell'Origin.
  */
 export function isAllowedApiOrigin(origin, host, env = (typeof process !== 'undefined' ? process.env : {})) {
   if (!origin) return true;
@@ -96,7 +96,7 @@ export function isAllowedApiOrigin(origin, host, env = (typeof process !== 'unde
   } catch {
     return false;
   }
-  if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return true;
+  if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return url.hostname === 'localhost';
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
   if (isLocalHostname(url.hostname)) return localOriginsAllowed(host, env);
   if (KNOWN_ORIGINS.has(url.origin)) return true;
