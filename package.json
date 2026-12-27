@@ -30,7 +30,7 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.5.0",
+    "@capacitor/cli": "^8.7.2",
     "@capacitor/core": "^8.5.0",
     "@capacitor/ios": "^8.5.0",
     "@playwright/test": "^1.63.0",
