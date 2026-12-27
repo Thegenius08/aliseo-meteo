@@ -128,8 +128,8 @@ export async function calibrateWithJev(input = {}, options = {}) {
 
   const payload = buildCalibrationPayload({ location, leadHours: horizonHours, ensemble, topSignals, confidence, observationBias });
   const meta = {
-    latitude: location?.latitude ?? null,
-    longitude: location?.longitude ?? null,
+    latitude: Number.isFinite(location?.latitude) ? Math.round(location.latitude*100)/100 : null,
+    longitude: Number.isFinite(location?.longitude) ? Math.round(location.longitude*100)/100 : null,
     forecastTime: input.forecastTime ?? null,
     analysisType: 'calibration',
     payloadVersion: 1,
