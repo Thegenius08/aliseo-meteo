@@ -254,7 +254,7 @@ export async function runAdvancedEnsemble(input = {}) {
       windGusts: ensembleAt0.windGusts?.median ?? null,
       snowfall: ensembleAt0.snowfall?.median ?? null,
       visibility: ensembleAt0.visibility?.median ?? null,
-      weatherCode: weightedMode(pointsFromSources(seriesSources, VARIABLES.WEATHER_CODE, 0, weightsAt(0, VARIABLES.WEATHER_CODE))),
+      weatherCode: weightedMode(pointsFromSources(seriesSources, VARIABLES.WEATHER_CODE, nowIndex, weightsAt(nowIndex, VARIABLES.WEATHER_CODE))),
     },
   });
   const stability = regimeStability(regime);
@@ -285,7 +285,7 @@ export async function runAdvancedEnsemble(input = {}) {
   const simpleStable = regime === 'CLEAR_STABLE' && (currentState.dryScore ?? 0) >= 0.75;
   const hasAnomaly = (outlierDiag[VARIABLES.TEMPERATURE]?.outliers?.length || 0) > 0;
   const divergence = temp0?.spread ?? 0;
-  const jevWanted = flags.ENABLE_JEV_MICRO_CALIBRATION !== false && !simpleStable;
+  const jevWanted = flags.ENABLE_JEV !== false && flags.ENABLE_JEV_MICRO_CALIBRATION !== false && !simpleStable;
 
   const precipProb0 = series[VARIABLES.PRECIPITATION_PROBABILITY]?.[nowIndex]?.median
     ?? series[VARIABLES.PRECIPITATION_PROBABILITY]?.[nowIndex]?.mean ?? null;
@@ -299,7 +299,7 @@ export async function runAdvancedEnsemble(input = {}) {
     });
   }
   const jev = await calibrateWithJev(
-    { forecastTime: times[0] || null },
+    { forecastTime: times[nowIndex] || null },
     {
       enabled: jevWanted,
       transport: jevTransport,
@@ -316,9 +316,9 @@ export async function runAdvancedEnsemble(input = {}) {
       ensemble: {
         temperature: temp0,
         precipitationProbability: precipProb0,
-        precipitation: series[VARIABLES.PRECIPITATION]?.[0]?.median ?? null,
-        wind: series[VARIABLES.WIND_SPEED]?.[0]?.median ?? null,
-        windGusts: series[VARIABLES.WIND_GUSTS]?.[0]?.median ?? null,
+        precipitation: series[VARIABLES.PRECIPITATION]?.[nowIndex]?.median ?? null,
+        wind: series[VARIABLES.WIND_SPEED]?.[nowIndex]?.median ?? null,
+        windGusts: series[VARIABLES.WIND_GUSTS]?.[nowIndex]?.median ?? null,
       },
       topSignals,
     }

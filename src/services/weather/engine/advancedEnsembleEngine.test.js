@@ -64,6 +64,39 @@ describe('runAdvancedEnsemble', () => {
     expect(layer.finalForecast).toBeCloseTo(layer.biasCorrected + layer.jevCorrection, 3);
   });
 
+  it('payload Jev allineato all ora corrente (nowIndex), non a indice 0', async () => {
+    // Pioggia solo alle ore 6-10; "adesso" = ora 8. A indice 0 precip = 0.
+    const { sources, times } = qcSources(buildRaw(MODELS, { hours: 24, rain: true }));
+    let sentPayload = null;
+    const transport = vi.fn(async (payload) => { sentPayload = payload; return validCalibration(); });
+    await runAdvancedEnsemble({
+      sources, times, location: { ...MILAN, timezone: 'UTC' }, horizonHours: 24,
+      flags: {},
+      jevTransport: transport,
+      jevCache: createJevCache(),
+      jevBreaker: createJevCircuitBreaker({ failureThreshold: 99 }),
+      requestTime: '2026-01-01T08:00:00Z',
+      now: () => 1000,
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(sentPayload.ensemble.precipitation).toBeGreaterThan(0);
+  });
+
+  it('ENABLE_JEV=false disabilita anche la micro-calibrazione', async () => {
+    const { sources, times } = qcSources(buildRaw(MODELS, { hours: 24, rain: true }));
+    const transport = vi.fn(async () => validCalibration());
+    const result = await runAdvancedEnsemble({
+      sources, times, location: MILAN, horizonHours: 24,
+      flags: { ENABLE_JEV: false },
+      jevTransport: transport,
+      jevCache: createJevCache(),
+      jevBreaker: createJevCircuitBreaker({ failureThreshold: 99 }),
+      now: () => 1000,
+    });
+    expect(transport).not.toHaveBeenCalled();
+    expect(result.diagnostics.jev.applied).toBe(false);
+  });
+
   it('degrada senza Jev e senza crash', async () => {
     const { sources, times } = qcSources(buildRaw(MODELS, { hours: 12 }));
     const failing = vi.fn(async () => { throw new Error('offline'); });
