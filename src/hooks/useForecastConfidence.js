@@ -17,7 +17,7 @@ import { deriveStatisticalDecision } from '../services/jev/jevFallback.js';
  */
 export default function useForecastConfidence(weatherData, location, options = {}) {
   const [decision, setDecision] = useState(() =>
-    weatherData ? deriveStatisticalDecision(weatherData) : null
+    weatherData && options.fallbackEnabled !== false ? deriveStatisticalDecision(weatherData) : null
   );
   const [pending, setPending] = useState(false);
   const optionsRef = useRef(options);
@@ -31,9 +31,10 @@ export default function useForecastConfidence(weatherData, location, options = {
     }
     let alive = true;
 
-    // 1. Statistiche immediatamente disponibili.
-    setDecision(deriveStatisticalDecision(weatherData));
-    setPending(true);
+    // 1. Statistiche immediatamente disponibili (se il fallback e' abilitato).
+    const fallbackEnabled = optionsRef.current.fallbackEnabled !== false;
+    setDecision(fallbackEnabled ? deriveStatisticalDecision(weatherData) : null);
+    setPending(optionsRef.current.enabled !== false);
 
     // 2. Jev in background, senza bloccare la pagina.
     analyzeForecastDecision(weatherData, { ...optionsRef.current, location })
