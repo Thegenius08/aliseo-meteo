@@ -31,15 +31,17 @@ sperimentale. Nessun account, nessun tracciamento, nessuna pubblicità.
 
 ## ✨ Funzionalità
 
-- **Consenso multi-fonte trasparente** — registry di **50 fonti**: 38 modelli
-  NWP reali (ECMWF IFS/AIFS, DWD ICON, NOAA GFS/HRRR/NBM, Météo-France,
-  UKMO, ItaliaMeteo ARPAE ICON 2I, MeteoSwiss, KNMI, DMI, MET Norway, JMA e
-  altri, via [Open-Meteo](https://open-meteo.com/)), 2 sintesi italiane
-  derivate (3B Meteo, Aeronautica Militare) e 10 fonti non-modello (nowcast
+- **Consenso multi-fonte trasparente** — registry di **50 voci configurate**:
+  38 modelli NWP reali (ECMWF IFS/AIFS, DWD ICON, NOAA GFS/HRRR/NBM,
+  Météo-France, UKMO, ItaliaMeteo ARPAE ICON 2I, MeteoSwiss, KNMI, DMI,
+  MET Norway, JMA e altri, via [Open-Meteo](https://open-meteo.com/)), 2
+  **Stime Italia derivate** (miscele calcolate in app da modelli già presenti
+  nel consenso, non enti esterni interrogati) e 10 fonti non-modello (nowcast
   15 minuti, osservazioni, radar, qualità dell'aria CAMS, rianalisi ERA5…).
-  L'interfaccia mostra quanti modelli concordano e con quale dispersione:
-  niente conteggi gonfiati, ogni fonte è tracciata da "configurata" a
-  "effettivamente usata".
+  Non tutte sono interrogate o usate a ogni richiesta: l'interfaccia mostra il
+  conteggio reale delle fonti attive per quella previsione e quanti modelli
+  concordano, con quale dispersione. Niente conteggi gonfiati: ogni fonte è
+  tracciata da "configurata" a "effettivamente usata".
 - **Pesatura intelligente** — i pesi dipendono da posizione (le fonti del tuo
   territorio pesano di più), variabile (temperatura, pioggia, vento, CAPE,
   neve…), orizzonte temporale, risoluzione e prior di affidabilità per fonte (la skill storica misurata è predisposta ma non ancora collegata al runtime).
@@ -108,8 +110,9 @@ sono livelli opzionali descritti sotto.
 | `npm run replit` | Avvio su Replit (host `0.0.0.0`, porta 8080) |
 
 La CI su GitHub Actions esegue, a ogni push su `main` e a ogni pull request:
-`npm ci`, lint, **586 test Vitest in 77 file**, i 4 test del guard del
-push-server (`node --test push-server/originGuard.test.mjs`), il controllo di
+`npm ci`, lint, **616 test Vitest in 80 file**, i test del push-server
+(`node --test push-server/originGuard.test.mjs push-server/subscriptionStore.test.mjs`),
+il controllo di
 sintassi del push-server e la build.
 
 ## 🧠 Come funziona il motore
@@ -177,7 +180,11 @@ Mai valori reali nel repository.
 | `JEV_RATE_LIMIT_ANALYZE` / `_CALIBRATE` / `_GLOBAL` | Rate limit per IP/globale delle API Jev (default 20 / 10 / 300 al minuto) |
 | `DEVELOPER_PASSWORD_HASH` | Hash scrypt della password Developer Mode. **Vuoto = Developer Mode chiusa** (fail-closed, `503`) |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` oppure `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | Redis REST (Upstash/Vercel KV) per rate limit Jev condiviso tra istanze serverless e metriche Developer |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_CONTACT` | Chiavi Web Push del push-server (generate con `npm run gen-vapid`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_CONTACT` | Chiavi Web Push del push-server (generate con `npm run gen-vapid`); la pubblica la serve `GET /api/vapid-public-key`, non va nel frontend |
+| `DEVELOPER_SESSION_SECRET` | Segreto dedicato (consigliato su Vercel) per firmare i token Developer HMAC stateless, validi tra istanze serverless diverse; senza, la chiave deriva dall'hash password |
+| `PUSH_REGISTRATION_TOKEN` (+ `VITE_PUSH_REGISTRATION_TOKEN` nel client) | Token opzionale richiesto da `/api/subscribe` e `/api/unsubscribe` (header `X-Push-Registration-Token`); vuoto = default locale senza token |
+| `TRUST_PROXY` | `1` solo dietro un proprio reverse proxy che sovrascrive `X-Real-IP`/`X-Forwarded-For`; default: IP dal socket, header ignorati |
+| `PUSH_MAX_SUBSCRIPTIONS` / `PUSH_SUBSCRIPTION_MAX_AGE_DAYS` / `PUSH_MAX_SEND_FAILURES` | Tetto iscrizioni push (default 1000) e potatura per età (180 giorni) / fallimenti consecutivi (10; 404/410 subito) |
 | `PORT` / `HOST` / `POLL_MINUTES` | Push-server locale (default `127.0.0.1:4174`, ricontrollo ogni 30 minuti) |
 
 Senza le variabili Redis il rate limit Jev resta in-memory per istanza
@@ -217,7 +224,12 @@ del fallback.
 La protezione è **fail-closed**: senza `DEVELOPER_PASSWORD_HASH` gli endpoint
 `/api/developer/*` rispondono `503 not_configured` — mai accesso libero.
 Con l'hash impostato richiedono login, la password è verificata solo lato
-backend e la sessione dura 30 minuti (con blocco anti brute-force). Per
+backend e la sessione dura 30 minuti (con blocco anti brute-force per-IP e
+globale). Il token di sessione è firmato HMAC ed è stateless: vale anche se
+login e richieste cadono su istanze serverless diverse (chiave derivata
+dall'hash e, se impostato, da `DEVELOPER_SESSION_SECRET`, consigliato su
+Vercel). Il logout revoca il token sull'istanza che lo riceve; sulle altre
+resta valido fino alla scadenza breve. Per
 generare l'hash senza esporre la password:
 
 ```bash
@@ -240,15 +252,21 @@ per le zone iscritte.
 cd push-server
 npm ci
 npm run gen-vapid   # genera la TUA coppia di chiavi VAPID
-# copia .env.example in .env e inserisci le chiavi (la pubblica va anche
-# in src/services/pushClient.js)
+# copia .env.example in .env e inserisci le chiavi: la pubblica la serve il
+# server (GET /api/vapid-public-key), il frontend la chiede lì e rileva da
+# solo un'eventuale rotazione della coppia (vecchia iscrizione cancellata)
 npm start           # http://127.0.0.1:4174
 ```
 
 Requisiti: sito su **HTTPS** (o localhost) e, su iPhone, app installata dalla
 schermata Home con iOS 16.4+. Senza server attivo restano banner in-app e
-notifiche ad app aperta. Il server ascolta su `127.0.0.1` di default:
-imposta `HOST=0.0.0.0` solo se deve raggiungere telefoni fuori casa.
+notifiche ad app aperta. Sul deploy Vercel, senza un URL push-server HTTPS
+configurato nell'app, il push è dichiarato non disponibile (le funzioni
+Vercel servono Jev/Developer, non il push persistente). Il server ascolta su
+`127.0.0.1` di default: imposta `HOST=0.0.0.0` solo se deve raggiungere
+telefoni fuori casa, e in quel caso valuta `PUSH_REGISTRATION_TOKEN`.
+Gli endpoint di iscrizione accettano solo i push service reali dei browser
+(FCM, Apple, Mozilla autopush, Windows WNS): niente endpoint arbitrari.
 
 ## 🪟 Launcher Windows (ATMO.exe)
 
@@ -272,13 +290,18 @@ dipendenza). Compilazione su Windows, icona inclusa:
   /r:System.dll /win32icon:ATMO.ico Launcher.cs
 ```
 
-L'icona si rigenera con `npm run icon:exe`. Il binario compilato verrà
-distribuito tramite le
+L'icona si rigenera con `npm run icon:exe`. Il binario compilato si scarica
+dalle
 [GitHub Releases](https://github.com/Thegenius08/meteo-consensus-app/releases)
-del repository, con checksum SHA-256 pubblicato accanto al file per
-verificarne l'integrità; in alternativa puoi sempre compilarlo da sorgente
-con il comando qui sopra e metterlo nella radice del progetto, accanto a
-`dist/` e `push-server/`.
+del repository: a ogni tag `v*` il workflow
+[`.github/workflows/release.yml`](.github/workflows/release.yml) compila
+`Launcher.cs` su runner Windows e pubblica `ATMO.exe` con il checksum
+`ATMO.exe.sha256` accanto. Verifica l'integrità in PowerShell con
+`(Get-FileHash ATMO.exe -Algorithm SHA256).Hash` (deve coincidere col file
+`.sha256`), poi metti `ATMO.exe` nella radice del progetto, accanto a
+`dist/` e `push-server/`. In alternativa puoi sempre compilarlo da sorgente
+con il comando qui sopra. Il binario non va committato nel repository
+(`*.exe` è in `.gitignore`): la Release è l'unico canale di distribuzione.
 
 ## 📱 iPhone e iOS
 
@@ -306,8 +329,11 @@ con il comando qui sopra e metterlo nella radice del progetto, accanto a
   [`vercel.json`](vercel.json); push-server locale su `127.0.0.1` di default.
 - Nessun account, analytics o pubblicità. La posizione resta nel browser e
   viene trasmessa solo ai fornitori necessari (Open-Meteo per le previsioni,
-  BigDataCloud per il nome della località dal GPS). Dettagli nel pannello
-  "Privacy e dati" nel footer dell'app.
+  BigDataCloud per il nome della località dal GPS, tile OpenFreeMap/RainViewer
+  per mappa e radar) e al backend dell'app per l'analisi Jev: a TypeSafe AI
+  arrivano dati meteo aggregati e, nella micro-calibrazione, la posizione
+  arrotondata a circa 1 km. Dettagli nel pannello "Privacy e dati" nel
+  footer dell'app.
 - Per segnalare una vulnerabilità vedi [`SECURITY.md`](SECURITY.md).
 
 ## 🙏 Crediti e fonti dati

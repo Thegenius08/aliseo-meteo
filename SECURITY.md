@@ -44,20 +44,35 @@ pubblici i dettagli (divulgazione coordinata).
   configura le variabili Redis REST (`KV_REST_API_*` oppure
   `UPSTASH_REDIS_REST_*`) e un tetto/alert di spesa lato provider Jev.
 - Il push-server ascolta su `127.0.0.1` di default: esponilo sulla rete
-  (`HOST=0.0.0.0`) solo se necessario e dietro HTTPS.
+  (`HOST=0.0.0.0`) solo se necessario e dietro HTTPS. Rate limit e lockout
+  usano l'IP del socket: `X-Real-IP`/`X-Forwarded-For` vengono letti solo
+  con `TRUST_PROXY=1`, da impostare unicamente dietro un proprio reverse
+  proxy che sovrascrive quegli header.
+- I token di sessione Developer sono firmati HMAC (stateless, validi tra
+  istanze serverless): imposta `DEVELOPER_SESSION_SECRET` (lungo e casuale)
+  oltre all'hash, specie su Vercel. Cambiare secret o password invalida le
+  sessioni; il logout revoca sull'istanza che lo riceve, sulle altre il
+  token scade comunque entro il TTL (default 30 minuti).
 - Se sospetti che una chiave sia stata esposta, **ruotala subito** lato
   provider e aggiorna le variabili d'ambiente.
 
 ## Limiti residui noti (push-server)
 
-- `/api/subscribe` e `/api/unsubscribe` sono senza autenticazione per design:
-  il client si registra con la propria subscription Web Push (endpoint +
-  chiavi per-dispositivo). Protezioni presenti: CORS ristretto a origini
-  locali/LAN e WebView Capacitor (`capacitor://localhost`), validazione
-  endpoint HTTPS pubblico (anti-SSRF), chiavi subscription e coordinate,
-  rate limit per IP (30/min), tetto di 1000 iscrizioni e scrittura atomica
-  dello store. Chi conosce l'endpoint esatto di una subscription puo'
-  disiscriverla: tratta gli endpoint come segreti per-dispositivo.
+- `/api/subscribe` e `/api/unsubscribe` sono senza autenticazione per design
+  (default locale): il client si registra con la propria subscription Web
+  Push (endpoint + chiavi per-dispositivo). Se il server è esposto oltre la
+  LAN, imposta `PUSH_REGISTRATION_TOKEN` (il client lo passa da
+  `VITE_PUSH_REGISTRATION_TOKEN`; essendo nel bundle è un cancello
+  anti-flood, non un segreto forte con frontend pubblico). Protezioni
+  presenti: CORS ristretto a origini locali/LAN e WebView Capacitor
+  (`capacitor://localhost`), allowlist degli host push reali (FCM, Apple,
+  Mozilla autopush, Windows WNS; niente endpoint arbitrari/SSRF), validazione
+  chiavi subscription e coordinate, rate limit per IP dal socket (30/min),
+  tetto iscrizioni (default 1000) con potatura per età/fallimenti e
+  scritture serializzate con delta del poll (niente iscrizioni perse o
+  resuscitate). Chi conosce l'endpoint esatto di una subscription puo'
+  disiscriverla se non è impostato il token: tratta gli endpoint come
+  segreti per-dispositivo.
 - Il CORS non e' autenticazione: un client non-browser sulla stessa rete
   puo' chiamare il push-server. Per questo va tenuto su `127.0.0.1` o LAN
   fidata, mai esposto direttamente su Internet.
