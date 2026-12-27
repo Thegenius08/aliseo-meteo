@@ -51,6 +51,106 @@ describe('createDeveloperAuth', () => {
     expect(after.ok).toBe(true);
   });
 
+  it('lockout per-IP: un IP bloccato non blocca gli altri IP', async () => {
+    let now = 0;
+    const auth = createDeveloperAuth({
+      passwordHash: 'hash',
+      verify: async (password) => password === 'giusta',
+      maxAttempts: 5,
+      lockoutMs: 1000,
+      now: () => now,
+    });
+    for (let i = 0; i < 5; i++) await auth.login('sbagliata', '203.0.113.1');
+    const attacker = await auth.login('giusta', '203.0.113.1');
+    expect(attacker.ok).toBe(false);
+    expect(attacker.reason).toBe('locked');
+    expect(attacker.retryAfterMs).toBeGreaterThan(0);
+    // Il proprietario da un altro IP entra subito: niente DoS sul login.
+    const owner = await auth.login('giusta', '198.51.100.7');
+    expect(owner.ok).toBe(true);
+    // Dopo la finestra anche l'IP bloccato riparte.
+    now = 1001;
+    expect((await auth.login('giusta', '203.0.113.1')).ok).toBe(true);
+  });
+
+  it('i fallimenti di un IP non si sommano a quelli di un altro', async () => {
+    const auth = createDeveloperAuth({
+      passwordHash: 'hash',
+      verify: async (password) => password === 'giusta',
+      maxAttempts: 5,
+      lockoutMs: 60000,
+      now: () => 0,
+    });
+    for (let i = 0; i < 4; i++) await auth.login('sbagliata', '203.0.113.1');
+    for (let i = 0; i < 4; i++) await auth.login('sbagliata', '203.0.113.2');
+    expect((await auth.login('giusta', '203.0.113.1')).ok).toBe(true);
+    expect((await auth.login('giusta', '203.0.113.2')).ok).toBe(true);
+  });
+
+  it('tetto globale alto: attacco distribuito da molti IP blocca tutti', async () => {
+    const auth = createDeveloperAuth({
+      passwordHash: 'hash',
+      verify: async (password) => password === 'giusta',
+      maxAttempts: 5,
+      globalMaxAttempts: 10,
+      lockoutMs: 60000,
+      now: () => 0,
+    });
+    // 10 fallimenti da 10 IP diversi: nessun IP raggiunge il suo limite.
+    for (let i = 0; i < 10; i++) await auth.login('sbagliata', `203.0.113.${i}`);
+    const owner = await auth.login('giusta', '198.51.100.7');
+    expect(owner.ok).toBe(false);
+    expect(owner.reason).toBe('locked');
+    expect(auth.snapshot().globalLocked).toBe(true);
+  });
+
+  it('i contatori decadono: fallimenti vecchi non si sommano', async () => {
+    let now = 0;
+    const auth = createDeveloperAuth({
+      passwordHash: 'hash',
+      verify: async (password) => password === 'giusta',
+      maxAttempts: 5,
+      lockoutMs: 1000,
+      now: () => now,
+    });
+    for (let i = 0; i < 4; i++) await auth.login('sbagliata', '203.0.113.1');
+    now = 5000; // oltre la finestra: il contatore riparte
+    for (let i = 0; i < 4; i++) await auth.login('sbagliata', '203.0.113.1');
+    expect((await auth.login('giusta', '203.0.113.1')).ok).toBe(true);
+  });
+
+  it('snapshot: conteggi per-IP senza esporre gli IP', async () => {
+    const auth = createDeveloperAuth({
+      passwordHash: 'hash',
+      verify: async () => false,
+      maxAttempts: 2,
+      lockoutMs: 60000,
+      now: () => 0,
+    });
+    await auth.login('sbagliata', '203.0.113.1');
+    await auth.login('sbagliata', '203.0.113.1');
+    const snap = auth.snapshot();
+    expect(snap.locked).toBe(true);
+    expect(snap.globalLocked).toBe(false);
+    expect(snap.lockedIps).toBe(1);
+    expect(snap.trackedIps).toBe(1);
+    expect(JSON.stringify(snap)).not.toContain('203.0.113.1');
+  });
+
+  it('limiti malformati (NaN da env) ricadono sui default, mai illimitati', async () => {
+    const auth = createDeveloperAuth({
+      passwordHash: 'hash',
+      verify: async (password) => password === 'giusta',
+      maxAttempts: Number.NaN,
+      globalMaxAttempts: Number.NaN,
+      lockoutMs: Number.NaN,
+      now: () => 0,
+    });
+    for (let i = 0; i < 5; i++) await auth.login('sbagliata', '203.0.113.1');
+    expect((await auth.login('giusta', '203.0.113.1')).reason).toBe('locked');
+    expect((await auth.login('giusta', '198.51.100.7')).ok).toBe(true);
+  });
+
   it('la sessione scade dopo il TTL', async () => {
     let now = 0;
     const auth = createDeveloperAuth({

@@ -4,14 +4,22 @@
 // - Formati supportati: bcrypt ($2a$/$2b$/$2y$, via bcryptjs), argon2 ($argon2...,
 //   se il pacchetto argon2 e' installato) e scrypt (built-in di Node, zero dipendenze).
 // - Sessioni con scadenza (default 30 min); il token non e' mai persistito.
-// - Anti brute-force: max tentativi consecutivi + blocco temporaneo.
+// - Anti brute-force: blocco temporaneo PER IP dopo maxAttempts fallimenti
+//   (un terzo non puo' bloccare il proprietario sbagliando password dal suo
+//   IP), piu' un tetto globale molto piu' alto contro attacchi distribuiti
+//   da molti IP. I contatori decadono se non ci sono fallimenti recenti.
 //
 // `now` e `verify` sono iniettabili per i test.
 
 import crypto from 'node:crypto';
 
 export const DEVELOPER_DEFAULT_SESSION_TTL_MS = 30 * 60 * 1000;
+// Tentativi falliti per singolo IP prima del blocco di quell'IP.
 export const DEVELOPER_DEFAULT_MAX_ATTEMPTS = 5;
+// Tetto globale (tutti gli IP): alto di proposito, serve solo contro il
+// brute-force distribuito; alzarlo troppo lo renderebbe inutile, abbassarlo
+// permetterebbe a un terzo di bloccare il proprietario (DoS sul login).
+export const DEVELOPER_DEFAULT_GLOBAL_MAX_ATTEMPTS = 50;
 export const DEVELOPER_DEFAULT_LOCKOUT_MS = 5 * 60 * 1000;
 
 const SCRYPT_N = 16384;
@@ -87,30 +95,75 @@ export async function verifyPassword(password, hash, options = {}) {
   return verifyScrypt(password, hash);
 }
 
+function positiveNumber(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * login(password, clientId): clientId e' l'IP del chiamante (header
+ * affidabile lato piattaforma, vedi clientIpFromRequest in apiGuard).
+ * Senza clientId si usa il bucket 'unknown': stesso limite per-IP.
+ * Stato in-memory per istanza (su serverless ogni istanza ha il suo):
+ * il blocco e' best-effort come prima, ma un IP ostile non blocca piu'
+ * gli altri IP finche' non scatta il tetto globale alto.
+ */
 export function createDeveloperAuth({
   passwordHash = '',
   sessionTtlMs = DEVELOPER_DEFAULT_SESSION_TTL_MS,
   maxAttempts = DEVELOPER_DEFAULT_MAX_ATTEMPTS,
+  globalMaxAttempts = DEVELOPER_DEFAULT_GLOBAL_MAX_ATTEMPTS,
   lockoutMs = DEVELOPER_DEFAULT_LOCKOUT_MS,
+  maxTrackedIps = 10000,
   now = () => Date.now(),
   verify,
 } = {}) {
-  const sessions = new Map();
-  let failed = 0;
-  let lockedUntil = 0;
+  // Env malformate (NaN) non devono disattivare i limiti: fallback ai default.
+  const perIpLimit = Math.floor(positiveNumber(maxAttempts, DEVELOPER_DEFAULT_MAX_ATTEMPTS));
+  const globalLimit = Math.floor(positiveNumber(globalMaxAttempts, DEVELOPER_DEFAULT_GLOBAL_MAX_ATTEMPTS));
+  const lockout = positiveNumber(lockoutMs, DEVELOPER_DEFAULT_LOCKOUT_MS);
+  const sessionTtl = positiveNumber(sessionTtlMs, DEVELOPER_DEFAULT_SESSION_TTL_MS);
 
-  const isLocked = () => now() < lockedUntil;
+  const sessions = new Map();
+  const attemptsByIp = new Map(); // ip -> { failed, lockedUntil, lastFailureAt }
+  let globalFailed = 0;
+  let globalLockedUntil = 0;
+  let globalLastFailureAt = 0;
+
+  const normalizeClientId = (clientId) => String(clientId || 'unknown').slice(0, 128);
+  const isGloballyLocked = () => now() < globalLockedUntil;
+
   function cleanup() {
     for (const [token, session] of sessions) {
       if (now() >= session.expiresAt) sessions.delete(token);
     }
   }
 
-  async function login(password) {
+  // Memoria limitata: via le voci scadute; se ancora pieno (flood di IP
+  // distinti) via le piu' vecchie. Il tetto globale resta comunque attivo.
+  function pruneAttempts() {
+    if (attemptsByIp.size < maxTrackedIps) return;
+    const t = now();
+    for (const [ip, entry] of attemptsByIp) {
+      if (entry.lockedUntil <= t && t - entry.lastFailureAt > lockout) attemptsByIp.delete(ip);
+    }
+    for (const ip of attemptsByIp.keys()) {
+      if (attemptsByIp.size < maxTrackedIps) break;
+      attemptsByIp.delete(ip);
+    }
+  }
+
+  async function login(password, clientId) {
     if (!passwordHash) return { ok: false, reason: 'not_configured' };
-    if (isLocked()) return { ok: false, reason: 'locked', retryAfterMs: lockedUntil - now() };
+    const ip = normalizeClientId(clientId);
+    const entry = attemptsByIp.get(ip);
+    const ipRetryAfterMs = entry ? Math.max(0, entry.lockedUntil - now()) : 0;
+    const globalRetryAfterMs = Math.max(0, globalLockedUntil - now());
+    if (ipRetryAfterMs > 0 || globalRetryAfterMs > 0) {
+      return { ok: false, reason: 'locked', retryAfterMs: Math.max(ipRetryAfterMs, globalRetryAfterMs) };
+    }
     if (typeof password !== 'string' || password.length === 0) {
-      return registerFailure();
+      return registerFailure(ip);
     }
     let valid = false;
     try {
@@ -118,24 +171,46 @@ export function createDeveloperAuth({
     } catch {
       valid = false;
     }
-    if (!valid) return registerFailure();
+    if (!valid) return registerFailure(ip);
 
-    failed = 0;
-    lockedUntil = 0;
+    attemptsByIp.delete(ip);
+    globalFailed = 0;
+    globalLockedUntil = 0;
     const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = now() + sessionTtlMs;
+    const expiresAt = now() + sessionTtl;
     sessions.set(token, { expiresAt });
-    return { ok: true, token, expiresAt, expiresInSeconds: Math.round(sessionTtlMs / 1000) };
+    return { ok: true, token, expiresAt, expiresInSeconds: Math.round(sessionTtl / 1000) };
   }
 
-  function registerFailure() {
-    failed += 1;
-    const justLocked = failed >= maxAttempts;
-    if (justLocked) {
-      lockedUntil = now() + lockoutMs;
-      failed = 0;
+  function registerFailure(ip) {
+    const t = now();
+    pruneAttempts();
+    let entry = attemptsByIp.get(ip);
+    if (!entry) {
+      entry = { failed: 0, lockedUntil: 0, lastFailureAt: 0 };
+      attemptsByIp.set(ip, entry);
     }
-    return { ok: false, reason: 'invalid', locked: justLocked || isLocked() };
+    // Decadimento: fallimenti vecchi (oltre la finestra di blocco) non
+    // contano piu', cosi' errori isolati nel tempo non si sommano.
+    if (t - entry.lastFailureAt > lockout) entry.failed = 0;
+    if (t - globalLastFailureAt > lockout) globalFailed = 0;
+    entry.failed += 1;
+    entry.lastFailureAt = t;
+    globalFailed += 1;
+    globalLastFailureAt = t;
+
+    let locked = false;
+    if (entry.failed >= perIpLimit) {
+      entry.lockedUntil = t + lockout;
+      entry.failed = 0;
+      locked = true;
+    }
+    if (globalFailed >= globalLimit) {
+      globalLockedUntil = t + lockout;
+      globalFailed = 0;
+      locked = true;
+    }
+    return { ok: false, reason: 'invalid', locked };
   }
 
   function validate(token) {
@@ -155,18 +230,37 @@ export function createDeveloperAuth({
 
   function snapshot() {
     cleanup();
+    const t = now();
+    let lockedIps = 0;
+    let maxIpLockoutRemainingMs = 0;
+    for (const entry of attemptsByIp.values()) {
+      if (entry.lockedUntil > t) {
+        lockedIps += 1;
+        maxIpLockoutRemainingMs = Math.max(maxIpLockoutRemainingMs, entry.lockedUntil - t);
+      }
+    }
+    const globalLockoutRemainingMs = Math.max(0, globalLockedUntil - t);
     return {
       configured: Boolean(passwordHash),
       activeSessions: sessions.size,
-      locked: isLocked(),
-      failedAttempts: failed,
-      lockoutRemainingMs: Math.max(0, lockedUntil - now()),
+      // Campi storici: locked/failedAttempts/lockoutRemainingMs restano,
+      // ora riferiti al tetto globale (failedAttempts) e a qualsiasi blocco.
+      locked: isGloballyLocked() || lockedIps > 0,
+      failedAttempts: globalFailed,
+      lockoutRemainingMs: Math.max(globalLockoutRemainingMs, maxIpLockoutRemainingMs),
+      globalLocked: isGloballyLocked(),
+      globalFailedAttempts: globalFailed,
+      globalLockoutRemainingMs,
+      lockedIps,
+      trackedIps: attemptsByIp.size,
     };
   }
 
   function resetAttempts() {
-    failed = 0;
-    lockedUntil = 0;
+    attemptsByIp.clear();
+    globalFailed = 0;
+    globalLockedUntil = 0;
+    globalLastFailureAt = 0;
   }
 
   return { login, validate, logout, snapshot, resetAttempts };
