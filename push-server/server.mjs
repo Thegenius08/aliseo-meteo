@@ -28,6 +28,7 @@ import { createMetricsStore } from '../src/services/developer/metricsStore.js';
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js';
 import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
+import { isAllowedOrigin, isValidLatLon, isValidPushEndpoint } from './originGuard.mjs';
 
 const webpush = webpushModule.default || webpushModule;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -569,11 +570,21 @@ async function pollOnce() {
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let body = '';
+    let settled = false;
     req.on('data', (c) => {
+      if (settled) return;
       body += c;
-      if (body.length > 64 * 1024) reject(new Error('Payload troppo grande'));
+      if (body.length > 64 * 1024) {
+        // Oltre il limite si smette di accumulare e si chiude la richiesta:
+        // prima il body continuava a crescere in memoria senza tetto.
+        settled = true;
+        reject(new Error('Payload troppo grande'));
+        req.destroy();
+      }
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         resolve(body ? JSON.parse(body) : {});
       } catch {
@@ -584,7 +595,19 @@ function readJson(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // CORS ristretto a origini locali/LAN (vedi originGuard.mjs): con '*'
+  // qualsiasi sito pubblico poteva chiamare questo server locale e leggere
+  // le risposte (Developer Mode, test Jev a pagamento, iscrizioni push).
+  const origin = req.headers.origin;
+  if (origin && !isAllowedOrigin(origin)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: false, error: 'Origine non consentita' }));
+    return;
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Content-Type', 'application/json');
@@ -683,9 +706,9 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && req.url === '/api/subscribe') {
       const data = await readJson(req);
-      if (!data.subscription?.endpoint || typeof data.latitude !== 'number' || typeof data.longitude !== 'number') {
+      if (!isValidPushEndpoint(data.subscription?.endpoint) || !isValidLatLon(data.latitude, data.longitude)) {
         res.writeHead(400);
-        res.end(JSON.stringify({ ok: false, error: 'subscription endpoint + latitude/longitude richiesti' }));
+        res.end(JSON.stringify({ ok: false, error: 'endpoint push https valido + latitude/longitude nei range richiesti' }));
         return;
       }
       const store = loadStore();

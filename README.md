@@ -5,7 +5,7 @@
 > su 50 concordano sulla pioggia · dispersione molto bassa"), avvio istantaneo
 > dalla cache con aggiornamento in background, mappa montata solo quando entra
 > nel viewport, ErrorBoundary, permessi che non tormentano l'utente, splash iOS,
-> 51 test automatici (incluso un render-smoke che intercetta gli schermi neri).
+> 74 file di test automatici (incluso un render-smoke che intercetta gli schermi neri).
 
 > **Previsioni meteorologiche ad altissima precisione basate su un motore statistico di consenso ponderato su 50 fonti meteorologiche italiane, europee e internazionali, con pesi per-skill, pesatura geografica e probabilità ensemble calibrata.**
 

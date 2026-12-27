@@ -424,16 +424,25 @@ namespace Atmo
                 string urlPath = request.Url.LocalPath;
                 if (urlPath == "/") urlPath = "/index.html";
 
-                string filePath = Path.Combine(_webDir, urlPath.Substring(1).Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(filePath))
+                // Anti path-traversal: il percorso risolto deve restare dentro
+                // _webDir. Senza questo controllo, richieste come
+                // /../push-server/.env potevano leggere file fuori da dist/
+                // (chiavi VAPID/Jev incluse), e con CORS '*' qualsiasi sito
+                // aperto nel browser poteva leggerne il contenuto.
+                string webRoot = Path.GetFullPath(_webDir);
+                string filePath = Path.GetFullPath(Path.Combine(webRoot,
+                    urlPath.Substring(1).Replace('/', Path.DirectorySeparatorChar)));
+                if (!filePath.StartsWith(webRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || !File.Exists(filePath))
                 {
-                    filePath = Path.Combine(_webDir, "index.html");
+                    filePath = Path.Combine(webRoot, "index.html");
                 }
 
                 byte[] buffer = File.ReadAllBytes(filePath);
                 response.ContentLength64 = buffer.Length;
                 response.ContentType = GetMimeType(Path.GetExtension(filePath));
-                response.Headers.Add("Access-Control-Allow-Origin", "*");
+                // Niente CORS: il frontend è servito da qui, same-origin.
+                response.Headers.Add("X-Content-Type-Options", "nosniff");
                 response.OutputStream.Write(buffer, 0, buffer.Length);
             }
             catch

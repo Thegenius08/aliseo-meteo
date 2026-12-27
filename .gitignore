@@ -35,3 +35,17 @@ Thumbs.db
 
 # Exe auto-push locale (non va su GitHub)
 AggiornaGitHub.exe
+
+# Segreti locali: mai committare .env veri (solo gli .env.example)
+.env
+.env.*
+!.env.example
+!push-server/.env.example
+
+# Artefatti locali
+.vercel
+coverage
+*.bak
+# Nuovi eseguibili compilati in locale (quelli già tracciati restano tracciati:
+# le loro modifiche continuano a comparire in git status)
+*.exe
