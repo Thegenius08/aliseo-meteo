@@ -450,7 +450,7 @@ function radarTilesUrl(path) {
   return `https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`;
 }
 
-export default function WeatherMap({ location, current, unit = 'C', hasPrecip = false, timezone = 'auto', sunrise = null, sunset = null }) {
+export default function WeatherMap({ location, current, unit = 'C', hasPrecip = false, timezone = 'auto', sunrise = null, sunset = null, sourceCount = 0 }) {
   const lat = location?.latitude || 41.89;
   const lon = location?.longitude || 12.51;
   // Prodotto satellitare in base alla luce LOCALE: TrueColor di giorno (foto
@@ -882,7 +882,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         </div>`;
       const userPopup = new ml.Popup({ offset: 18 }).setHTML(
         `<div style="font-family:sans-serif"><strong style="font-size:13px">${escapeHtml(location?.name || '')}</strong><br/>` +
-        `<span style="font-size:12px">Consenso 50 Fonti: <strong>${formatTemp(current?.temperature, unit)}</strong></span><br/>` +
+        `<span style="font-size:12px">Consenso ${sourceCount ? `${sourceCount} Fonti` : 'multi-fonte'}: <strong>${formatTemp(current?.temperature, unit)}</strong></span><br/>` +
         `<span style="font-size:11px;color:#059669">Accordo: ${current?.confidence?.score != null ? `${Math.round(current.confidence.score)}%` : 'dato non disponibile'}</span></div>`
       );
       created.push(new ml.Marker({ element: userEl, anchor: 'center' }).setLngLat([lon, lat]).setPopup(userPopup).addTo(map));
@@ -913,7 +913,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
       }
       markersRef.current = [];
     };
-  }, [map, lat, lon, location?.name, current?.temperature, current?.confidence?.score, unit, benchLive, activeLayer, viewScope]);
+  }, [map, lat, lon, location?.name, current?.temperature, current?.confidence?.score, unit, benchLive, activeLayer, viewScope, sourceCount]);
 
   // Switcher rapido preset vista
   const handleScopeChange = (scope) => {

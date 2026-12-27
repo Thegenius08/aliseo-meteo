@@ -147,7 +147,7 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
           const isNow = selectedDayIndex === -1
             ? idx === 0
             : !!nowSlotTime && item.time === nowSlotTime;
-          const rainProb = item.precipitationProbability || 0;
+          const rainProb = Number.isFinite(item.precipitationProbability) ? Math.round(item.precipitationProbability) : 0;
           const isRainy = rainProb >= 25 || (item.precipitation || 0) > 0.1;
           // Fonte di verita' unica: icona coerente con ora/alba/tramonto locali.
           const solar = solarForSlot(item);

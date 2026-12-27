@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, ShieldCheck, MapPin, Bell, Database } from 'lucide-react';
+import { X, ShieldCheck, MapPin, Bell, Database, Sparkles } from 'lucide-react';
 import useLockBodyScroll from '../hooks/useLockBodyScroll';
 
 export default function PrivacyModal({ isOpen, onClose }) {
@@ -40,9 +40,12 @@ export default function PrivacyModal({ isOpen, onClose }) {
             <MapPin size={16} className="text-sky-400 flex-shrink-0 mt-0.5" />
             <span>
               <strong className="text-white">Posizione.</strong> Resta nel tuo browser
-              (memoria locale del dispositivo). Viene inviata solo ai fornitori meteo
-              (Open-Meteo, BigDataCloud) per scaricare le previsioni della tua zona:
-              senza coordinate non si possono chiedere previsioni locali.
+              (memoria locale del dispositivo). Viene inviata ai fornitori meteo
+              (Open-Meteo per previsioni e qualità dell&apos;aria, BigDataCloud per il
+              nome della località dal GPS) perché senza coordinate non si possono
+              chiedere previsioni locali, e al backend dell&apos;app per l&apos;analisi
+              Jev (vedi sotto). Mappa e radar scaricano riquadri (tile) da
+              OpenFreeMap e RainViewer per la zona che stai guardando.
             </span>
           </li>
           <li className="flex gap-2.5">
@@ -55,12 +58,30 @@ export default function PrivacyModal({ isOpen, onClose }) {
             </span>
           </li>
           <li className="flex gap-2.5">
+            <Sparkles size={16} className="text-violet-400 flex-shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-white">Analisi Jev (TypeSafe AI).</strong> Per
+              valutare affidabilità e rischio delle previsioni, l&apos;app invia al
+              proprio backend (<em>/api/jev</em>: le funzioni del sito pubblicato o il
+              tuo push-server locale) le coordinate della zona e dati meteo già
+              aggregati (medie e spread tra modelli, mai le serie complete). Il
+              backend inoltra a TypeSafe AI solo quei dati aggregati; nella
+              micro-calibrazione è inclusa anche la posizione arrotondata a circa
+              1 km (2 decimali). Nessun account, nome o identificativo personale
+              viene inviato a TypeSafe. Se Jev non è disponibile vale il motore
+              statistico locale.
+            </span>
+          </li>
+          <li className="flex gap-2.5">
             <Bell size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
             <span>
               <strong className="text-white">Notifiche push.</strong> Solo se attivi le Allerte:
               iscrizione e posizione sono salvate <em>solo</em> sul tuo push-server
-              (default in locale) per recapitarti gli avvisi anche ad app chiusa.
-              Disattivando le Allerte l&apos;iscrizione viene cancellata.
+              (default in locale; sul sito pubblicato senza push-server configurato
+              il push non è attivo) per recapitarti gli avvisi anche ad app chiusa,
+              tramite il servizio push del tuo browser (Google FCM, Apple, Mozilla
+              o Microsoft). Disattivando le Allerte l&apos;iscrizione viene
+              cancellata dal server e dal browser.
             </span>
           </li>
         </ul>

@@ -34,7 +34,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
               </div>
               <p className="text-[11px] sm:text-xs text-slate-300 font-medium text-contrast-subtle line-clamp-1">
                 {isOpen
-                  ? '3BMeteo, Aeronautica Militare, ECMWF, GFS, ICON, Météo-France...'
+                  ? 'Stime Italia derivate, ECMWF, GFS, ICON, Météo-France...'
                   : 'Tocca per espandere e vedere i dettagli di ciascun modello'}
               </p>
             </div>
@@ -53,7 +53,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
         <button
           onClick={onOpenInfo}
           className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/60 hover:bg-sky-600/30 border border-white/15 text-slate-300 hover:text-white transition text-xs font-bold flex-shrink-0"
-          title="Guida alle 50 fonti"
+          title="Guida alle fonti del consenso"
         >
           <HelpCircle size={15} />
         </button>
@@ -78,7 +78,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
                 title={`${meta.name} (${meta.country})`}
               >
                 <span>{meta.flag}</span>
-                <span className="text-slate-200">{meta.name.split(' ')[0]}:</span>
+                <span className="text-slate-200">{meta.shortName || meta.name.split(' ')[0]}:</span>
                 <span className="text-white font-extrabold">{formatTemp(temp, unit)}</span>
                 <span className={`text-[10px] ${delta === 0 ? 'text-emerald-400' : delta > 0 ? 'text-amber-300' : 'text-sky-300'}`}>
                   {delta > 0 ? `+${delta}` : delta !== 0 ? delta : '✓'}

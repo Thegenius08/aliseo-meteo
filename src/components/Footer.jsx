@@ -1,8 +1,8 @@
 import React from 'react';
 
 const SOURCES = [
-  '🇮🇹 3B Meteo',
-  '🇮🇹 Aeronautica Militare',
+  'Stima Italia 1 (derivata)',
+  'Stima Italia 2 (derivata)',
   '🇮🇹 ItaliaMeteo ARPAE 2km',
   '🇪🇺 ECMWF IFS 0.25°',
   '🇪🇺 ECMWF AIFS',
@@ -48,7 +48,7 @@ export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
             build {buildId}
           </span>
           <span className="text-slate-300 text-xs">
-            Motore statistico su {sourceCount || 50} fonti attive
+            Motore statistico{sourceCount ? ` su ${sourceCount} fonti attive` : ' multi-fonte'}
           </span>
         </div>
 

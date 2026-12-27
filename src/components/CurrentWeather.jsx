@@ -173,12 +173,13 @@ export default function CurrentWeather({
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
           </span>
           <span className="font-bold text-slate-100 text-contrast-subtle text-[11px] sm:text-xs">
-            Consenso {sourceCount || 50} Fonti (3BMeteo, Aeronautica, ECMWF...)
+            Consenso {sourceCount ? `${sourceCount} Fonti` : 'Multi-Fonte'} (Stime Italia derivate, ECMWF...)
           </span>
         </div>
 
         <div className="text-slate-300 font-mono text-[11px] font-bold text-contrast-subtle bg-slate-900/50 px-2.5 py-0.5 rounded-full border border-white/10">
-          Aggiornato: {formatHour(new Date().toISOString())}
+          {/* Ora REALE dell'ultimo aggiornamento dati, non l'ora di render */}
+          Aggiornato: {updatedAt ? formatHour(new Date(updatedAt).toISOString()) : '—'}
         </div>
       </div>
     </GlassHero>

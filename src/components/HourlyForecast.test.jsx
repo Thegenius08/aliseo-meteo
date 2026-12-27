@@ -67,3 +67,14 @@ describe('HourlyForecast (sole mai di notte)', () => {
     expect(html).toContain('lucide-moon');
   });
 });
+
+describe('HourlyForecast (probabilita arrotondata)', () => {
+  it('mostra la probabilita di pioggia come intero', () => {
+    const data = hourly().map((h) => ({ ...h, precipitationProbability: 33.333333 }));
+    const html = renderToString(
+      React.createElement(HourlyForecast, { hourly: data, daily, unit: 'C', timezone: 'Europe/Rome', nowTick: 0 })
+    );
+    expect(html).toMatch(/33(<!-- -->)?%/);
+    expect(html).not.toContain('33.333');
+  });
+});

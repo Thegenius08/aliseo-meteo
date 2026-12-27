@@ -6,6 +6,7 @@ import {
   categorizePrecip,
   intensityLabel,
 } from '../services/statisticalEngine';
+import { currentHourIndex } from '../services/weatherAlerts';
 
 const TYPE_META = {
   rain: { label: 'Pioggia', code: 63, bar: 'bg-sky-400', text: 'text-sky-300', soft: 'bg-sky-500/20 border-sky-400/40' },
@@ -38,7 +39,7 @@ function dayWord(event) {
   return `il ${event.startDate.slice(8, 10)}/${event.startDate.slice(5, 7)}`;
 }
 
-export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone = 'auto', locationName = '', nowTick = 0, isDay = true }) {
+export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone = 'auto', locationName = '', nowTick = 0, isDay = true, sourceCount = 0 }) {
   // nowTick arriva dall'orologio condiviso (useNowTick): nessun timer locale
   const events = useMemo(() => {
     void nowTick; // forza il ricalcolo a ogni tick dell'orologio
@@ -79,9 +80,12 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
         })),
       };
     }
+    // Fallback orario: dalle prossime 12 ore a partire da adesso (fuso
+    // localita'), non da mezzanotte.
+    const nowIdx = currentHourIndex(hourly, timezone);
     return {
       mode: 'hour',
-      items: hourly.slice(0, 12).map((h) => ({
+      items: hourly.slice(nowIdx, nowIdx + 12).map((h) => ({
         time: h.time,
         label: h.time.slice(11, 16),
         mm: h.precipitation || 0,
@@ -116,7 +120,7 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
           </span>
           <div>
             <p className="font-black text-white text-sm sm:text-base">Niente pioggia, grandine o neve per 48 ore</p>
-            <p className="text-[11px] sm:text-xs text-slate-300">Tutte le 50 fonti concordano: resta asciutto.</p>
+            <p className="text-[11px] sm:text-xs text-slate-300">{sourceCount ? `Tutte le ${sourceCount} fonti concordano` : 'Le fonti concordano'}: resta asciutto.</p>
           </div>
         </div>
       ) : (

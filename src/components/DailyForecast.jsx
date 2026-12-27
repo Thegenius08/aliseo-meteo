@@ -7,8 +7,8 @@ import { isDayAtWall, wallMinutes, resolveWeatherDisplay } from '../services/wea
 export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
   const [expandedDay, setExpandedDay] = useState(null);
 
-  const allMins = daily.map(d => d.tempMin).filter(v => v !== undefined);
-  const allMaxs = daily.map(d => d.tempMax).filter(v => v !== undefined);
+  const allMins = daily.map(d => d.tempMin).filter(v => Number.isFinite(v));
+  const allMaxs = daily.map(d => d.tempMax).filter(v => Number.isFinite(v));
   const globalMin = allMins.length > 0 ? Math.min(...allMins) : 0;
   const globalMax = allMaxs.length > 0 ? Math.max(...allMaxs) : 32;
   const tempRange = Math.max(1, globalMax - globalMin);
@@ -36,8 +36,10 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
           const isExpanded = expandedDay === idx;
           const rainProb = day.precipitationProbabilityMax || 0;
 
-          const leftPercent = Math.max(0, Math.min(100, ((day.tempMin - globalMin) / tempRange) * 100));
-          const widthPercent = Math.max(10, Math.min(100 - leftPercent, ((day.tempMax - day.tempMin) / tempRange) * 100));
+          // Giorno oltre orizzonte (temp null): barra vuota, niente 0 inventato.
+          const hasTemps = Number.isFinite(day.tempMin) && Number.isFinite(day.tempMax);
+          const leftPercent = hasTemps ? Math.max(0, Math.min(100, ((day.tempMin - globalMin) / tempRange) * 100)) : 0;
+          const widthPercent = hasTemps ? Math.max(10, Math.min(100 - leftPercent, ((day.tempMax - day.tempMin) / tempRange) * 100)) : 0;
 
           // Estrai le 24 ore di questo giorno SOLO se il giorno e' espanso:
           // evita 10 filtri su ~240 slot a ogni render quando tutto e' chiuso.

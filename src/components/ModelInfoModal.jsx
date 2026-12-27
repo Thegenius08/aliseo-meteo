@@ -18,7 +18,7 @@ export default function ModelInfoModal({ isOpen, onClose }) {
             </div>
             <div>
               <h2 className="text-xl font-black text-white">
-                Architettura a 50 Fonti &amp; Consenso Statistico
+                Architettura Multi-Fonte &amp; Consenso Statistico
               </h2>
               <p className="text-xs text-slate-300">
                 Integrazione scientifica dei centri meteorologici italiani, europei e globali
@@ -39,13 +39,13 @@ export default function ModelInfoModal({ isOpen, onClose }) {
         <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/15 to-indigo-500/15 border border-sky-500/30 space-y-2 text-sm text-slate-200">
           <div className="font-bold text-sky-300 flex items-center gap-1.5">
             <Sparkles size={16} />
-            Perché aggregare 50 fonti meteorologiche contemporaneamente?
+            Perché aggregare tante fonti meteorologiche contemporaneamente?
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
             In regioni geograficamente complesse come l'Italia (stretta tra le Alpi, la dorsale appenninica e due mari), i modelli globali a bassa risoluzione spesso falliscono nella previsione di piogge locali, venti di caduta (Föhn/Garbino) e temporali termoconvettivi.
           </p>
           <p className="text-xs text-slate-300 leading-relaxed">
-            <strong>Aliseo</strong> combina le sorgenti ad altissima risoluzione per l'Italia (<strong>3B Meteo</strong>, <strong>Aeronautica Militare COSMO-IT</strong> e <strong>ItaliaMeteo ARPAE 2km</strong>) con i supercomputer globali ed europei (<strong>ECMWF IFS + AIFS</strong>, <strong>ICON-EU/D2/Global/Seamless</strong>, <strong>GFS</strong>, <strong>Météo-France ARPEGE</strong>, <strong>GEM</strong>, <strong>UKMO</strong>, <strong>KNMI-AROME</strong>, <strong>DMI</strong>, <strong>MET Norway</strong>, <strong>JMA</strong>, <strong>CMA-GRAPES</strong>), con pesi differenziati per variabile (i convettivi pesano di più su pioggia e vento, ECMWF sulle temperature) e probabilità calibrata sul numero di modelli d'accordo, eliminando i falsi allarmi e calcolando la previsione più accurata e solida possibile.
+            <strong>Aliseo</strong> combina la sorgente ad altissima risoluzione per l'Italia (<strong>ItaliaMeteo ARPAE 2km</strong>), due <strong>Stime Italia derivate</strong> (miscele calcolate in app da modelli già presenti, non enti interrogati) e i supercomputer globali ed europei (<strong>ECMWF IFS + AIFS</strong>, <strong>ICON-EU/D2/Global/Seamless</strong>, <strong>GFS</strong>, <strong>Météo-France ARPEGE</strong>, <strong>GEM</strong>, <strong>UKMO</strong>, <strong>KNMI-AROME</strong>, <strong>DMI</strong>, <strong>MET Norway</strong>, <strong>JMA</strong>, <strong>CMA-GRAPES</strong>), con pesi differenziati per variabile (i convettivi pesano di più su pioggia e vento, ECMWF sulle temperature) e probabilità calibrata sul numero di modelli d'accordo, eliminando i falsi allarmi e calcolando la previsione più accurata e solida possibile.
           </p>
         </div>
 
@@ -53,7 +53,7 @@ export default function ModelInfoModal({ isOpen, onClose }) {
         <div className="space-y-3">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
             <Globe2 size={16} className="text-indigo-400" />
-            I 50 Centri Meteorologici e le Fonti Inclusi nel Consenso
+            Il Pool Modelli del Consenso ({MODEL_KEYS.length} voci, incluse 2 stime derivate)
           </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
