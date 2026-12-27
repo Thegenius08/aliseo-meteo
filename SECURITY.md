@@ -47,3 +47,17 @@ pubblici i dettagli (divulgazione coordinata).
   (`HOST=0.0.0.0`) solo se necessario e dietro HTTPS.
 - Se sospetti che una chiave sia stata esposta, **ruotala subito** lato
   provider e aggiorna le variabili d'ambiente.
+
+## Limiti residui noti (push-server)
+
+- `/api/subscribe` e `/api/unsubscribe` sono senza autenticazione per design:
+  il client si registra con la propria subscription Web Push (endpoint +
+  chiavi per-dispositivo). Protezioni presenti: CORS ristretto a origini
+  locali/LAN e WebView Capacitor (`capacitor://localhost`), validazione
+  endpoint HTTPS pubblico (anti-SSRF), chiavi subscription e coordinate,
+  rate limit per IP (30/min), tetto di 1000 iscrizioni e scrittura atomica
+  dello store. Chi conosce l'endpoint esatto di una subscription puo'
+  disiscriverla: tratta gli endpoint come segreti per-dispositivo.
+- Il CORS non e' autenticazione: un client non-browser sulla stessa rete
+  puo' chiamare il push-server. Per questo va tenuto su `127.0.0.1` o LAN
+  fidata, mai esposto direttamente su Internet.

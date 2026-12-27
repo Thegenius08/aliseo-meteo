@@ -42,7 +42,7 @@ sperimentale. Nessun account, nessun tracciamento, nessuna pubblicità.
   "effettivamente usata".
 - **Pesatura intelligente** — i pesi dipendono da posizione (le fonti del tuo
   territorio pesano di più), variabile (temperatura, pioggia, vento, CAPE,
-  neve…), orizzonte temporale, risoluzione e skill storica misurata.
+  neve…), orizzonte temporale, risoluzione e prior di affidabilità per fonte (la skill storica misurata è predisposta ma non ancora collegata al runtime).
   Outlier rilevati con statistica robusta (mediana/MAD), correzione del bias
   con le osservazioni reali e calibrazione della probabilità di pioggia.
 - **Forecast Confidence 0–100** — un punteggio di fiducia basato su accordo
@@ -108,7 +108,7 @@ sono livelli opzionali descritti sotto.
 | `npm run replit` | Avvio su Replit (host `0.0.0.0`, porta 8080) |
 
 La CI su GitHub Actions esegue, a ogni push su `main` e a ogni pull request:
-`npm ci`, lint, **579 test Vitest in 76 file**, i 4 test del guard del
+`npm ci`, lint, **586 test Vitest in 77 file**, i 4 test del guard del
 push-server (`node --test push-server/originGuard.test.mjs`), il controllo di
 sintassi del push-server e la build.
 
@@ -128,10 +128,11 @@ Posizione → raccolta dati → normalizzazione → controllo qualità
 - Il **motore statistico legacy** resta intatto come fallback ufficiale:
   se il motore avanzato è incompleto o le fonti sono insufficienti,
   l'orchestratore lo usa senza mostrare errori.
-- La **qualità è misurata, non dichiarata**: skill per fonte/variabile/
-  regione/orizzonte (MAE, RMSE, Brier), backtest e verifica
-  previsione-contro-osservazione. Senza dati reali sufficienti le metriche
-  mostrano "N/D" invece di numeri inventati.
+- La **qualità è misurata, non dichiarata**: il modulo di verifica
+  (skill per fonte/variabile/orizzonte con MAE e RMSE distinti, backtest,
+  previsione-contro-osservazione) esiste ed è testato, ma **non è ancora
+  collegato alla pipeline live**: finché non registra campioni reali, i pesi
+  usano i prior di affidabilità e nessuna metrica viene inventata.
 - Fetch in parallelo con timeout, cache e deduplicazione; degradazione
   graduale da 50 a 0 fonti.
 
