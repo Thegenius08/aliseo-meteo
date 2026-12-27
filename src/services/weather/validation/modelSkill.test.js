@@ -40,6 +40,19 @@ describe('createModelSkillStore', () => {
     expect(store.snapshot().a.samples).toBe(1);
   });
 
+  it('MAE e RMSE sono metriche distinte e corrette', () => {
+    const store = createModelSkillStore();
+    // Errori: 0 e 2 -> MAE = 1, RMSE = sqrt(2) ~= 1.414 (non uguali!)
+    store.record({ sourceId: 'm', variable: 'temperature', leadHours: 6, forecast: 20, observed: 20 });
+    store.record({ sourceId: 'm', variable: 'temperature', leadHours: 6, forecast: 22, observed: 20 });
+    const snap = store.snapshot().m;
+    expect(snap.mae24h).toBeCloseTo(1, 10);
+    expect(snap.rmse24h).toBeCloseTo(Math.SQRT2, 10);
+    expect(snap.mae1h).toBeUndefined();
+    expect(snap.variables.temperature.mae).toBeCloseTo(1, 10);
+    expect(snap.variables.temperature.rmse).toBeCloseTo(Math.SQRT2, 10);
+  });
+
   it('anti-overfitting: con pochissimi campioni lo score resta vicino al prior', () => {
     const store = createModelSkillStore({ minSamples: 10 });
     // Un singolo campione impreciso NON deve far crollare lo score.

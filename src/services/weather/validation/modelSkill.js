@@ -5,6 +5,10 @@
 // Finche' non ci sono campioni reali, lo score coincide col prior di affidabilita'
 // della fonte: NON vengono inventate metriche.
 //
+// NOTA RUNTIME: la verifica (forecastVerification) non e' ancora collegata
+// alla pipeline live: finche' nessun chiamante registra campioni reali, lo
+// score resta il prior. Non dichiarare skill "misurata" in UI/docs.
+//
 // Regola anti-overfitting: i pesi "di training" e la "validazione" restano
 // separati. Il chiamante registra qui SOLO dati di validazione (out-of-sample).
 
@@ -48,8 +52,8 @@ export function createModelSkillStore({
   function ensure(id) {
     if (!records.has(id)) {
       records.set(id, {
-        windows: { 1: { n: 0, se: 0 }, 3: { n: 0, se: 0 }, 7: { n: 0, se: 0 }, 30: { n: 0, se: 0 }, 90: { n: 0, se: 0 }, 365: { n: 0, se: 0 } },
-        regional: { n: 0, se: 0 },
+        windows: { 1: { n: 0, ae: 0, se: 0 }, 3: { n: 0, ae: 0, se: 0 }, 7: { n: 0, ae: 0, se: 0 }, 30: { n: 0, ae: 0, se: 0 }, 90: { n: 0, ae: 0, se: 0 }, 365: { n: 0, ae: 0, se: 0 } },
+        regional: { n: 0, ae: 0, se: 0 },
         byVariable: {},
       });
     }
@@ -60,20 +64,29 @@ export function createModelSkillStore({
   function record({ sourceId, variable, leadHours = 0, forecast, observed }) {
     if (!sourceId || !Number.isFinite(forecast) || !Number.isFinite(observed)) return false;
     const err = forecast - observed;
+    const ae = Math.abs(err);
     const se = err * err;
     const rec = ensure(sourceId);
     const w = windowForLead(leadHours);
     rec.windows[w].n += 1;
+    rec.windows[w].ae += ae;
     rec.windows[w].se += se;
     rec.regional.n += 1;
+    rec.regional.ae += ae;
     rec.regional.se += se;
-    const v = rec.byVariable[variable] || (rec.byVariable[variable] = { n: 0, se: 0 });
+    const v = rec.byVariable[variable] || (rec.byVariable[variable] = { n: 0, ae: 0, se: 0 });
     v.n += 1;
+    v.ae += ae;
     v.se += se;
     return true;
   }
 
+  // MAE = media degli errori assoluti; RMSE = radice della media dei quadrati.
+  // Sono metriche diverse: non etichettare mai l'una con il nome dell'altra.
   function maeFrom(agg) {
+    return agg && agg.n > 0 ? agg.ae / agg.n : null;
+  }
+  function rmseFrom(agg) {
     return agg && agg.n > 0 ? Math.sqrt(agg.se / agg.n) : null;
   }
 
@@ -116,11 +129,14 @@ export function createModelSkillStore({
     for (const [id, rec] of records) {
       out[id] = {
         samples: rec.regional.n,
-        mae1h: maeFrom(rec.windows[1]),
+        // Finestre per lead time: 1 = entro 24h, 7 = entro 7g, 30 = entro 30g.
         mae24h: maeFrom(rec.windows[1]),
+        rmse24h: rmseFrom(rec.windows[1]),
         mae7d: maeFrom(rec.windows[7]),
+        rmse7d: rmseFrom(rec.windows[7]),
         mae30d: maeFrom(rec.windows[30]),
-        variables: Object.fromEntries(Object.entries(rec.byVariable).map(([v, agg]) => [v, { n: agg.n, mae: maeFrom(agg) }])),
+        rmse30d: rmseFrom(rec.windows[30]),
+        variables: Object.fromEntries(Object.entries(rec.byVariable).map(([v, agg]) => [v, { n: agg.n, mae: maeFrom(agg), rmse: rmseFrom(agg) }])),
       };
     }
     return out;
