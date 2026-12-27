@@ -74,6 +74,27 @@ describe('adaptForecast', () => {
     expect(day1.engine).toBe('advanced');
   });
 
+  it('ora corrente da diagnostics.nowIndex (18:00), non mezzanotte', () => {
+    // Regressione: il motore mette nowIndex in diagnostics, l'adapter leggeva
+    // advanced.nowIndex (inesistente) e ricadeva sempre sull'indice 0.
+    const hourly = Array.from({ length: 24 }, (_, i) => ({
+      time: `2026-01-01T${String(i).padStart(2, '0')}:00`,
+      temperature: i, // temperatura = ora, per riconoscere lo slot scelto
+      weatherCode: 1,
+    }));
+    const advanced = {
+      engine: 'advanced',
+      hourly,
+      confidence: { score: 80, factors: {} },
+      diagnostics: { sourcesAvailable: 20, nowIndex: 18 },
+    };
+    const consensus = { current: { temperature: 99 }, hourly: [], daily: [] };
+    const unified = adaptForecast({ consensus, advanced });
+    expect(unified.current.temperature).toBe(18);
+    expect(unified.current.time).toBe('2026-01-01T18:00');
+    expect(unified.current.forecastValidTime).toBe('2026-01-01T18:00');
+  });
+
   it('senza advanced restituisce il legacy INTATTO (fallback)', () => {
     const consensus = legacyConsensus();
     const unified = adaptForecast({ consensus, advanced: null, advancedFallback: 'advanced_error' });

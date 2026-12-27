@@ -33,7 +33,7 @@ function mostSevereCode(hrs) {
     if (!isNum(h.weatherCode)) continue;
     if (best === null || h.weatherCode > best) best = h.weatherCode;
   }
-  return best ?? 0;
+  return best; // null se nessuna ora ha un codice: niente sereno inventato
 }
 
 /** Oggetto `confidence` nella stessa forma usata da ConsensusGauge/Sheets. */
@@ -92,10 +92,15 @@ function buildDaily(baseDaily, hourly) {
   for (const [date, hrs] of byDate) {
     const legacy = (baseDaily || []).find((d) => dayKey(d.time) === date) || {};
     const temps = hrs.map((h) => h.temperature).filter(isNum);
-    const precip = hrs.reduce((s, h) => s + (isNum(h.precipitation) ? h.precipitation : 0), 0);
-    const snow = hrs.reduce((s, h) => s + (isNum(h.snowfall) ? h.snowfall : 0), 0);
-    const probMax = Math.max(0, ...hrs.map((h) => (isNum(h.precipitationProbability) ? h.precipitationProbability : 0)));
-    const windMax = Math.max(0, ...hrs.map((h) => (isNum(h.windSpeed) ? h.windSpeed : 0)));
+    // Somme/max solo se almeno un'ora ha il dato: oltre orizzonte -> null.
+    const precipVals = hrs.map((h) => h.precipitation).filter(isNum);
+    const precip = precipVals.length ? precipVals.reduce((s, v) => s + v, 0) : null;
+    const snowVals = hrs.map((h) => h.snowfall).filter(isNum);
+    const snow = snowVals.length ? snowVals.reduce((s, v) => s + v, 0) : null;
+    const probVals = hrs.map((h) => h.precipitationProbability).filter(isNum);
+    const probMax = probVals.length ? Math.max(...probVals) : null;
+    const windVals = hrs.map((h) => h.windSpeed).filter(isNum);
+    const windMax = windVals.length ? Math.max(...windVals) : null;
     const maxT = temps.length ? Math.max(...temps) : legacy.tempMax;
     const minT = temps.length ? Math.min(...temps) : legacy.tempMin;
     // Copertura nuvolosa media della giornata (per la classificazione canonica).
@@ -119,12 +124,12 @@ function buildDaily(baseDaily, hourly) {
       tempMinBound: legacy.tempMinBound ?? round1(minT),
       maxTempStdDev: legacy.maxTempStdDev ?? 0,
       minTempStdDev: legacy.minTempStdDev ?? 0,
-      precipitationSum: round1(precip),
-      precipitationProbabilityMax: Math.round(probMax),
+      precipitationSum: precip === null ? null : round1(precip),
+      precipitationProbabilityMax: probMax === null ? null : Math.round(probMax),
       cloudCover: cloudAvg,
       precipitationWindow,
-      windSpeedMax: round1(windMax),
-      snowfallSum: round2(snow),
+      windSpeedMax: windMax === null ? null : round1(windMax),
+      snowfallSum: snow === null ? null : round2(snow),
       weatherCode: mostSevereCode(hrs),
       engine: 'advanced',
     });
@@ -191,7 +196,14 @@ export function adaptForecast(input = {}) {
 
   const baseCurrent = base.current || {};
   // "Adesso" = ora valida piu' vicina al momento della richiesta (non la prima riga).
-  const nowIndex = Number.isInteger(advanced.nowIndex) ? advanced.nowIndex : 0;
+  // Il motore espone nowIndex in diagnostics (advancedEnsembleEngine); il
+  // fallback su advanced.nowIndex copre eventuali payload legacy/test.
+  const rawNowIndex = Number.isInteger(advanced.diagnostics?.nowIndex)
+    ? advanced.diagnostics.nowIndex
+    : advanced.nowIndex;
+  const nowIndex = Number.isInteger(rawNowIndex)
+    ? Math.min(Math.max(rawNowIndex, 0), advanced.hourly.length - 1)
+    : 0;
   const a0 = advanced.hourly[nowIndex] || byTime.get(baseCurrent.time) || advanced.hourly[0] || {};
   const sourceCount = advanced.diagnostics?.sourcesAvailable ?? 0;
 
