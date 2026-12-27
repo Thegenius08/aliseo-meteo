@@ -80,15 +80,34 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     expect(body.ok).toBe(true);
     expect(body.backend).toBe('vercel');
     expect(body.jev.configured).toBe(true);
+    // Minimizzato: niente modello/breaker agli anonimi.
+    expect(body.jev.model).toBeUndefined();
+    expect(body.jev.breaker).toBeUndefined();
   });
 
-  it('GET /api/jev/status riporta enabled/configured/model reali', async () => {
+  it('GET /api/jev/status pubblico minimizzato: solo booleani innocui', async () => {
     const res = makeRes();
     await handler(makeReq('GET', '/api/jev/status'), res);
     const body = parse(res);
     expect(body.enabled).toBe(true);
     expect(body.configured).toBe(true);
+    expect(body.available).toBe(true);
+    for (const field of ['model', 'lastSuccess', 'lastFailure', 'lastLatencyMs', 'cacheTtlSeconds', 'cacheEnabled', 'circuitBreaker', 'source']) {
+      expect(body[field]).toBeUndefined();
+    }
+    expect(res.body || '').not.toContain('jev-latest');
+  });
+
+  it('GET /api/developer/jev autenticato mantiene i dettagli completi', async () => {
+    const res = makeRes();
+    await handler(makeReq('GET', '/api/developer/jev', undefined, await devHeaders()), res);
+    const body = parse(res);
+    expect(res.statusCode).toBe(200);
     expect(body.model).toBe('jev-latest');
+    expect(typeof body.cacheTtlSeconds).toBe('number');
+    expect(body).toHaveProperty('lastSuccess');
+    expect(body).toHaveProperty('lastFailure');
+    expect(body).toHaveProperty('circuitBreaker');
   });
 
   it('POST /api/jev/analyze usa JEV e risponde ok (una sola chiamata)', async () => {
@@ -246,6 +265,36 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
     await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://meteo-consensus-app-1.vercel.app', host: 'meteo-consensus-app-1.vercel.app' }), own);
     expect(own.statusCode).toBe(200);
     expect(own.headers['Access-Control-Allow-Origin']).toBe('https://meteo-consensus-app-1.vercel.app');
+  });
+
+  it('CORS: origine localhost/LAN su host pubblico -> 403; Capacitor -> ok', async () => {
+    for (const origin of ['http://localhost:5173', 'http://192.168.1.20:5173']) {
+      const res = makeRes();
+      await handler(makeReq('GET', '/api/status', undefined, { origin, host: 'meteo-consensus-app-1.vercel.app' }), res);
+      expect(res.statusCode).toBe(403);
+      expect(res.headers['Access-Control-Allow-Origin']).toBeUndefined();
+    }
+    const native = makeRes();
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'capacitor://localhost', host: 'meteo-consensus-app-1.vercel.app' }), native);
+    expect(native.statusCode).toBe(200);
+    expect(native.headers['Access-Control-Allow-Origin']).toBe('capacitor://localhost');
+  });
+
+  it('login developer: lockout per-IP, un altro IP non viene bloccato', async () => {
+    const attacker = { 'x-real-ip': '203.0.113.50' };
+    for (let i = 0; i < 5; i += 1) {
+      const res = makeRes();
+      await handler(makeReq('POST', '/api/developer/login', { password: 'sbagliata' }, attacker), res);
+      expect(res.statusCode).toBe(401);
+    }
+    const locked = makeRes();
+    await handler(makeReq('POST', '/api/developer/login', { password: 'password-di-test' }, attacker), locked);
+    expect(locked.statusCode).toBe(429);
+    expect(Number(locked.headers['Retry-After'])).toBeGreaterThanOrEqual(1);
+    const owner = makeRes();
+    await handler(makeReq('POST', '/api/developer/login', { password: 'password-di-test' }, { 'x-real-ip': '198.51.100.9' }), owner);
+    expect(owner.statusCode).toBe(200);
+    expect(parse(owner).token).toBeTruthy();
   });
 
   it('body oltre il cap -> 413, payload con campi arbitrari -> 400', async () => {
