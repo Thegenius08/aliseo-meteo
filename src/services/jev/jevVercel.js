@@ -58,6 +58,7 @@ const developerAuth = createDeveloperAuth({
   passwordHash: process.env.DEVELOPER_PASSWORD_HASH || '',
   sessionTtlMs: Number(process.env.DEVELOPER_SESSION_TTL_MS || 30 * 60 * 1000),
   maxAttempts: Number(process.env.DEVELOPER_MAX_ATTEMPTS || 5),
+  globalMaxAttempts: Number(process.env.DEVELOPER_GLOBAL_MAX_ATTEMPTS || 50),
   lockoutMs: Number(process.env.DEVELOPER_LOCKOUT_MS || 5 * 60 * 1000),
   verify: (password, hash) => verifyPassword(password, hash, {
     loadBcrypt: () => import('bcryptjs'),
@@ -123,6 +124,16 @@ function readAuthToken(req) {
   const header = req.headers?.authorization || '';
   const m = /^Bearer\s+(.+)$/i.exec(header);
   return m ? m[1].trim() : '';
+}
+
+// Status pubblico anonimo (/api/status, /api/jev/status): solo booleani
+// innocui. Modello, ultimo successo/errore, latenza, TTL cache e stato
+// breaker dettagliato restano negli endpoint Developer autenticati
+// (jevStatusPayload): la UI pubblica non usa questi endpoint, DeveloperSheet
+// legge /api/developer/jev e /api/developer/stats con token.
+function publicJevStatusPayload() {
+  const available = jev.enabled && Boolean(jev.apiKey) && jevBreaker.snapshot().state !== 'open';
+  return { enabled: jev.enabled, configured: Boolean(jev.apiKey), available };
 }
 
 async function jevStatusPayload() {
@@ -197,8 +208,9 @@ async function callTypeSafe(payload, questions) {
 
 export async function handleRequest(req, res) {
   // CORS ristretto alle origini proprie (dominio principale, same-host,
-  // localhost/LAN, Capacitor): niente '*' che permetteva a qualsiasi sito
-  // di chiamare le API Jev a pagamento dal browser dei visitatori.
+  // Capacitor; localhost/LAN solo fuori produzione, vedi apiGuard): niente
+  // '*' che permetteva a qualsiasi sito di chiamare le API Jev a pagamento
+  // dal browser dei visitatori.
   const origin = req.headers?.origin;
   if (origin && !isAllowedApiOrigin(origin, req.headers?.host)) {
     return send(res, 403, { ok: false, error: 'Origine non consentita.' });
@@ -216,11 +228,11 @@ export async function handleRequest(req, res) {
 
   try {
     if (method === 'GET' && path === '/api/status') {
-      return send(res, 200, { ok: true, push: false, backend: 'vercel', jev: { enabled: jev.enabled, configured: Boolean(jev.apiKey), model: jev.model, breaker: jevBreaker.snapshot().state } });
+      return send(res, 200, { ok: true, push: false, backend: 'vercel', jev: publicJevStatusPayload() });
     }
 
     if (method === 'GET' && path === '/api/jev/status') {
-      return send(res, 200, { ok: true, ...(await jevStatusPayload()) });
+      return send(res, 200, { ok: true, ...publicJevStatusPayload() });
     }
 
     if (method === 'POST' && path === '/api/jev/analyze') {
@@ -300,7 +312,8 @@ export async function handleRequest(req, res) {
     if (method === 'POST' && path === '/api/developer/login') {
       const data = await readBody(req);
       if (!developerProtectionEnabled()) return send(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
-      const result = await developerAuth.login(data?.password);
+      // Lockout per-IP: un terzo che sbaglia password blocca solo il suo IP.
+      const result = await developerAuth.login(data?.password, clientIpFromRequest(req));
       if (result.ok) { await metrics.noteLogin(true); return send(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds }); }
       await metrics.noteLogin(false);
       if (result.reason === 'locked') { res.setHeader('Retry-After', String(Math.max(1, Math.ceil((result.retryAfterMs || 0) / 1000)))); return send(res, 429, { ok: false, error: 'Autenticazione fallita.' }); }

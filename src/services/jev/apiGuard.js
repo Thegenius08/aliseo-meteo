@@ -52,12 +52,43 @@ export function isLocalHostname(hostname) {
   return isPrivateIpv4(host);
 }
 
+function hostnameFromHostHeader(host) {
+  const raw = String(host || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw.startsWith('[')) {
+    const end = raw.indexOf(']');
+    return end > 0 ? raw.slice(1, end) : raw;
+  }
+  return raw.split(':')[0];
+}
+
+/**
+ * Le origini localhost/LAN sono consentite solo fuori dai deploy pubblici:
+ * in produzione (VERCEL_ENV=production/preview, o Host pubblico) una pagina
+ * servita da un server locale sul PC del visitatore non deve poter chiamare
+ * le API a pagamento. In dev locale (Host locale/assente) restano consentite.
+ * ALLOW_LOCAL_ORIGINS=1 le riabilita esplicitamente (es. test su preview),
+ * =0 le vieta sempre.
+ */
+function localOriginsAllowed(host, env) {
+  const explicit = String(env?.ALLOW_LOCAL_ORIGINS ?? '').trim().toLowerCase();
+  if (explicit === '1' || explicit === 'true') return true;
+  if (explicit === '0' || explicit === 'false') return false;
+  const vercelEnv = String(env?.VERCEL_ENV ?? '').trim().toLowerCase();
+  if (vercelEnv === 'production' || vercelEnv === 'preview') return false;
+  const hostname = hostnameFromHostHeader(host);
+  if (hostname && !isLocalHostname(hostname)) return false;
+  return true;
+}
+
 /**
  * true se l'Origin puo' chiamare le API da browser.
  * Origin assente = same-origin o client non-browser: consentita
  * (la protezione economica e' il rate limit, non il CORS).
+ * capacitor:/ionic: sempre consentite: un sito web normale non puo' inviare
+ * quell'Origin (lo imposta solo la WebView nativa dell'app iOS).
  */
-export function isAllowedApiOrigin(origin, host) {
+export function isAllowedApiOrigin(origin, host, env = (typeof process !== 'undefined' ? process.env : {})) {
   if (!origin) return true;
   let url;
   try {
@@ -67,18 +98,22 @@ export function isAllowedApiOrigin(origin, host) {
   }
   if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return true;
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  if (isLocalHostname(url.hostname)) return localOriginsAllowed(host, env);
   if (KNOWN_ORIGINS.has(url.origin)) return true;
   if (host && url.host.toLowerCase() === String(host).toLowerCase()) return true;
-  return isLocalHostname(url.hostname);
+  return false;
 }
 
 export function clientIpFromRequest(req) {
+  // x-real-ip su Vercel e' impostato dalla piattaforma: preferito perche'
+  // x-forwarded-for puo' contenere valori prepended dal client su altri
+  // proxy. In locale entrambi sono assenti e si usa l'indirizzo del socket.
+  const realIp = req?.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) return realIp.trim().slice(0, 64);
   const forwarded = req?.headers?.['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
     return forwarded.split(',')[0].trim().slice(0, 64);
   }
-  const realIp = req?.headers?.['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) return realIp.trim().slice(0, 64);
   return String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || 'unknown').slice(0, 64);
 }
 

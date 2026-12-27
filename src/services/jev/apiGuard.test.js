@@ -31,22 +31,55 @@ describe('apiGuard rate limiter', () => {
     expect(clientIpFromRequest({ headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' } })).toBe('203.0.113.9');
     expect(clientIpFromRequest({ headers: {}, socket: { remoteAddress: '127.0.0.1' } })).toBe('127.0.0.1');
   });
+
+  it('preferisce x-real-ip (impostato dalla piattaforma) a x-forwarded-for', () => {
+    expect(clientIpFromRequest({
+      headers: { 'x-real-ip': '203.0.113.10', 'x-forwarded-for': '198.51.100.1' },
+    })).toBe('203.0.113.10');
+  });
 });
 
 describe('apiGuard CORS allowlist', () => {
-  it('consente origini proprie, same-host, locale e Capacitor', () => {
-    expect(isAllowedApiOrigin(undefined, 'meteo-consensus-app-1.vercel.app')).toBe(true);
-    expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app', 'altro.vercel.app')).toBe(true);
-    expect(isAllowedApiOrigin('https://preview-xyz.vercel.app', 'preview-xyz.vercel.app')).toBe(true);
-    expect(isAllowedApiOrigin('http://localhost:5173', 'localhost:4174')).toBe(true);
-    expect(isAllowedApiOrigin('http://192.168.1.20:5173', 'localhost:4174')).toBe(true);
-    expect(isAllowedApiOrigin('capacitor://localhost', 'meteo-consensus-app-1.vercel.app')).toBe(true);
+  it('consente origini proprie, same-host, locale (dev) e Capacitor', () => {
+    expect(isAllowedApiOrigin(undefined, 'meteo-consensus-app-1.vercel.app', {})).toBe(true);
+    expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app', 'altro.vercel.app', {})).toBe(true);
+    expect(isAllowedApiOrigin('https://preview-xyz.vercel.app', 'preview-xyz.vercel.app', {})).toBe(true);
+    expect(isAllowedApiOrigin('http://localhost:5173', 'localhost:4174', {})).toBe(true);
+    expect(isAllowedApiOrigin('http://192.168.1.20:5173', 'localhost:4174', {})).toBe(true);
+    expect(isAllowedApiOrigin('capacitor://localhost', 'meteo-consensus-app-1.vercel.app', {})).toBe(true);
   });
 
   it('rifiuta siti terzi', () => {
-    expect(isAllowedApiOrigin('https://evil.example', 'meteo-consensus-app-1.vercel.app')).toBe(false);
-    expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app.evil.example', 'meteo-consensus-app-1.vercel.app')).toBe(false);
-    expect(isAllowedApiOrigin('non-un-url', 'meteo-consensus-app-1.vercel.app')).toBe(false);
+    expect(isAllowedApiOrigin('https://evil.example', 'meteo-consensus-app-1.vercel.app', {})).toBe(false);
+    expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app.evil.example', 'meteo-consensus-app-1.vercel.app', {})).toBe(false);
+    expect(isAllowedApiOrigin('non-un-url', 'meteo-consensus-app-1.vercel.app', {})).toBe(false);
+  });
+
+  it('in produzione rifiuta origini localhost/LAN, mantiene proprie e Capacitor', () => {
+    const prod = { VERCEL_ENV: 'production' };
+    const host = 'meteo-consensus-app-1.vercel.app';
+    expect(isAllowedApiOrigin('http://localhost:5173', host, prod)).toBe(false);
+    expect(isAllowedApiOrigin('http://127.0.0.1:5173', host, prod)).toBe(false);
+    expect(isAllowedApiOrigin('http://192.168.1.20:5173', host, prod)).toBe(false);
+    expect(isAllowedApiOrigin('http://pc-di-matteo.local:5173', host, prod)).toBe(false);
+    expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app', host, prod)).toBe(true);
+    expect(isAllowedApiOrigin('capacitor://localhost', host, prod)).toBe(true);
+    expect(isAllowedApiOrigin('ionic://localhost', host, prod)).toBe(true);
+  });
+
+  it('Host pubblico (anche senza VERCEL_ENV) = deploy pubblico: niente locale', () => {
+    expect(isAllowedApiOrigin('http://localhost:5173', 'preview-xyz.vercel.app', {})).toBe(false);
+    expect(isAllowedApiOrigin('http://localhost:5173', 'preview-xyz.vercel.app', { VERCEL_ENV: 'preview' })).toBe(false);
+    // Dev locale: Host locale o assente, origini locali consentite.
+    expect(isAllowedApiOrigin('http://localhost:5173', '127.0.0.1:4174', {})).toBe(true);
+    expect(isAllowedApiOrigin('http://192.168.1.20:5173', undefined, {})).toBe(true);
+    expect(isAllowedApiOrigin('http://localhost:5173', 'localhost:4174', { VERCEL_ENV: 'development' })).toBe(true);
+  });
+
+  it('ALLOW_LOCAL_ORIGINS esplicita vince su produzione e su dev', () => {
+    const host = 'meteo-consensus-app-1.vercel.app';
+    expect(isAllowedApiOrigin('http://localhost:5173', host, { VERCEL_ENV: 'production', ALLOW_LOCAL_ORIGINS: '1' })).toBe(true);
+    expect(isAllowedApiOrigin('http://localhost:5173', 'localhost:4174', { ALLOW_LOCAL_ORIGINS: '0' })).toBe(false);
   });
 });
 
