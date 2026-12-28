@@ -42,6 +42,7 @@ describe('apiGuard rate limiter', () => {
 describe('apiGuard CORS allowlist', () => {
   it('consente origini proprie, same-host, locale (dev) e Capacitor', () => {
     expect(isAllowedApiOrigin(undefined, 'meteo-consensus-app-1.vercel.app', {})).toBe(true);
+    expect(isAllowedApiOrigin('https://aliseo-meteo.vercel.app', 'altro.vercel.app', {})).toBe(true);
     expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app', 'altro.vercel.app', {})).toBe(true);
     expect(isAllowedApiOrigin('https://preview-xyz.vercel.app', 'preview-xyz.vercel.app', {})).toBe(true);
     expect(isAllowedApiOrigin('http://localhost:5173', 'localhost:4174', {})).toBe(true);
@@ -51,6 +52,7 @@ describe('apiGuard CORS allowlist', () => {
 
   it('rifiuta siti terzi', () => {
     expect(isAllowedApiOrigin('https://evil.example', 'meteo-consensus-app-1.vercel.app', {})).toBe(false);
+    expect(isAllowedApiOrigin('https://aliseo-meteo.vercel.app.evil.example', 'aliseo-meteo.vercel.app', {})).toBe(false);
     expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app.evil.example', 'meteo-consensus-app-1.vercel.app', {})).toBe(false);
     expect(isAllowedApiOrigin('non-un-url', 'meteo-consensus-app-1.vercel.app', {})).toBe(false);
   });
@@ -62,6 +64,7 @@ describe('apiGuard CORS allowlist', () => {
     expect(isAllowedApiOrigin('http://127.0.0.1:5173', host, prod)).toBe(false);
     expect(isAllowedApiOrigin('http://192.168.1.20:5173', host, prod)).toBe(false);
     expect(isAllowedApiOrigin('http://pc-di-matteo.local:5173', host, prod)).toBe(false);
+    expect(isAllowedApiOrigin('https://aliseo-meteo.vercel.app', host, prod)).toBe(true);
     expect(isAllowedApiOrigin('https://meteo-consensus-app-1.vercel.app', host, prod)).toBe(true);
     expect(isAllowedApiOrigin('capacitor://localhost', host, prod)).toBe(true);
     expect(isAllowedApiOrigin('ionic://localhost', host, prod)).toBe(true);

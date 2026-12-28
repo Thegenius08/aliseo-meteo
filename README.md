@@ -6,13 +6,13 @@
 
 **Previsioni meteo multi-modello con consenso statistico ponderato, nowcast al quarto d'ora, radar e satellite live.**
 
-[![CI](https://github.com/Thegenius08/meteo-consensus-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Thegenius08/meteo-consensus-app/actions/workflows/ci.yml)
+[![CI](https://github.com/Thegenius08/aliseo-meteo/actions/workflows/ci.yml/badge.svg)](https://github.com/Thegenius08/aliseo-meteo/actions/workflows/ci.yml)
 [![Licenza: MIT](https://img.shields.io/badge/Licenza-MIT-green.svg)](LICENSE)
 [![Versione](https://img.shields.io/badge/Versione-3.4.4--beta-blue.svg)](package.json)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 [![Vite 8](https://img.shields.io/badge/Vite-8-646CFF.svg)](https://vitejs.dev/)
 
-### ▶ [Prova la demo live](https://meteo-consensus-app-1.vercel.app)
+### ▶ [Prova la demo live](https://aliseo-meteo.vercel.app)
 
 </div>
 
@@ -82,8 +82,8 @@ sperimentale. Nessun account, nessun tracciamento, nessuna pubblicità.
 Requisiti: **Node.js ≥ 22.12** (vedi `engines` in [`package.json`](package.json)).
 
 ```bash
-git clone https://github.com/Thegenius08/meteo-consensus-app.git
-cd meteo-consensus-app
+git clone https://github.com/Thegenius08/aliseo-meteo.git
+cd aliseo-meteo
 npm ci          # installa le dipendenze dal lockfile
 npm run dev     # server di sviluppo Vite
 ```
@@ -210,7 +210,7 @@ scripts/        Icone, hash password developer, preparazione iOS
 
 La logica Jev e Developer è condivisa tra frontend, funzioni Vercel e
 push-server: nessuna doppia implementazione. In produzione su
-[Vercel](https://meteo-consensus-app-1.vercel.app) il frontend statico e le
+[Vercel](https://aliseo-meteo.vercel.app) il frontend statico e le
 funzioni in `api/` servono anche Jev e Developer Mode; il push-server serve
 per le notifiche a web app chiusa e per l'uso locale completo.
 
@@ -292,7 +292,7 @@ dipendenza). Compilazione su Windows, icona inclusa:
 
 L'icona si rigenera con `npm run icon:exe`. Il binario compilato si scarica
 dalle
-[GitHub Releases](https://github.com/Thegenius08/meteo-consensus-app/releases)
+[GitHub Releases](https://github.com/Thegenius08/aliseo-meteo/releases)
 del repository: a ogni tag `v*` il workflow
 [`.github/workflows/release.yml`](.github/workflows/release.yml) compila
 `Launcher.cs` su runner Windows e pubblica `ATMO.exe` con il checksum
@@ -305,7 +305,7 @@ con il comando qui sopra. Il binario non va committato nel repository
 
 ## 📱 iPhone e iOS
 
-- **PWA (consigliata)** — apri la [demo live](https://meteo-consensus-app-1.vercel.app)
+- **PWA (consigliata)** — apri la [demo live](https://aliseo-meteo.vercel.app)
   in Safari (HTTPS obbligatorio per GPS e notifiche), tocca **Condividi** →
   **Aggiungi alla schermata Home**: l'app si avvia a schermo intero come
   un'app nativa. Le notifiche di sistema richiedono iOS 16.4+ e l'app

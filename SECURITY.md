@@ -15,7 +15,7 @@ e non pubblicare exploit o dati sensibili.
 Usa invece la segnalazione privata di GitHub:
 
 1. Vai nella scheda **Security** del repository
-   [Thegenius08/meteo-consensus-app](https://github.com/Thegenius08/meteo-consensus-app).
+   [Thegenius08/aliseo-meteo](https://github.com/Thegenius08/aliseo-meteo).
 2. Scegli **Report a vulnerability** (GitHub Security Advisories / private
    vulnerability reporting) e descrivi il problema: impatto, passi per
    riprodurlo, versione o commit interessato ed eventuali log ripuliti da

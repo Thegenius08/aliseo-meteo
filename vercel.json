@@ -29,7 +29,7 @@
         },
         {
           "key": "Access-Control-Allow-Origin",
-          "value": "https://meteo-consensus-app-1.vercel.app"
+          "value": "https://aliseo-meteo.vercel.app"
         }
       ]
     },

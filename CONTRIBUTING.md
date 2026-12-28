@@ -9,8 +9,8 @@ più facili da revisionare e integrare.
 Requisiti: **Node.js ≥ 22.12**.
 
 ```bash
-git clone https://github.com/Thegenius08/meteo-consensus-app.git
-cd meteo-consensus-app
+git clone https://github.com/Thegenius08/aliseo-meteo.git
+cd aliseo-meteo
 npm ci
 npm run dev        # http://localhost:5173/
 ```

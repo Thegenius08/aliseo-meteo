@@ -258,24 +258,29 @@ describe('Vercel serverless function (src/services/jev/jevVercel.js)', () => {
 
   it('CORS: origine terza -> 403 senza ACAO permissivo; origine propria -> echo', async () => {
     const evil = makeRes();
-    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://evil.example', host: 'meteo-consensus-app-1.vercel.app' }), evil);
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://evil.example', host: 'aliseo-meteo.vercel.app' }), evil);
     expect(evil.statusCode).toBe(403);
     expect(evil.headers['Access-Control-Allow-Origin']).toBeUndefined();
     const own = makeRes();
-    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://meteo-consensus-app-1.vercel.app', host: 'meteo-consensus-app-1.vercel.app' }), own);
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://aliseo-meteo.vercel.app', host: 'aliseo-meteo.vercel.app' }), own);
     expect(own.statusCode).toBe(200);
-    expect(own.headers['Access-Control-Allow-Origin']).toBe('https://meteo-consensus-app-1.vercel.app');
+    expect(own.headers['Access-Control-Allow-Origin']).toBe('https://aliseo-meteo.vercel.app');
+    // Vecchio dominio alias: resta consentito dopo la rinomina.
+    const alias = makeRes();
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'https://meteo-consensus-app-1.vercel.app', host: 'aliseo-meteo.vercel.app' }), alias);
+    expect(alias.statusCode).toBe(200);
+    expect(alias.headers['Access-Control-Allow-Origin']).toBe('https://meteo-consensus-app-1.vercel.app');
   });
 
   it('CORS: origine localhost/LAN su host pubblico -> 403; Capacitor -> ok', async () => {
     for (const origin of ['http://localhost:5173', 'http://192.168.1.20:5173']) {
       const res = makeRes();
-      await handler(makeReq('GET', '/api/status', undefined, { origin, host: 'meteo-consensus-app-1.vercel.app' }), res);
+      await handler(makeReq('GET', '/api/status', undefined, { origin, host: 'aliseo-meteo.vercel.app' }), res);
       expect(res.statusCode).toBe(403);
       expect(res.headers['Access-Control-Allow-Origin']).toBeUndefined();
     }
     const native = makeRes();
-    await handler(makeReq('GET', '/api/status', undefined, { origin: 'capacitor://localhost', host: 'meteo-consensus-app-1.vercel.app' }), native);
+    await handler(makeReq('GET', '/api/status', undefined, { origin: 'capacitor://localhost', host: 'aliseo-meteo.vercel.app' }), native);
     expect(native.statusCode).toBe(200);
     expect(native.headers['Access-Control-Allow-Origin']).toBe('capacitor://localhost');
   });

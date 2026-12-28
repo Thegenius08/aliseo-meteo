@@ -18,6 +18,7 @@ test('origini locali e LAN consentite (Launcher, Vite, telefono in casa)', () =>
 
 test('siti pubblici bloccati (niente chiamate al push-server locale)', () => {
   assert.equal(isAllowedOrigin('https://evil.example.com'), false);
+  assert.equal(isAllowedOrigin('https://aliseo-meteo.vercel.app'), false);
   assert.equal(isAllowedOrigin('https://meteo-consensus-app-1.vercel.app'), false);
   assert.equal(isAllowedOrigin('http://8.8.8.8'), false);
   assert.equal(isAllowedOrigin('http://172.32.0.1'), false); // fuori dal range privato

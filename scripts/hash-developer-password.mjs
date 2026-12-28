@@ -4,7 +4,7 @@
 //   node scripts/hash-developer-password.mjs
 //   npm run dev-password:hash
 // Poi imposta il valore stampato come DEVELOPER_PASSWORD_HASH:
-//   - Vercel: progetto meteo-consensus-app-1 -> Settings -> Environment
+//   - Vercel: progetto aliseo-meteo -> Settings -> Environment
 //     Variables (Production), poi redeploy.
 //   - push-server locale: riga DEVELOPER_PASSWORD_HASH=... in push-server/.env
 // Senza hash la Developer Mode e' CHIUSA (fail-closed): gli endpoint

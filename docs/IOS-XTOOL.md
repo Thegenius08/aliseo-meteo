@@ -218,7 +218,7 @@ tastiera, tema scuro, cambio modalità Liquid Glass/Classico.
 
 ```bash
 # 0. requisiti host: Swift 6.4, usbmuxd, Xcode 27.xip, xtool (vedi §2)
-git clone <repo> && cd meteo-consensus-app
+git clone <repo> && cd aliseo-meteo
 
 # 1. dipendenze web + controlli + build + asset iOS
 npm ci

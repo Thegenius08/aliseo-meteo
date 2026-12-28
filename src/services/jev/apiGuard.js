@@ -32,6 +32,8 @@ const META_KEYS = new Set(['latitude', 'longitude', 'forecastTime', 'analysisTyp
 // aprire a siti terzi. ATOMS e i duplicati chiamano la propria /api
 // same-origin, quindi non serve CORS cross-origin per loro.
 const KNOWN_ORIGINS = new Set([
+  'https://aliseo-meteo.vercel.app',
+  // Vecchio dominio, rimasto attivo come alias dopo la rinomina.
   'https://meteo-consensus-app-1.vercel.app',
   'https://meteo-consensus-app-mp1d.vercel.app',
 ]);
