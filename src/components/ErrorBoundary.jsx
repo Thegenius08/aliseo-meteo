@@ -31,6 +31,9 @@ export class SectionErrorBoundary extends React.Component {
   }
 
   handleRetry = () => {
+    // Il genitore puo' ricreare il componente lazy: React.lazy cachea la
+    // promise rigettata, rimontare lo stesso componente non ritenta il fetch.
+    this.props.onRetry?.();
     this.setState((s) => ({ error: null, attempt: s.attempt + 1 }));
   };
 

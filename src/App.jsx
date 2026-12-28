@@ -33,12 +33,14 @@ import { LiquidGlassProvider } from './components/glass/index.js';
 // Retry singolo sul chunk: dopo un deploy un primo fetch puo' fallire (hash
 // cambiati / rete): senza retry l'errore saliva al boundary globale e
 // scorrendo fino alla mappa l'intera app mostrava "Qualcosa e' andato storto".
-const WeatherMap = lazy(() =>
-  import('./components/WeatherMap').catch(
-    () => new Promise((resolve) => { setTimeout(resolve, 600); })
-      .then(() => import('./components/WeatherMap'))
-  )
-);
+function loadWeatherMap(_attempt) { // _attempt: ogni valore = nuovo lazy, fetch ritentato
+  return lazy(() =>
+    import('./components/WeatherMap').catch(
+      () => new Promise((resolve) => { setTimeout(resolve, 600); })
+        .then(() => import('./components/WeatherMap'))
+    )
+  );
+}
 // Pannello "Avvisi e funzioni iOS": caricato solo alla prima apertura.
 const NotificationsSheet = lazy(() => import('./components/sheets/NotificationsSheet'));
 
@@ -107,6 +109,10 @@ export default function App() {
   const [error, setError] = useState(null);
   // Sheet aperti: 'search' | 'settings' | 'consensus' | null (un livello sopra la Home)
   const [sheet, setSheet] = useState(null);
+  // Tentativo mappa: al "Riprova" della sezione si ricrea il lazy, altrimenti
+  // React.lazy riproporrebbe la stessa promise rigettata (chunk 404 post-deploy).
+  const [mapAttempt, setMapAttempt] = useState(0);
+  const WeatherMap = useMemo(() => loadWeatherMap(mapAttempt), [mapAttempt]);
 
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isA11yOpen, setIsA11yOpen] = useState(false);
@@ -613,7 +619,7 @@ export default function App() {
 
                 {/* 10. Mappa: montata solo quando entra nel viewport */}
                 <LazyMount placeholderHeight={340}>
-                  <SectionErrorBoundary name="mappa">
+                  <SectionErrorBoundary name="mappa" onRetry={() => setMapAttempt((n) => n + 1)}>
                   <Suspense fallback={<ViewFallback />}>
                       <WeatherMap
                         location={location}

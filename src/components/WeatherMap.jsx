@@ -93,6 +93,7 @@ function WindCanvasOverlay({ windSpeed = 14, windDirection = 220, active = true 
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
     let animId = null;
 
     // Retina nitido + conteggio in base all'area
@@ -574,6 +575,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   useEffect(() => {
     if (!map || !mlRef.current) return undefined;
     const ensure = () => {
+      try {
       if (!radarStateRef.current) {
         const mk = (suffix) => {
           const srcId = `radar-${suffix}`;
@@ -602,6 +604,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         mk('back');
         radarStateRef.current = { showingFront: true };
       }
+      } catch { /* stile non pronto: il radar resta spento, la mappa vive */ }
     };
     const apply = (path) => {
       ensure();
