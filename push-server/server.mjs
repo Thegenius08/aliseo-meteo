@@ -28,8 +28,24 @@ import { createMetricsStore } from '../src/services/developer/metricsStore.js';
 import { JEV_DEFAULT_PRICE_PER_MTOK } from '../src/services/developer/jevCost.js';
 import { createDeveloperAuth, verifyPassword } from '../src/services/developer/developerAuth.js';
 import { deriveStatisticalDecision } from '../src/services/jev/jevFallback.js';
-import { isAllowedOrigin, isValidLatLon, isValidPushEndpoint } from './originGuard.mjs';
-import { createRateLimiter, clientIpFromRequest, validateJevRequestBody, jevPayloadHash } from '../src/services/jev/apiGuard.js';
+import {
+  isAllowedOrigin,
+  isValidLatLon,
+  isValidPushEndpoint,
+  clientIpFromRequest as localClientIp,
+  parseTrustProxy,
+  isValidRegistrationToken,
+} from './originGuard.mjs';
+import {
+  createSubscriptionStore,
+  applyPollResults,
+  upsertSubscription,
+  removeSubscription,
+  DEFAULT_MAX_SUBSCRIPTIONS,
+  DEFAULT_SUBSCRIPTION_MAX_AGE_MS,
+  DEFAULT_MAX_SEND_FAILURES,
+} from './subscriptionStore.mjs';
+import { createRateLimiter, validateJevRequestBody, jevPayloadHash } from '../src/services/jev/apiGuard.js';
 
 // Rate limit anti-abuso quota Jev (stessi valori del backend Vercel).
 const analyzeLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 1000 });
@@ -37,7 +53,9 @@ const calibrateLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 1000 });
 const jevGlobalLimiter = createRateLimiter({ limit: 300, windowMs: 60 * 1000 });
 
 function checkJevRateLimit(req, res, limiter) {
-  const perIp = limiter.check(clientIpFromRequest(req));
+  // IP dal socket: X-Real-IP/XFF solo con TRUST_PROXY esplicito (vedi
+  // originGuard.mjs); fidarsene di default aggirava limiti e lockout.
+  const perIp = limiter.check(localClientIp(req, { trustProxy: config.TRUST_PROXY }));
   const global = perIp.allowed ? jevGlobalLimiter.check('global') : perIp;
   if (perIp.allowed && global.allowed) return true;
   const retryAfterMs = Math.max(perIp.retryAfterMs, global.retryAfterMs);
@@ -92,6 +110,21 @@ function loadEnv() {
     DEVELOPER_MAX_ATTEMPTS: Number(env.DEVELOPER_MAX_ATTEMPTS || process.env.DEVELOPER_MAX_ATTEMPTS || 5),
     DEVELOPER_GLOBAL_MAX_ATTEMPTS: Number(env.DEVELOPER_GLOBAL_MAX_ATTEMPTS || process.env.DEVELOPER_GLOBAL_MAX_ATTEMPTS || 50),
     DEVELOPER_LOCKOUT_MS: Number(env.DEVELOPER_LOCKOUT_MS || process.env.DEVELOPER_LOCKOUT_MS || 5 * 60 * 1000),
+    // Segreto dedicato per firmare i token Developer (opzionale, consigliato):
+    // combinato con l'hash; stesso valore ovunque si vogliano gli stessi token.
+    DEVELOPER_SESSION_SECRET: env.DEVELOPER_SESSION_SECRET || process.env.DEVELOPER_SESSION_SECRET || '',
+    // Fidarsi di X-Real-IP/X-Forwarded-For SOLO dietro un proprio reverse
+    // proxy che li sovrascrive. Default: no, IP dal socket.
+    TRUST_PROXY: parseTrustProxy(env.TRUST_PROXY || process.env.TRUST_PROXY),
+    // Token di registrazione push opzionale: se impostato, /api/subscribe e
+    // /api/unsubscribe richiedono header X-Push-Registration-Token uguale
+    // (client: VITE_PUSH_REGISTRATION_TOKEN). Vuoto = default locale aperto.
+    PUSH_REGISTRATION_TOKEN: env.PUSH_REGISTRATION_TOKEN || process.env.PUSH_REGISTRATION_TOKEN || '',
+    PUSH_MAX_SUBSCRIPTIONS: Number(env.PUSH_MAX_SUBSCRIPTIONS || process.env.PUSH_MAX_SUBSCRIPTIONS || DEFAULT_MAX_SUBSCRIPTIONS),
+    // Potatura iscrizioni: eta' massima senza aggiornamento (giorni, 0 = mai)
+    // e fallimenti di invio consecutivi prima della rimozione (404/410 subito).
+    PUSH_SUBSCRIPTION_MAX_AGE_DAYS: Number(env.PUSH_SUBSCRIPTION_MAX_AGE_DAYS || process.env.PUSH_SUBSCRIPTION_MAX_AGE_DAYS || (DEFAULT_SUBSCRIPTION_MAX_AGE_MS / 86400000)),
+    PUSH_MAX_SEND_FAILURES: Number(env.PUSH_MAX_SEND_FAILURES || process.env.PUSH_MAX_SEND_FAILURES || DEFAULT_MAX_SEND_FAILURES),
     // --- Storage metriche Developer condiviso (OPZIONALE in locale) ---
     // Se assenti -> telemetria in memoria di processo. Su Vercel sono fornite
     // dall'integrazione KV/Upstash e restano SOLO lato server.
@@ -130,6 +163,7 @@ const serverStartedAt = Date.now();
 // Autenticazione Developer (verifica SOLO lato backend; nessuna password nel frontend).
 const developerAuth = createDeveloperAuth({
   passwordHash: config.DEVELOPER_PASSWORD_HASH,
+  sessionSecret: config.DEVELOPER_SESSION_SECRET,
   sessionTtlMs: config.DEVELOPER_SESSION_TTL_MS,
   maxAttempts: config.DEVELOPER_MAX_ATTEMPTS,
   globalMaxAttempts: config.DEVELOPER_GLOBAL_MAX_ATTEMPTS,
@@ -172,7 +206,7 @@ async function handleDeveloperLogin(req, res) {
     return sendJson(res, 503, { ok: false, reason: 'not_configured', error: 'Developer Mode non configurata sul server.' });
   }
   // Lockout per-IP: un terzo che sbaglia password blocca solo il suo IP.
-  const result = await developerAuth.login(data?.password, clientIpFromRequest(req));
+  const result = await developerAuth.login(data?.password, localClientIp(req, { trustProxy: config.TRUST_PROXY }));
   if (result.ok) {
     metrics.log('Developer login ok');
     return sendJson(res, 200, { ok: true, token: result.token, expiresInSeconds: result.expiresInSeconds });
@@ -460,21 +494,33 @@ function loadStore() {
 }
 function saveStore(store) {
   // Scrittura atomica: tmp + rename, mai un subscriptions.json troncato
-  // se il processo muore a meta' scrittura. Le richieste sono gestite in
-  // sequenza dal singolo processo Node (read-modify-write sincrono), quindi
-  // non servono lock tra richieste dello stesso server.
+  // se il processo muore a meta' scrittura. Le mutazioni sono serializzate
+  // da subscriptionStore.mutate() (coda + rilettura fresca).
   const tmp = `${STORE_PATH}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
   fs.renameSync(tmp, STORE_PATH);
 }
 
-const MAX_SUBSCRIPTIONS = 1000;
+const MAX_SUBSCRIPTIONS = Number.isFinite(config.PUSH_MAX_SUBSCRIPTIONS) && config.PUSH_MAX_SUBSCRIPTIONS > 0
+  ? Math.floor(config.PUSH_MAX_SUBSCRIPTIONS)
+  : DEFAULT_MAX_SUBSCRIPTIONS;
+const SUBSCRIPTION_MAX_AGE_MS = Number.isFinite(config.PUSH_SUBSCRIPTION_MAX_AGE_DAYS)
+  ? Math.max(0, config.PUSH_SUBSCRIPTION_MAX_AGE_DAYS) * 86400000
+  : DEFAULT_SUBSCRIPTION_MAX_AGE_MS;
+const MAX_SEND_FAILURES = Number.isFinite(config.PUSH_MAX_SEND_FAILURES) && config.PUSH_MAX_SEND_FAILURES > 0
+  ? Math.floor(config.PUSH_MAX_SEND_FAILURES)
+  : DEFAULT_MAX_SEND_FAILURES;
+const pruneOptions = () => ({ maxAgeMs: SUBSCRIPTION_MAX_AGE_MS, maxFailures: MAX_SEND_FAILURES });
+// Tutte le mutazioni dello store passano dalla coda serializzata con
+// rilettura fresca: il poll (lungo, con rete) non puo' piu' sovrascrivere
+// subscribe/unsubscribe arrivati nel frattempo. Vedi subscriptionStore.mjs.
+const subscriptionStore = createSubscriptionStore({ load: loadStore, save: saveStore });
 // Rate limit iscrizioni per IP: l'endpoint e' senza autenticazione per
 // design (il client si registra con la propria subscription push, che e'
 // gia' un segreto per-dispositivo), ma va protetto da flood/riempimento.
 const subscribeBuckets = new Map();
 function subscribeRateLimited(req) {
-  const ip = String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
+  const ip = localClientIp(req, { trustProxy: config.TRUST_PROXY });
   const now = Date.now();
   let bucket = subscribeBuckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
@@ -580,8 +626,28 @@ async function checkZone(lat, lon) {
   return deriveSevereAlerts(await res.json());
 }
 
+let pollInFlight = false;
+
 async function pollOnce() {
-  const store = loadStore();
+  // Niente poll sovrapposti (intervallo piu' corto del tempo di rete):
+  // due poll concorrenti duplicherebbero gli invii.
+  if (pollInFlight) {
+    console.log('[push-server] Controllo gia\' in corso, salto.');
+    return;
+  }
+  pollInFlight = true;
+  try {
+    await pollOnceInner();
+  } finally {
+    pollInFlight = false;
+  }
+}
+
+async function pollOnceInner() {
+  // Snapshot per il lavoro di rete; lo store vero viene riletto alla fine e
+  // riceve solo il delta per endpoint (applyPollResults): subscribe e
+  // unsubscribe arrivati durante il poll non vengono persi/resuscitati.
+  const store = subscriptionStore.loadSnapshot();
   if (store.subs.length === 0) {
     console.log('[push-server] Nessun iscritto, salto il controllo.');
     return;
@@ -595,17 +661,21 @@ async function pollOnce() {
   }
   console.log(`[push-server] Controllo ${zones.size} zone per ${store.subs.length} iscritti...`);
 
+  const results = [];
   for (const [key, zone] of zones) {
     let alerts = [];
     try {
       alerts = await checkZone(zone.lat, zone.lon);
     } catch (err) {
       console.warn(`[push-server] Zona ${key}:`, err.message);
-      continue;
+      continue; // nessun delta per questa zona: lastAlertIds intatti
     }
     for (const sub of zone.subs) {
       const known = new Set(sub.lastAlertIds || []);
       const fresh = alerts.filter((a) => !known.has(a.id));
+      const sentAlertIds = [];
+      let dead = false;
+      let failed = false;
       for (const alert of fresh) {
         try {
           await webpush.sendNotification(sub.subscription, JSON.stringify({
@@ -614,22 +684,33 @@ async function pollOnce() {
             tag: `${key}_${alert.id}`,
             url: './',
           }));
+          sentAlertIds.push(alert.id);
           console.log(`[push-server] Inviata "${alert.title}" a ${sub.label || sub.endpoint.slice(0, 40)}`);
         } catch (err) {
           console.warn('[push-server] Invio fallito:', err?.statusCode || err?.message);
           if (err?.statusCode === 404 || err?.statusCode === 410) {
-            sub.dead = true; // sottoscrizione scaduta: verrà potata
+            dead = true; // sottoscrizione scaduta: verra' potata dal delta
+            break;
           }
+          // Fallimento transitorio: l'ID NON entra in lastAlertIds, cosi'
+          // al prossimo poll l'allerta viene ritentata invece che persa.
+          failed = true;
         }
       }
-      sub.lastAlertIds = alerts.map((a) => a.id);
+      results.push({
+        endpoint: sub.endpoint,
+        activeAlertIds: alerts.map((a) => a.id),
+        sentAlertIds,
+        dead,
+        failed,
+      });
     }
   }
 
-  const before = store.subs.length;
-  store.subs = store.subs.filter((s) => !s.dead);
-  if (store.subs.length !== before) console.log(`[push-server] Rimossi ${before - store.subs.length} iscritti scaduti.`);
-  saveStore(store);
+  const { removed, pruned } = await subscriptionStore.mutate((fresh) =>
+    applyPollResults(fresh, results, pruneOptions()));
+  if (removed > 0) console.log(`[push-server] Rimossi ${removed} iscritti scaduti (404/410).`);
+  if (pruned > 0) console.log(`[push-server] Potati ${pruned} iscritti vecchi/falliti.`);
 }
 
 // --- HTTP API minima (niente dipendenze) ---
@@ -675,7 +756,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Push-Registration-Token');
   res.setHeader('Content-Type', 'application/json');
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -691,6 +772,19 @@ const server = http.createServer(async (req, res) => {
         push: pushEnabled,
         jev: publicJevStatusPayload(),
       }));
+      return;
+    }
+
+    if (req.method === 'GET' && req.url === '/api/vapid-public-key') {
+      // La chiave pubblica VAPID e' pubblica per definizione: il client la
+      // chiede qui invece di averla hardcoded, cosi' una coppia generata in
+      // self-hosting (npm run gen-vapid) funziona senza ricompilare il
+      // frontend, e una rotazione chiave viene rilevata dal client.
+      if (!pushEnabled) {
+        sendJson(res, 503, { ok: false, reason: 'push_not_configured' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, publicKey: config.VAPID_PUBLIC_KEY });
       return;
     }
 
@@ -768,17 +862,15 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: false, error: 'Troppe richieste' }));
         return;
       }
+      if (!isValidRegistrationToken(req.headers['x-push-registration-token'], config.PUSH_REGISTRATION_TOKEN)) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ ok: false, error: 'Token di registrazione richiesto' }));
+        return;
+      }
       const data = await readJson(req);
       if (!isValidPushEndpoint(data.subscription?.endpoint) || !isValidSubscriptionKeys(data.subscription) || !isValidLatLon(data.latitude, data.longitude)) {
         res.writeHead(400);
-        res.end(JSON.stringify({ ok: false, error: 'endpoint push https valido + latitude/longitude nei range richiesti' }));
-        return;
-      }
-      const store = loadStore();
-      const existing = store.subs.find((s) => s.endpoint === data.subscription.endpoint);
-      if (!existing && store.subs.length >= MAX_SUBSCRIPTIONS) {
-        res.writeHead(507);
-        res.end(JSON.stringify({ ok: false, error: 'Limite iscrizioni raggiunto' }));
+        res.end(JSON.stringify({ ok: false, error: 'endpoint push di un servizio noto (FCM/Apple/Mozilla/WNS) + latitude/longitude nei range richiesti' }));
         return;
       }
       const entry = {
@@ -788,11 +880,15 @@ const server = http.createServer(async (req, res) => {
         longitude: data.longitude,
         label: String(data.label || '').slice(0, 120),
         updatedAt: new Date().toISOString(),
-        lastAlertIds: existing?.lastAlertIds || [],
       };
-      if (existing) Object.assign(existing, entry);
-      else store.subs.push(entry);
-      saveStore(store);
+      // Mutazione serializzata su store fresco: niente race col poll.
+      const result = await subscriptionStore.mutate((fresh) =>
+        upsertSubscription(fresh, entry, { maxSubscriptions: MAX_SUBSCRIPTIONS, ...pruneOptions() }));
+      if (!result.ok) {
+        res.writeHead(507);
+        res.end(JSON.stringify({ ok: false, error: 'Limite iscrizioni raggiunto' }));
+        return;
+      }
       res.writeHead(200);
       res.end(JSON.stringify({ ok: true }));
       return;
@@ -804,10 +900,13 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: false, error: 'Troppe richieste' }));
         return;
       }
+      if (!isValidRegistrationToken(req.headers['x-push-registration-token'], config.PUSH_REGISTRATION_TOKEN)) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ ok: false, error: 'Token di registrazione richiesto' }));
+        return;
+      }
       const data = await readJson(req);
-      const store = loadStore();
-      store.subs = store.subs.filter((s) => s.endpoint !== data.endpoint);
-      saveStore(store);
+      await subscriptionStore.mutate((fresh) => removeSubscription(fresh, data.endpoint));
       res.writeHead(200);
       res.end(JSON.stringify({ ok: true }));
       return;
@@ -839,6 +938,8 @@ server.listen(config.PORT, config.HOST, () => {
   console.log(developerProtectionEnabled()
     ? '[push-server] Developer Mode protetta da password.'
     : '[push-server] Developer Mode CHIUSA: imposta DEVELOPER_PASSWORD_HASH per abilitarla.');
+  if (config.TRUST_PROXY) console.log('[push-server] TRUST_PROXY attivo: IP client da X-Real-IP/X-Forwarded-For (solo dietro reverse proxy proprio).');
+  if (config.PUSH_REGISTRATION_TOKEN) console.log('[push-server] Token di registrazione push richiesto per subscribe/unsubscribe.');
   if (!pushEnabled) return;
   console.log(`[push-server] Controllo push ogni ${config.POLL_MINUTES} min.`);
   pollOnce().catch((e) => console.warn('[push-server] Primo controllo:', e.message));
