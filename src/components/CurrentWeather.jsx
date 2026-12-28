@@ -141,7 +141,7 @@ export default function CurrentWeather({
             title="Quanto i modelli sono d'accordo tra loro"
           >
             <span aria-hidden="true">{current.confidence.score >= 80 ? '✓' : current.confidence.score >= 65 ? '~' : '!'}</span>
-            {current.confidence.score >= 80 ? 'Affidabile' : current.confidence.score >= 65 ? 'Moderata' : 'Incerta'} {current.confidence.score}%
+            {current.confidence.label || (current.confidence.score >= 80 ? 'Alta' : current.confidence.score >= 65 ? 'Media' : 'Bassa')} {current.confidence.score}%
           </div>
         ) : null}
 

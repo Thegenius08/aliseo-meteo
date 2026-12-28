@@ -82,8 +82,12 @@ export default function ConsensusStrip({ confidence, current, sourceCount = 0, d
       {/* Rischio meteo (dal motore decisionale): richiesto dalla UI */}
       {riskLabel && (
         <p className="mt-1 pl-[44px] text-[11px] text-slate-400">
-          Rischio meteo: <strong className="text-slate-200">{riskLabel}</strong>
-          {decision?.anomaly ? ' \u00b7 anomalia rilevata' : ''}
+          Rischio meteo severo: <strong className="text-slate-200">{riskLabel}</strong>
+          {decision?.anomaly
+            ? (decision.severe_weather_risk === 'none'
+              ? ' \u00b7 segnale anomalo nei modelli, senza rischio severo'
+              : ' \u00b7 anomalia rilevata')
+            : ''}
         </p>
       )}
 

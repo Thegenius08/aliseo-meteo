@@ -23,13 +23,22 @@ import useGpsWatch from './hooks/useGpsWatch';
 import useAlerts from './hooks/useAlerts';
 import useForecastConfidence from './hooks/useForecastConfidence';
 import LazyMount from './components/LazyMount';
+import { SectionErrorBoundary } from './components/ErrorBoundary';
 import Footer from './components/Footer';
 import { countActiveSources } from './services/sources';
 import { resolveFlags } from './services/weather/config/featureFlags.js';
 import { LiquidGlassProvider } from './components/glass/index.js';
 
-// Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera
-const WeatherMap = lazy(() => import('./components/WeatherMap'));
+// Code splitting: mappa e grafici viaggiano in chunk separati, la Home resta leggera.
+// Retry singolo sul chunk: dopo un deploy un primo fetch puo' fallire (hash
+// cambiati / rete): senza retry l'errore saliva al boundary globale e
+// scorrendo fino alla mappa l'intera app mostrava "Qualcosa e' andato storto".
+const WeatherMap = lazy(() =>
+  import('./components/WeatherMap').catch(
+    () => new Promise((resolve) => { setTimeout(resolve, 600); })
+      .then(() => import('./components/WeatherMap'))
+  )
+);
 // Pannello "Avvisi e funzioni iOS": caricato solo alla prima apertura.
 const NotificationsSheet = lazy(() => import('./components/sheets/NotificationsSheet'));
 
@@ -265,11 +274,7 @@ export default function App() {
 
   // Fonti ATTIVE = quelle realmente usate dal runtime (audit). Mai il totale del
   // registry: se il runtime ne usa 20, la UI deve dire 20.
-  const sourceCount = useMemo(() => {
-    const used = weatherData?.advanced?.diagnostics?.audit?.used;
-    if (typeof used === 'number' && used > 0) return used;
-    return countActiveSources(weatherData);
-  }, [weatherData]);
+  const sourceCount = useMemo(() => countActiveSources(weatherData), [weatherData]);
 
   // Orologio condiviso: un solo timer per HourlyForecast + PrecipNowcast,
   // allineato al minuto e in pausa quando la scheda è in background.
@@ -608,6 +613,7 @@ export default function App() {
 
                 {/* 10. Mappa: montata solo quando entra nel viewport */}
                 <LazyMount placeholderHeight={340}>
+                  <SectionErrorBoundary name="mappa">
                   <Suspense fallback={<ViewFallback />}>
                       <WeatherMap
                         location={location}
@@ -623,6 +629,7 @@ export default function App() {
                       }
                     />
                   </Suspense>
+                  </SectionErrorBoundary>
                 </LazyMount>
 
                 {/* 11. Dettagli ambientali (aria, vento, UV, umidità, pressione, sole) */}
@@ -631,6 +638,7 @@ export default function App() {
                   daily={weatherData?.daily}
                   airQuality={airQuality}
                   unit={unit}
+                  isDay={currentDisplay.isDay}
                 />
             </>
           )}

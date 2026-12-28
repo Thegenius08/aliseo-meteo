@@ -881,11 +881,28 @@ export function processMultiModelPayload(apiData, options = {}) {
   }
 
   // 3. Situazione Attuale di Consenso
-  const currentHour = hourlyConsensus[0] || {};
-  const currentVisibility = hourly?.visibility?.[0] ?? currentHour.visibility ?? null;
+  // Slot orario di "adesso" (floor su current.time), NON mezzanotte e NON il
+  // current Open-Meteo grezzo: quello e' un modello singolo best-match e puo'
+  // stare >2C dal consenso orario della stessa ora (audit 28 dic, 5/38 casi),
+  // facendo sembrare home e striscia oraria in contraddizione. Il valore
+  // grezzo resta in observedTemperature per diagnosi.
+  const currentTime = typeof current?.time === 'string' ? current.time : null;
+  const currentHour = (currentTime
+    ? [...hourlyConsensus].reverse().find((h) => typeof h.time === 'string' && h.time <= currentTime)
+    : null) || hourlyConsensus[0] || {};
+  const currentVisibility = currentHour.visibility ?? hourly?.visibility?.[0] ?? null;
+  const observedTemp = Number.isFinite(current?.temperature_2m) ? current.temperature_2m : null;
+  const consensusTemp = Number.isFinite(currentHour.temperature) ? currentHour.temperature : observedTemp;
+  const apparentOffset = Number.isFinite(current?.apparent_temperature) && observedTemp !== null
+    ? current.apparent_temperature - observedTemp
+    : null;
   const currentConsensus = {
-    temperature: current?.temperature_2m ?? currentHour.temperature,
-    apparentTemperature: current?.apparent_temperature ?? (Number.isFinite(currentHour.temperature) ? currentHour.temperature - 1.2 : null),
+    temperature: consensusTemp,
+    observedTemperature: observedTemp,
+    time: currentHour.time ?? currentTime,
+    apparentTemperature: Number.isFinite(consensusTemp)
+      ? consensusTemp + (apparentOffset ?? -1.2)
+      : (current?.apparent_temperature ?? null),
     humidity: current?.relative_humidity_2m ?? hourly?.relative_humidity_2m?.[0] ?? 60,
     precipitation: current?.precipitation ?? currentHour.precipitation,
     precipitationProbability: currentHour.precipitationProbability,

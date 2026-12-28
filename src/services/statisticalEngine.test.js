@@ -284,3 +284,26 @@ describe('detectPrecipitationEvents', () => {
     expect(detectPrecipitationEvents(hourly, null, 'UTC', 48)).toEqual([]);
   });
 });
+
+describe('current legacy allineato al consenso orario (audit 28 dic)', () => {
+  it('home = consenso dello slot corrente, non current Open-Meteo grezzo', () => {
+    const raw = {
+      hourly: {
+        time: ['2026-01-01T00:00', '2026-01-01T01:00'],
+        temperature_2m_icon_eu: [1, 2],
+        temperature_2m_ecmwf_ifs025: [2, 3],
+        temperature_2m_italia_meteo_arpae_icon_2i: [1.5, 2.5],
+        weather_code_icon_eu: [45, 45],
+        weather_code_ecmwf_ifs025: [45, 45],
+      },
+      daily: { time: ['2026-01-01'] },
+      // current grezzo volutamente distante (+5C): modello singolo best-match
+      current: { time: '2026-01-01T00:45', temperature_2m: 6.5, apparent_temperature: 5.5, weather_code: 45, is_day: 0 },
+    };
+    const out = processMultiModelPayload(raw);
+    expect(out.current.time).toBe('2026-01-01T00:00');
+    expect(out.current.temperature).toBe(out.hourly[0].temperature);
+    expect(out.current.temperature).not.toBe(6.5);
+    expect(out.current.observedTemperature).toBe(6.5);
+  });
+});

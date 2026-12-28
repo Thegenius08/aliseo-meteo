@@ -17,15 +17,19 @@ import {
   formatTemp
 } from '../utils/formatters';
 
-export default function WeatherDetails({ current, daily = [], airQuality = null, unit = 'C' }) {
+export default function WeatherDetails({ current, daily = [], airQuality = null, unit = 'C', isDay = true }) {
   const todayDaily = daily?.[0] || {};
-  const uvIndex = todayDaily.uv_index_max ?? 4;
+  // Il daily del consenso espone uvIndexMax (camelCase): leggere uv_index_max
+  // dava sempre undefined e il fallback inventava "Moderato 4" anche di notte.
+  const uvRaw = todayDaily.uvIndexMax ?? todayDaily.uv_index_max ?? null;
+  const uvIndex = Number.isFinite(uvRaw) ? Math.round(uvRaw * 10) / 10 : null;
   const uvInfo = getUVDescription(uvIndex);
 
   const aqiValue = airQuality?.european_aqi ?? 22;
   const aqiInfo = getAQIDescription(aqiValue);
 
-  const humidity = current?.humidity ?? 62;
+  const humidityRaw = current?.humidity ?? 62;
+  const humidity = Number.isFinite(humidityRaw) ? Math.round(humidityRaw) : 62;
   const temp = current?.temperature ?? 22;
   const a = 17.27;
   const b = 237.7;
@@ -34,6 +38,14 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
 
   const windDir = current?.windDirection ?? 0;
   const cardinal = getWindDirection(windDir);
+
+  // Etichetta e valore principale dalla pressione al livello del mare (lo
+  // standard meteo): la pressione in superficie cala con la quota e a Monza
+  // dava "Bassa Pressione 996" con 1021 hPa al mare, cioe' alta pressione.
+  const pressureMsl = Number.isFinite(current?.pressureMsl) ? current.pressureMsl : null;
+  const surfacePressure = Number.isFinite(current?.surfacePressure) ? current.surfacePressure : null;
+  const displayPressure = pressureMsl ?? surfacePressure ?? 1013;
+  const pressureLabel = displayPressure >= 1013 ? 'Alta Pressione' : 'Bassa Pressione';
 
   const sunriseStr = todayDaily.sunrise;
   const sunsetStr = todayDaily.sunset;
@@ -63,7 +75,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
 
         <div>
           <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
-            {uvIndex}
+            {uvIndex ?? '—'}
             <span className="text-sm font-bold text-slate-300 ml-1.5">/ 11+</span>
           </div>
         </div>
@@ -73,11 +85,13 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
           <div className="h-2 w-full bg-slate-950/80 rounded-full overflow-hidden border border-white/10 shadow-inner">
             <div
               className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-full shadow-md"
-              style={{ width: `${Math.min(100, (uvIndex / 11) * 100)}%` }}
+              style={{ width: `${Math.min(100, ((uvIndex ?? 0) / 11) * 100)}%` }}
             />
           </div>
           <p className="text-xs text-slate-200 font-medium leading-relaxed text-contrast-subtle">
-            {uvInfo.advice}
+            {isDay === false
+              ? 'Massimo diurno previsto per oggi: ora è notte, indice UV attuale 0.'
+              : uvInfo.advice}
           </p>
         </div>
       </div>
@@ -175,7 +189,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <span>Umidità Relativa</span>
           </div>
           <span className="text-xs font-black text-sky-200 bg-sky-500/20 px-2.5 py-0.5 rounded-full border border-sky-400/40">
-            {humidity}%
+            {humidity >= 80 ? 'Molto umida' : humidity >= 60 ? 'Umida' : humidity >= 40 ? 'Confortevole' : 'Secca'}
           </span>
         </div>
 
@@ -201,19 +215,22 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <span>Pressione Barica</span>
           </div>
           <span className="text-xs font-black text-indigo-200 bg-indigo-500/20 px-2.5 py-0.5 rounded-full border border-indigo-400/40">
-            {current?.surfacePressure >= 1013 ? 'Alta Pressione' : 'Bassa Pressione'}
+            {pressureLabel}
           </span>
         </div>
 
         <div>
           <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
-            {Math.round(current?.surfacePressure || current?.pressureMsl || 1013)}
+            {Math.round(displayPressure)}
             <span className="text-sm font-bold text-slate-300 ml-1.5">hPa</span>
           </div>
         </div>
 
         <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
-          Livello del mare: <strong className="text-white font-extrabold">{Math.round(current?.pressureMsl || 1013)} hPa</strong>. Campo barico stabile.
+          {pressureMsl !== null ? <>Al livello del mare.</> : <>In superficie.</>}
+          {surfacePressure !== null && pressureMsl !== null && Math.round(surfacePressure) !== Math.round(pressureMsl)
+            ? <> In superficie: <strong className="text-white font-extrabold">{Math.round(surfacePressure)} hPa</strong> (cala con la quota).</>
+            : null}
         </p>
       </div>
 

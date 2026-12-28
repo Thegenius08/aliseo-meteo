@@ -205,7 +205,10 @@ export function adaptForecast(input = {}) {
     ? Math.min(Math.max(rawNowIndex, 0), advanced.hourly.length - 1)
     : 0;
   const a0 = advanced.hourly[nowIndex] || byTime.get(baseCurrent.time) || advanced.hourly[0] || {};
-  const sourceCount = advanced.diagnostics?.sourcesAvailable ?? 0;
+  // Stesso conteggio unico della UI: fonti usate, non il pool disponibile.
+  const diag = advanced.diagnostics || {};
+  const sourceCount = [diag.audit?.used, diag.sourcesUsed, diag.sourcesAvailable]
+    .find((n) => typeof n === 'number' && n > 0) ?? 0;
 
   const current = {
     ...baseCurrent,

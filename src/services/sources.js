@@ -9,11 +9,17 @@ export function countConfiguredSources() {
   return configuredSourceCount();
 }
 
-/** Quanti modelli hanno davvero dati nell'ora corrente del consenso. */
-export function countActiveSources(weatherData) {
-  // Se il motore avanzato ha calcolato l'ensemble, usa il suo conteggio reale.
-  const advancedCount = weatherData?.advanced?.diagnostics?.sourcesAvailable;
-  if (typeof advancedCount === 'number' && advancedCount > 0) return advancedCount;
+/**
+ * UNICA fonte di verita' per il conteggio mostrato in UI: le fonti davvero
+ * usate dal consenso (audit.used / sourcesUsed). sourcesAvailable e' il pool
+ * con qualche dato (puo' essere piu' grande, es. 50 vs 33 usate): mostrarlo
+ * in una sezione e le usate in un'altra crea il "33 vs 50" visto dal vivo.
+ */
+export function resolveSourceCount(weatherData) {
+  const diag = weatherData?.advanced?.diagnostics;
+  for (const n of [diag?.audit?.used, diag?.sourcesUsed, diag?.sourcesAvailable]) {
+    if (typeof n === 'number' && n > 0) return n;
+  }
 
   const models = weatherData?.current?.models;
   if (!models) return 0;
@@ -21,6 +27,11 @@ export function countActiveSources(weatherData) {
     const m = models[k];
     return m && (m.temperature !== undefined && m.temperature !== null);
   }).length;
+}
+
+/** Alias storico: stesso conteggio unico di resolveSourceCount. */
+export function countActiveSources(weatherData) {
+  return resolveSourceCount(weatherData);
 }
 
 export function formatSourceCount(n) {

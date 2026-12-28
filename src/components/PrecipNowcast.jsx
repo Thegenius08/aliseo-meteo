@@ -120,7 +120,7 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
           </span>
           <div>
             <p className="font-black text-white text-sm sm:text-base">Niente pioggia, grandine o neve per 48 ore</p>
-            <p className="text-[11px] sm:text-xs text-slate-300">{sourceCount ? `Tutte le ${sourceCount} fonti concordano` : 'Le fonti concordano'}: resta asciutto.</p>
+            <p className="text-[11px] sm:text-xs text-slate-300">{sourceCount ? `Consenso di ${sourceCount} fonti` : 'Consenso multi-fonte'}: resta asciutto.</p>
           </div>
         </div>
       ) : (

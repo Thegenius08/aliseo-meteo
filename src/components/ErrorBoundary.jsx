@@ -8,6 +8,55 @@ import { RefreshCw, CloudOff } from 'lucide-react';
  * - logga solo in sviluppo (in produzione nessuno stack finisce all'utente)
  * - un tap ricarica l'app ripartendo dallo stato salvato
  */
+/**
+ * Boundary di SEZIONE: un errore in una sezione sotto la Home (es. la mappa
+ * lazy che monta allo scorrimento, o il suo chunk che non si scarica dopo un
+ * deploy) non deve uccidere tutta l'app con la schermata globale. Mostra un
+ * fallback compatto con riprova; il resto della pagina resta usabile.
+ */
+export class SectionErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null, attempt: 0 };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidCatch(error, info) {
+    if (import.meta.env?.DEV) {
+      console.error(`Errore sezione ${this.props.name || ''}:`, error, info?.componentStack);
+    }
+  }
+
+  handleRetry = () => {
+    this.setState((s) => ({ error: null, attempt: s.attempt + 1 }));
+  };
+
+  render() {
+    const { error, attempt } = this.state;
+    if (!error) {
+      // key sull'attempt: al riprova i figli lazy rimontano da zero
+      return <React.Fragment key={attempt}>{this.props.children}</React.Fragment>;
+    }
+    if (this.props.fallback !== undefined) return this.props.fallback;
+    return (
+      <div className="liquid-glass rounded-2xl sm:rounded-3xl p-5 flex flex-col items-center gap-3 text-center" role="alert">
+        <CloudOff size={22} className="text-sky-300" />
+        <p className="text-xs sm:text-sm text-slate-200 font-bold">
+          {this.props.name ? `Sezione ${this.props.name} non disponibile` : 'Sezione non disponibile'} al momento.
+          Il resto delle previsioni resta visibile.
+        </p>
+        <button type="button" onClick={this.handleRetry} className="ds-btn-primary">
+          <RefreshCw size={15} />
+          Riprova
+        </button>
+      </div>
+    );
+  }
+}
+
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);

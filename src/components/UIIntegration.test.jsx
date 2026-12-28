@@ -7,6 +7,7 @@ import { renderToString } from 'react-dom/server';
 import { adaptForecast } from '../services/weather/adapter/forecastAdapter.js';
 import CurrentWeather from './CurrentWeather';
 import ConsensusStrip from './ConsensusStrip';
+import { resolveSourceCount } from '../services/sources';
 
 function legacyConsensus() {
   return {
@@ -46,17 +47,17 @@ describe('UI consuma il forecast avanzato', () => {
       current: ui.current,
       daily: ui.daily,
       unit: 'C',
-      sourceCount: 42,
+      sourceCount: resolveSourceCount(ui),
     })));
     // temperatura avanzata (12°C), non quella legacy (3°C)
     expect(html).toContain('12°C');
     // confidence avanzata (87) mostrata come verdetto
     expect(html).toContain('87%');
-    expect(html).toContain('Affidabile');
+    expect(html).toContain('Alta'); // stessa etichetta della ConsensusStrip
     // max giornaliero derivato dall'advanced (13°C), non il legacy (8°C)
     expect(html).toContain('13°C');
-    // conteggio fonti dal motore avanzato
-    expect(html).toContain('42');
+    // conteggio unico: fonti usate (40), non pool disponibile (42)
+    expect(html).toContain('Consenso 40 Fonti');
   });
 
   it('ConsensusStrip mostra "Forecast Confidence" con stato e valore avanzati', () => {
