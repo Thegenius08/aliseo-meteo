@@ -11,10 +11,22 @@ import {
 } from './weatherSources.js';
 
 describe('weatherSources registry', () => {
-  it('contiene esattamente 50 fonti reali e nessun duplicato', () => {
+  it('contiene esattamente 50 voci configurate e nessun duplicato', () => {
     expect(WEATHER_SOURCES.length).toBe(50);
     const ids = WEATHER_SOURCES.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('le derivate sono Stime Italia trasparenti, non enti interrogati', () => {
+    const derived = MODEL_SOURCES.filter((s) => s.providerType === 'derived');
+    expect(derived).toHaveLength(2);
+    for (const d of derived) {
+      expect(d.name).toMatch(/^Stima Italia \d \(derivata\)$/);
+      expect(d.provider).toBe('Stima Italia (derivata)');
+    }
+    // Le derivate non vengono mai chieste all'API come modelli.
+    expect(modelIds({ extended: true })).not.toContain('treb_meteo');
+    expect(modelIds({ extended: true })).not.toContain('aeronautica_militare');
   });
 
   it('ogni fonte ha i campi obbligatori del registry', () => {

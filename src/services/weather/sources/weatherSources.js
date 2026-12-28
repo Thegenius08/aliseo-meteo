@@ -132,8 +132,9 @@ const MODEL_SPECS = [
   ['chmi_aladin_seamless', 'CHMI ALADIN Seamless', 'CHMI', 'central_europe', 2, '6h', 0.80, true, 3],
   ['chmi_aladin_central_europe_2km', 'CHMI ALADIN Central Europe 2km', 'CHMI', 'central_europe', 2, '6h', 0.80, true, 3],
   // --- alias/sintesi italiane (derivate, compatibilita' legacy) ---
-  ['treb_meteo', '3B Meteo (sintesi Italia)', '3B Meteo', 'italy', 2.5, '6h', 0.78, false, 3, 'derived'],
-  ['aeronautica_militare', 'Aeronautica Militare (sintesi COSMO)', 'Aeronautica Militare', 'italy', 2.2, '6h', 0.79, false, 3, 'derived'],
+  // Chiavi interne legacy: miscele derivate, NON enti interrogati.
+  ['treb_meteo', 'Stima Italia 1 (derivata)', 'Stima Italia (derivata)', 'italy', 2.5, '6h', 0.78, false, 3, 'derived'],
+  ['aeronautica_militare', 'Stima Italia 2 (derivata)', 'Stima Italia (derivata)', 'italy', 2.2, '6h', 0.79, false, 3, 'derived'],
 ];
 
 const CORE_MODEL_IDS = new Set(MODEL_SPECS.slice(0, 19).map(([id]) => id));
