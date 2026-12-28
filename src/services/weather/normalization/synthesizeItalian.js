@@ -1,4 +1,4 @@
-// Sintesi delle fonti italiane derivate (3B Meteo, Aeronautica Militare).
+// Sintesi delle stime Italia derivate (miscele interne, nessun ente interrogato).
 //
 // Nel registry esistono come fonti "derived": non hanno un modello Open-Meteo
 // proprio ma vengono derivate dai modelli reali che coprono meglio l'Italia

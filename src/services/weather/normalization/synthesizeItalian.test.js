@@ -6,7 +6,7 @@ import { synthesizeDerivedItalian } from './synthesizeItalian.js';
 import { modelIds } from '../sources/weatherSources.js';
 
 describe('synthesizeDerivedItalian', () => {
-  it('sintetizza 3B Meteo e Aeronautica dai modelli reali (non piu\' escluse)', () => {
+  it('sintetizza le Stime Italia derivate dai modelli reali (non piu\' escluse)', () => {
     const qc = runQualityControl(normalizeOpenMeteoPayload(buildRaw(modelIds(), { hours: 12 }), { horizonHours: 12 }));
     expect(qc.sources.treb_meteo?.hasAny).toBeFalsy();
     expect(qc.sources.aeronautica_militare?.hasAny).toBeFalsy();
