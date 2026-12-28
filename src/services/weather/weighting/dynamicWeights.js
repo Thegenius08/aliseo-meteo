@@ -51,8 +51,8 @@ export function correlationFactor(sourceId, familyCounts) {
 }
 
 /**
- * INDIPENDENZA (anti-doppio-conteggio): una fonte DERIVATA (es. 3B Meteo /
- * Aeronautica in Italia) e' una combinazione di modelli GIA' presenti
+ * INDIPENDENZA (anti-doppio-conteggio): una fonte DERIVATA (es. le Stime
+ * Italia) e' una combinazione di modelli GIA' presenti
  * nell'ensemble: non e' un osservatore indipendente in piu'. Il fattore < 1
  * viene applicato alla SUA affidabilita' nel calcolo della confidence, cosi'
  * l'accordo tra fonti correlate non gonfia l'affidabilita' complessiva.
