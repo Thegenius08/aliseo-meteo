@@ -396,7 +396,7 @@ export default function App() {
   const sunset = todayDaily?.sunset;
 
   const currentDisplay = useMemo(() => resolveWeatherDisplay({
-    code: current?.weatherCode ?? 0,
+    code: current?.weatherCode ?? null,
     time: null,
     sunrise: sunrise || null,
     sunset: sunset || null,

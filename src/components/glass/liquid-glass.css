@@ -31,7 +31,7 @@
   /* Token pubblici del sistema (spec §2). */
   --glass-background: rgba(9, 14, 26, 0.55);
   --glass-background-strong: rgba(9, 14, 26, 0.66);
-  --glass-background-subtle: rgba(9, 14, 26, 0.42);
+  --glass-background-subtle: rgba(9, 14, 26, 0.52);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-highlight: rgba(255, 255, 255, 0.22);
   --glass-shadow: 0 8px 30px -6px rgba(0, 0, 0, 0.45);
@@ -52,9 +52,9 @@
 
 /* Intensità (spec §19): cambiano blur/trasparenza/luce, mai la tinta. */
 html[data-lg-intensity="soft"] {
-  --glass-background: rgba(9, 14, 26, 0.42);
-  --glass-background-strong: rgba(9, 14, 26, 0.52);
-  --glass-background-subtle: rgba(9, 14, 26, 0.30);
+  --glass-background: rgba(9, 14, 26, 0.54);
+  --glass-background-strong: rgba(9, 14, 26, 0.62);
+  --glass-background-subtle: rgba(9, 14, 26, 0.52);
   --glass-blur: 18px;
   --glass-saturation: 160%;
   --glass-specular: rgba(255, 255, 255, 0.07);
@@ -81,14 +81,14 @@ html[data-lg-theme="sunset"]  { --glass-tint: 28, 14, 30;  --glass-glow: rgba(25
 html[data-lg-theme="night"]   { --glass-tint: 4, 8, 20;    --glass-glow: rgba(99, 102, 241, 0.18);  --glass-edge-top: rgba(165, 180, 252, 0.26); --glass-edge: rgba(165, 180, 252, 0.18); }
 
 /* Aggiorna gli sfondi token quando cambia il tema (il vetro "beve" il cielo). */
-html[data-lg-theme="clear"]   { --glass-background: rgba(9, 16, 34, 0.55);  --glass-background-strong: rgba(9, 16, 34, 0.66);  --glass-background-subtle: rgba(9, 16, 34, 0.42); }
-html[data-lg-theme="rain"]    { --glass-background: rgba(8, 18, 38, 0.58);  --glass-background-strong: rgba(8, 18, 38, 0.68);  --glass-background-subtle: rgba(8, 18, 38, 0.44); }
-html[data-lg-theme="storm"]   { --glass-background: rgba(16, 12, 34, 0.60); --glass-background-strong: rgba(16, 12, 34, 0.70); --glass-background-subtle: rgba(16, 12, 34, 0.46); }
-html[data-lg-theme="snow"]    { --glass-background: rgba(18, 26, 40, 0.52); --glass-background-strong: rgba(18, 26, 40, 0.62); --glass-background-subtle: rgba(18, 26, 40, 0.38); }
-html[data-lg-theme="fog"]     { --glass-background: rgba(20, 26, 36, 0.55); --glass-background-strong: rgba(20, 26, 36, 0.65); --glass-background-subtle: rgba(20, 26, 36, 0.41); }
-html[data-lg-theme="sunrise"] { --glass-background: rgba(30, 18, 32, 0.55); --glass-background-strong: rgba(30, 18, 32, 0.66); --glass-background-subtle: rgba(30, 18, 32, 0.42); }
-html[data-lg-theme="sunset"]  { --glass-background: rgba(28, 14, 30, 0.57); --glass-background-strong: rgba(28, 14, 30, 0.67); --glass-background-subtle: rgba(28, 14, 30, 0.43); }
-html[data-lg-theme="night"]   { --glass-background: rgba(4, 8, 20, 0.62);   --glass-background-strong: rgba(4, 8, 20, 0.72);   --glass-background-subtle: rgba(4, 8, 20, 0.48); }
+html[data-lg-theme="clear"]   { --glass-background: rgba(9, 16, 34, 0.55);  --glass-background-strong: rgba(9, 16, 34, 0.66);  --glass-background-subtle: rgba(9, 16, 34, 0.52); }
+html[data-lg-theme="rain"]    { --glass-background: rgba(8, 18, 38, 0.58);  --glass-background-strong: rgba(8, 18, 38, 0.68);  --glass-background-subtle: rgba(8, 18, 38, 0.52); }
+html[data-lg-theme="storm"]   { --glass-background: rgba(16, 12, 34, 0.60); --glass-background-strong: rgba(16, 12, 34, 0.70); --glass-background-subtle: rgba(16, 12, 34, 0.52); }
+html[data-lg-theme="snow"]    { --glass-background: rgba(18, 26, 40, 0.52); --glass-background-strong: rgba(18, 26, 40, 0.62); --glass-background-subtle: rgba(18, 26, 40, 0.52); }
+html[data-lg-theme="fog"]     { --glass-background: rgba(20, 26, 36, 0.55); --glass-background-strong: rgba(20, 26, 36, 0.65); --glass-background-subtle: rgba(20, 26, 36, 0.52); }
+html[data-lg-theme="sunrise"] { --glass-background: rgba(30, 18, 32, 0.55); --glass-background-strong: rgba(30, 18, 32, 0.66); --glass-background-subtle: rgba(30, 18, 32, 0.52); }
+html[data-lg-theme="sunset"]  { --glass-background: rgba(28, 14, 30, 0.57); --glass-background-strong: rgba(28, 14, 30, 0.67); --glass-background-subtle: rgba(28, 14, 30, 0.52); }
+html[data-lg-theme="night"]   { --glass-background: rgba(4, 8, 20, 0.62);   --glass-background-strong: rgba(4, 8, 20, 0.72);   --glass-background-subtle: rgba(4, 8, 20, 0.52); }
 
 /* =========================================================================
    MATERIALE iOS 26 — come il vetro vero di Apple:
@@ -516,18 +516,20 @@ html[data-lg-effective="glass"] .liquid-glass {
   text-shadow: none;
 }
 
-/* Variante chiara (se il SO è light e l'app segue): vetro latte, testo scuro. */
+/* SO light: l'app resta dark-first (testi bianchi): niente vetro bianco,
+   si forzano gli stessi token scuri per non perdere contrasto. */
 @media (prefers-color-scheme: light) {
   html[data-lg-effective="glass"] {
-    --glass-background: rgba(255, 255, 255, 0.55);
-    --glass-background-strong: rgba(255, 255, 255, 0.68);
-    --glass-background-subtle: rgba(255, 255, 255, 0.42);
-    --glass-border: rgba(15, 23, 42, 0.10);
-    --glass-highlight: rgba(255, 255, 255, 0.7);
-    --glass-edge-top: rgba(255, 255, 255, 0.8);
-    --glass-edge: rgba(15, 23, 42, 0.12);
-    --glass-shadow: 0 8px 30px -6px rgba(15, 23, 42, 0.25);
-    --glass-brightness: 1.02;
+    --glass-background: rgba(9, 14, 26, 0.60);
+    --glass-background-strong: rgba(9, 14, 26, 0.70);
+    --glass-background-subtle: rgba(9, 14, 26, 0.52);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.22);
+    --glass-edge-top: rgba(255, 255, 255, 0.30);
+    --glass-edge: rgba(255, 255, 255, 0.16);
+    --glass-shadow: 0 8px 30px -6px rgba(0, 0, 0, 0.45);
+    --glass-brightness: 1.04;
+    color-scheme: dark;
   }
 }
 

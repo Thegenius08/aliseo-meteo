@@ -25,7 +25,7 @@ describe('conteggio fonti unico (33 vs 50)', () => {
   });
   it('nowcast dichiara lo stesso conteggio senza "tutte le N fonti"', () => {
     const html = renderToString(React.createElement(PrecipNowcast, {
-      hourly: [], minutely15: null, timezone: 'Europe/Rome', sourceCount: 33,
+      hourly: [{ time: '2026-12-28T12:00', precipitation: 0, precipitationProbability: 0 }], minutely15: null, timezone: 'Europe/Rome', sourceCount: 33,
     }));
     expect(html).toContain('Consenso di 33 fonti');
     expect(html).not.toContain('50 fonti');
@@ -38,7 +38,7 @@ describe('WeatherDetails (umidita, pressione, UV)', () => {
       current, daily, airQuality: null, unit: 'C', isDay: false,
     }));
     expect(html).not.toContain('84.917');
-    expect((html.match(/85<!-- -->%/g) || []).length).toBe(1);
+    expect((html.match(/85%/g) || []).length).toBe(1);
     expect(html).toContain('Alta Pressione');
     expect(html).not.toContain('Bassa Pressione');
     expect(html).toContain('1021');
@@ -50,7 +50,7 @@ describe('WeatherDetails (umidita, pressione, UV)', () => {
     const html = renderToString(React.createElement(WeatherDetails, {
       current, daily, airQuality: null, unit: 'C', isDay: false,
     }));
-    expect(html).toContain('1.2');
+    expect(html).toContain('1,2');
     expect(html).toContain('Basso');
     expect(html).not.toContain('Moderato');
     expect(html).toContain('ora è notte, indice UV attuale 0');

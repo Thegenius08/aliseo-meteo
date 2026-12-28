@@ -41,7 +41,7 @@ export default function ConsensusSheet({
   const agreement = computeAgreement(current);
   const dispersion = describeDispersion(current?.tempStdDev);
   const disagreements = disagreementList(current);
-  const score = current?.confidence?.score;
+  const score = Number.isFinite(current?.confidence?.score) && current.confidence.score > 0 ? Math.round(current.confidence.score) : null;
   const tierRows = territorial
     ? [
       ['local', `Locali (${territorial.homeLabel})`],
@@ -74,7 +74,7 @@ export default function ConsensusSheet({
           {dispersion && (
             <p className="text-xs text-slate-300">
               Dispersione <strong className="text-white">{dispersion.level}</strong>
-              {current?.tempStdDev !== undefined ? ` (±${current.tempStdDev.toFixed(1)}°C)` : ''}
+              {Number.isFinite(current?.tempStdDev) ? ` (±${current.tempStdDev.toFixed(1).replace('.', ',')}°C)` : ''}
               {' · '}{dispersion.hint}.
             </p>
           )}
@@ -101,12 +101,16 @@ export default function ConsensusSheet({
                 ))}
               </span>
             </div>
-          ) : (
+          ) : (sourceCount > 0 && score ? (
             <p className="flex items-center gap-1.5 pt-1 text-xs text-emerald-300 font-bold">
               <CheckCircle2 size={14} />
               Nessun modello anomalo: allineamento completo
             </p>
-          )}
+          ) : (
+            <p className="flex items-center gap-1.5 pt-1 text-xs text-slate-300 font-bold">
+              Dato non disponibile: accordo non calcolabile
+            </p>
+          ))}
 
           {decision && (
             <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold">

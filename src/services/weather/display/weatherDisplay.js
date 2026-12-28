@@ -129,7 +129,7 @@ export function backgroundClassFor(display) {
  * @param {boolean} input.fallbackIsDay se mancano gli orari solari
  */
 export function resolveWeatherDisplay({
-  code = 0,
+  code = null,
   time = null,
   sunrise = null,
   sunset = null,
@@ -170,8 +170,8 @@ export function resolveWeatherDisplay({
   });
 
   const type = condition.type;
-  const info = getWeatherInfo(code);
-  const active = getWeatherInfo(code, isDay);
+  const info = Number.isFinite(code) ? getWeatherInfo(code) : { description: 'Dato non disponibile' };
+  const active = Number.isFinite(code) ? getWeatherInfo(code, isDay) : { activeTheme: 'cloudy' };
   const theme = resolveWeatherTheme({
     type,
     isDay,

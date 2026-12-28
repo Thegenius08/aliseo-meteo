@@ -2,8 +2,9 @@ import React from 'react';
 import { ShieldCheck, AlertTriangle, Activity, Sparkles, Info, CheckCircle2 } from 'lucide-react';
 
 export default function ConsensusGauge({ confidence, stdDev, outliers = [], sourceCount = 0, onOpenInfo }) {
-  const sources = sourceCount || 0;
-  const score = confidence?.score || 94;
+  const sources = Number.isFinite(sourceCount) ? Math.max(0, sourceCount) : 0;
+  const hasScore = Number.isFinite(confidence?.score) && confidence.score > 0;
+  const score = hasScore ? Math.min(100, Math.max(0, Math.round(confidence.score))) : 0;
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (score / 100) * circumference;
@@ -38,6 +39,8 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], sour
         </div>
 
         <button
+          type="button"
+          aria-label="Dettagli accordo modelli"
           onClick={onOpenInfo}
           className="p-1.5 sm:p-2 rounded-full bg-slate-900/60 hover:bg-slate-800 text-slate-100 border border-white/20 transition active:scale-90"
           title={sources ? `Dettagli sul calcolo statistico a ${sources} fonti` : 'Dettagli sul calcolo statistico'}
@@ -73,7 +76,7 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], sour
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
             <span className="text-3xl font-black text-white tracking-tight leading-none text-contrast">
-              {score}%
+              {hasScore ? `${score}%` : '—'}
             </span>
             <span className="text-[10px] font-black text-sky-300 uppercase tracking-widest mt-1 text-contrast-subtle">
               Fiducia
@@ -84,16 +87,16 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], sour
         {/* Status text with high contrast */}
         <div className="flex-1 space-y-2">
           <span className={`inline-block px-3.5 py-1 text-xs font-black rounded-full border shadow-md ${confidence?.badgeBg || 'bg-sky-500/30 text-sky-200 border-sky-400/50'}`}>
-            {confidence?.label || 'Accordo Elevato'}
+            {hasScore ? (confidence?.label || '—') : 'Dato non disponibile'}
           </span>
           <p className="text-xs text-slate-100 font-medium leading-relaxed text-contrast-subtle">
-            {confidence?.description || (sources ? `Le ${sources} fonti sono molto coerenti tra loro.` : 'Le fonti sono molto coerenti tra loro.')}
+            {hasScore ? (confidence?.description || '—') : 'Accordo non calcolabile: dati insufficienti.'}
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
             <div className="flex items-center gap-1.5 bg-slate-900/60 border border-white/15 px-2.5 py-1 rounded-xl text-slate-200 shadow-sm">
               <Activity size={13} className="text-sky-400" />
-              <span>Scarto: <strong className="text-white font-bold">±{stdDev !== undefined ? stdDev : '0.3'}°C</strong></span>
+              <span>Scarto: <strong className="text-white font-bold">{Number.isFinite(stdDev) ? `±${stdDev.toFixed(1).replace('.', ',')}°C` : '—'}</strong></span>
             </div>
             <div className="flex items-center gap-1.5 bg-slate-900/60 border border-white/15 px-2.5 py-1 rounded-xl text-slate-200 shadow-sm">
               <Sparkles size={13} className="text-amber-400" />
@@ -120,9 +123,9 @@ export default function ConsensusGauge({ confidence, stdDev, outliers = [], sour
         <div className="p-2.5 bg-slate-900/60 rounded-2xl flex items-center justify-between text-xs text-slate-100 border border-white/15 shadow-sm">
           <div className="flex items-center space-x-2 text-emerald-300 font-extrabold">
             <CheckCircle2 size={16} />
-            <span>Nessun modello anomalo</span>
+            <span>{sources > 0 && hasScore ? 'Nessun modello anomalo' : 'Dato non disponibile'}</span>
           </div>
-          <span className="text-xs font-bold text-slate-300">{sources ? `Accordo su ${sources} fonti` : 'Accordo tra le fonti'}</span>
+          <span className="text-xs font-bold text-slate-300">{sources ? `Accordo su ${sources} fonti` : '0 fonti attive'}</span>
         </div>
       )}
     </div>

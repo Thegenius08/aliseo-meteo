@@ -8,7 +8,10 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
   const [isOpen, setIsOpen] = useState(false);
   const models = current?.models || {};
   const consensusTemp = current?.temperature;
-  const sources = activeCount || MODEL_KEYS.length;
+  const sources = Number.isFinite(activeCount) ? Math.max(0, activeCount) : 0;
+  const deltaFor = (temp) => (Number.isFinite(temp) && Number.isFinite(consensusTemp)
+    ? Math.round((temp - consensusTemp) * (unit === 'F' ? 9 / 5 : 1) * 10) / 10 : null);
+  const fmtDelta = (d) => `${d > 0 ? '+' : ''}${String(d).replace('.', ',')}°${unit}`;
 
   return (
     <div className="liquid-glass p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] transition-all duration-300">
@@ -51,6 +54,8 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
         </button>
 
         <button
+          type="button"
+          aria-label="Guida alle fonti del consenso"
           onClick={onOpenInfo}
           className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/60 hover:bg-sky-600/30 border border-white/15 text-slate-300 hover:text-white transition text-xs font-bold flex-shrink-0"
           title="Guida alle fonti del consenso"
@@ -66,9 +71,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
             const meta = MODEL_METADATA[key];
             const mData = models[key] || {};
             const temp = mData.temperature;
-            const delta = temp !== undefined && consensusTemp !== undefined
-              ? Math.round((temp - consensusTemp) * 10) / 10
-              : 0;
+            const delta = deltaFor(temp);
 
             return (
               <button
@@ -80,8 +83,8 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
                 <span>{meta.flag}</span>
                 <span className="text-slate-200">{meta.shortName || meta.name.split(' ')[0]}:</span>
                 <span className="text-white font-extrabold">{formatTemp(temp, unit)}</span>
-                <span className={`text-[10px] ${delta === 0 ? 'text-emerald-400' : delta > 0 ? 'text-amber-300' : 'text-sky-300'}`}>
-                  {delta > 0 ? `+${delta}` : delta !== 0 ? delta : '✓'}
+                <span className={`text-[10px] ${delta === null ? 'text-slate-400' : delta === 0 ? 'text-emerald-400' : delta > 0 ? 'text-amber-300' : 'text-sky-300'}`}>
+                  {delta === null ? '—' : delta === 0 ? '✓' : fmtDelta(delta)}
                 </span>
               </button>
             );
@@ -97,11 +100,8 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
               const meta = MODEL_METADATA[key];
               const mData = models[key] || {};
               const temp = mData.temperature;
-              const delta = temp !== undefined && consensusTemp !== undefined
-                ? Math.round((temp - consensusTemp) * 10) / 10
-                : 0;
-
-              const isOutlier = Math.abs(delta) >= 2.0;
+              const delta = deltaFor(temp);
+              const isOutlier = delta !== null && Math.abs(temp - consensusTemp) >= 2.0;
 
               return (
                 <div
@@ -144,11 +144,13 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
                           {formatTemp(temp, unit)}
                         </div>
                         <div className="text-[10px] font-bold">
-                          {delta === 0 ? (
+                          {delta === null ? (
+                            <span className="text-slate-400 font-extrabold">Dato non disponibile</span>
+                          ) : delta === 0 ? (
                             <span className="text-emerald-300 font-extrabold">In linea</span>
                           ) : (
                             <span className={delta > 0 ? 'text-amber-300' : 'text-sky-300'}>
-                              {delta > 0 ? `+${delta}` : delta}° vs media
+                              {fmtDelta(delta)} vs media
                             </span>
                           )}
                         </div>
@@ -172,7 +174,7 @@ export default function ModelComparison({ current, unit = 'C', activeCount = 0, 
                         <Droplets size={10} className="text-sky-400" /> Pioggia:
                       </span>
                       <span className="font-bold text-white">
-                        {mData.precipitationProbability !== undefined ? `${mData.precipitationProbability}%` : '--'}
+                        {Number.isFinite(mData.precipitationProbability) ? `${Math.round(Math.min(100, Math.max(0, mData.precipitationProbability)))}%` : '—'}
                       </span>
                     </div>
 

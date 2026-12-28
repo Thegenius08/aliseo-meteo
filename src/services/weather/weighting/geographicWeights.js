@@ -17,7 +17,9 @@ function toRadians(deg) {
 export function distanceKm(lat1, lon1, lat2, lon2) {
   const meanLat = toRadians((lat1 + lat2) / 2);
   const dLat = (lat2 - lat1) * KM_PER_DEG;
-  const dLon = (lon2 - lon1) * KM_PER_DEG * Math.cos(meanLat);
+  let dLonDeg = lon2 - lon1;
+  dLonDeg = ((dLonDeg + 540) % 360) - 180; // wrap antimeridiano
+  const dLon = dLonDeg * KM_PER_DEG * Math.cos(meanLat);
   return Math.sqrt(dLat * dLat + dLon * dLon);
 }
 

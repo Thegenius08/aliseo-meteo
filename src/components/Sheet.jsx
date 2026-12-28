@@ -10,6 +10,8 @@ export default function Sheet({ open, onClose, title, subtitle, icon, children, 
   useLockBodyScroll(open);
   const closeRef = useRef(null);
   const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -17,7 +19,7 @@ export default function Sheet({ open, onClose, title, subtitle, icon, children, 
     const previouslyFocused = document.activeElement;
     const t = setTimeout(() => closeRef.current?.focus(), 60);
     const onKey = (e) => {
-      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key === 'Escape') { onCloseRef.current(); return; }
       if (e.key !== 'Tab' || !panelRef.current) return;
       // Focus trap: Tab resta dentro il dialog.
       const focusables = panelRef.current.querySelectorAll(
@@ -38,7 +40,7 @@ export default function Sheet({ open, onClose, title, subtitle, icon, children, 
         previouslyFocused.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

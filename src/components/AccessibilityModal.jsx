@@ -72,20 +72,22 @@ function Toggle({ checked, onChange, label, description, icon: Icon, ariaLabel }
 export default function AccessibilityModal({ isOpen, onClose, settings, onChange, onReset, detectedQuality = 'high' }) {
   useLockBodyScroll(isOpen);
   const closeRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
   const activeCount = countActiveA11y(settings);
 
   useEffect(() => {
     if (!isOpen) return;
     const t = setTimeout(() => closeRef.current?.focus(), 50);
     function onKey(e) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     }
     document.addEventListener('keydown', onKey);
     return () => {
       clearTimeout(t);
       document.removeEventListener('keydown', onKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

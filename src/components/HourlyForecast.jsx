@@ -90,6 +90,8 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
 
         <div className="flex items-center space-x-1.5">
           <button
+            type="button"
+            aria-label="Scorri ore a sinistra"
             onClick={() => scroll('left')}
             className="p-1.5 sm:p-2 rounded-full bg-slate-900/60 hover:bg-slate-800 text-slate-100 border border-white/20 transition active:scale-90 shadow-sm"
             title="Scorri a sinistra"
@@ -97,6 +99,8 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
             <ChevronLeft size={15} />
           </button>
           <button
+            type="button"
+            aria-label="Scorri ore a destra"
             onClick={() => scroll('right')}
             className="p-1.5 sm:p-2 rounded-full bg-slate-900/60 hover:bg-slate-800 text-slate-100 border border-white/20 transition active:scale-90 shadow-sm"
             title="Scorri a destra"
@@ -147,12 +151,12 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
           const isNow = selectedDayIndex === -1
             ? idx === 0
             : !!nowSlotTime && item.time === nowSlotTime;
-          const rainProb = Number.isFinite(item.precipitationProbability) ? Math.round(item.precipitationProbability) : 0;
-          const isRainy = rainProb >= 25 || (item.precipitation || 0) > 0.1;
+          const rainProb = Number.isFinite(item.precipitationProbability) ? Math.round(Math.min(100, Math.max(0, item.precipitationProbability))) : null;
+          const isRainy = (rainProb !== null && rainProb >= 25) || (item.precipitation || 0) > 0.1;
           // Fonte di verita' unica: icona coerente con ora/alba/tramonto locali.
           const solar = solarForSlot(item);
           const display = resolveWeatherDisplay({
-            code: item.weatherCode ?? 0,
+            code: item.weatherCode ?? null,
             time: item.time,
             sunrise: solar.sunrise,
             sunset: solar.sunset,
@@ -204,12 +208,12 @@ export default function HourlyForecast({ hourly = [], daily = [], unit = 'C', ti
               <div className="mt-1.5 w-full pt-1 border-t border-white/10 flex items-center justify-center space-x-0.5 text-[10px] sm:text-xs">
                 <Droplets size={11} className={isRainy ? 'text-sky-400' : 'text-slate-400'} />
                 <span className={`font-bold ${isRainy ? 'text-sky-300 font-black' : 'text-slate-200'}`}>
-                  {rainProb}%
+                  {rainProb === null ? '—' : `${rainProb}%`}
                 </span>
               </div>
 
               {/* Confidence per ora: barra sottile, colore = livello (leggibile senza numeri) */}
-              {typeof item.confidence === 'number' ? (
+              {Number.isFinite(item.confidence) ? (
                 <div
                   className="mt-1 flex items-center justify-center gap-1"
                   title={`Affidabilità ${Math.round(item.confidence)}%`}

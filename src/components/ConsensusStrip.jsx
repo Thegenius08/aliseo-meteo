@@ -15,8 +15,9 @@ import { MODEL_AGREEMENT_LABELS, SEVERE_WEATHER_RISK_LABELS } from '../types/jev
 export default function ConsensusStrip({ confidence, current, sourceCount = 0, decision = null, territorial = null, onOpen }) {
   // La confidence unificata (motore avanzato o legacy) e' la fonte primaria:
   // la UI NON dipende da Jev. `decision` resta solo un arricchimento opzionale.
-  const score = confidence?.score
-    ?? (decision?.forecast_confidence != null ? Math.round(decision.forecast_confidence * 100) : 0);
+  const rawScore = Number.isFinite(confidence?.score) ? confidence.score
+    : (Number.isFinite(decision?.forecast_confidence) ? Math.round(decision.forecast_confidence * 100) : 0);
+  const score = Math.min(100, Math.max(0, Math.round(rawScore)));
   const sources = sourceCount || 0;
 
   const tone = score >= 80
@@ -74,7 +75,7 @@ export default function ConsensusStrip({ confidence, current, sourceCount = 0, d
       {dispersion && (
         <p className="mt-2 pl-[44px] text-[11px] text-slate-400">
           Dispersione <strong className="text-slate-200">{dispersion.level}</strong>
-          {current?.tempStdDev !== undefined ? ` (\u00b1${current.tempStdDev.toFixed(1)}\u00b0C)` : ''}
+          {Number.isFinite(current?.tempStdDev) ? ` (\u00b1${current.tempStdDev.toFixed(1).replace('.', ',')}\u00b0C)` : ''}
           {' \u00b7 '}{dispersion.hint}
         </p>
       )}

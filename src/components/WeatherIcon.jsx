@@ -40,7 +40,7 @@ const ICONS = {
 // prop con il display: prima di questa correzione i colori/animazioni venivano
 // sempre dal default code=0 (sole di giorno su ogni icona, glow luna di notte).
 export default function WeatherIcon({
-  code = 0,
+  code = null,
   isDay = null,
   size = 32,
   className = '',

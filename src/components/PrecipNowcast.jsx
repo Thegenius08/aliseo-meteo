@@ -97,6 +97,8 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
   }, [hourly, minutely15, timezone, nowTick]);
 
   const hero = events[0] || null;
+  const hasData = (Array.isArray(hourly) && hourly.some((h) => Number.isFinite(h?.precipitation) || Number.isFinite(h?.precipitationProbability)))
+    || (Array.isArray(minutely15) && minutely15.length > 0);
   const heroMeta = hero ? TYPE_META[hero.type] : null;
 
   return (
@@ -119,8 +121,8 @@ export default function PrecipNowcast({ hourly = [], minutely15 = null, timezone
             <ShieldCheck size={20} />
           </span>
           <div>
-            <p className="font-black text-white text-sm sm:text-base">Niente pioggia, grandine o neve per 48 ore</p>
-            <p className="text-[11px] sm:text-xs text-slate-300">{sourceCount ? `Consenso di ${sourceCount} fonti` : 'Consenso multi-fonte'}: resta asciutto.</p>
+            <p className="font-black text-white text-sm sm:text-base">{hasData ? 'Niente pioggia, grandine o neve per 48 ore' : 'Dato non disponibile'}</p>
+            <p className="text-[11px] sm:text-xs text-slate-300">{hasData ? `${sourceCount ? `Consenso di ${sourceCount} fonti` : 'Consenso multi-fonte'}: resta asciutto.` : 'Precipitazioni non calcolabili senza dati orari.'}</p>
           </div>
         </div>
       ) : (

@@ -34,7 +34,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
       <div className="space-y-1.5 sm:space-y-2">
         {daily.map((day, idx) => {
           const isExpanded = expandedDay === idx;
-          const rainProb = day.precipitationProbabilityMax || 0;
+          const rainProb = Number.isFinite(day.precipitationProbabilityMax) ? Math.round(Math.min(100, Math.max(0, day.precipitationProbabilityMax))) : null;
 
           // Giorno oltre orizzonte (temp null): barra vuota, niente 0 inventato.
           const hasTemps = Number.isFinite(day.tempMin) && Number.isFinite(day.tempMax);
@@ -54,7 +54,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
           // Condizione CANONICA della giornata: stessa logica di ore/attuale,
           // applicata ai valori aggregati del giorno (non copia dell'ora corrente).
           const dayDisplay = resolveWeatherDisplay({
-            code: day.weatherCode ?? 0,
+            code: day.weatherCode ?? null,
             time: day.time,
             sunrise: day.sunrise || null,
             sunset: day.sunset || null,
@@ -75,18 +75,21 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
             >
               {/* Row Button */}
               <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-label={`${isExpanded ? 'Chiudi' : 'Apri'} dettaglio ${formatDayName(day.time, idx)}`}
                 onClick={() => toggleDay(idx)}
                 className="w-full p-2.5 sm:p-3.5 flex items-center justify-between text-left hover:bg-white/10 transition group"
               >
                 {/* Day name, icon & rain */}
-                <div className="flex items-center space-x-2 sm:space-x-3 w-28 sm:w-40 flex-shrink-0 min-w-0">
+                <div className="flex items-center space-x-2 sm:space-x-3 flex-1 sm:flex-none sm:w-40 min-w-0">
                   <span className="font-extrabold text-xs sm:text-sm text-white truncate group-hover:text-sky-300 transition text-contrast-subtle">
                     {formatDayName(day.time, idx)}
                   </span>
                   <div className="flex-shrink-0">
                     <WeatherIcon display={dayDisplay} size={22} animate={false} />
                   </div>
-                  {rainProb > 15 && (
+                  {rainProb !== null && rainProb > 15 && (
                     <span className="text-[10px] sm:text-xs font-black text-sky-300 flex items-center gap-0.5 flex-shrink-0">
                       <Droplets size={11} className="text-sky-400" />
                       {rainProb}%
@@ -96,7 +99,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
 
                 {/* iOS Gradient Temperature Bar with High Contrast Numbers */}
                 <div className="flex items-center space-x-1.5 sm:space-x-3 flex-1 min-w-0 mx-2 sm:mx-3">
-                  <span className="text-[11px] sm:text-xs font-black text-sky-300 w-7 sm:w-8 text-right text-contrast-subtle flex-shrink-0">
+                  <span className="text-[11px] sm:text-xs font-black text-sky-300 w-auto min-w-0 text-right text-contrast-subtle flex-shrink-0 tabular-nums">
                     {formatTemp(day.tempMin, unit)}
                   </span>
 
@@ -110,7 +113,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                     />
                   </div>
 
-                  <span className="text-[11px] sm:text-xs font-black text-amber-300 w-7 sm:w-8 text-left text-contrast-subtle flex-shrink-0">
+                  <span className="text-[11px] sm:text-xs font-black text-amber-300 w-auto min-w-0 text-left text-contrast-subtle flex-shrink-0 tabular-nums">
                     {formatTemp(day.tempMax, unit)}
                   </span>
                 </div>
@@ -144,7 +147,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                       )}
                       {day.precipitationSum > 0 && (
                         <span className="text-sky-300 font-bold">
-                          Pioggia: {day.precipitationSum} mm
+                          Pioggia: {String(day.precipitationSum).replace('.', ',')} mm
                           {day.precipitationWindow
                             ? ` • ${formatHour(day.precipitationWindow.start)}–${formatHour(day.precipitationWindow.end)}`
                             : ''}
@@ -161,11 +164,11 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                         const slotMins = wallMinutes(hItem.time);
                         const fallbackDay = slotMins === null ? true : slotMins >= 360 && slotMins < 1200;
                         const isDayHour = isDayAtWall(hItem.time, day.sunrise, day.sunset, fallbackDay);
-                        const rProb = hItem.precipitationProbability || 0;
-                        const isRainyHour = rProb >= 25 || (hItem.precipitation || 0) > 0.1;
+                        const rProb = Number.isFinite(hItem.precipitationProbability) ? Math.round(Math.min(100, Math.max(0, hItem.precipitationProbability))) : null;
+                        const isRainyHour = (rProb !== null && rProb >= 25) || (hItem.precipitation || 0) > 0.1;
                         // Icona canonica dell'ora (stessa logica di tutto il resto).
                         const hourDisplay = resolveWeatherDisplay({
-                          code: hItem.weatherCode ?? 0,
+                          code: hItem.weatherCode ?? null,
                           time: hItem.time,
                           sunrise: day.sunrise || null,
                           sunset: day.sunset || null,
@@ -203,7 +206,7 @@ export default function DailyForecast({ daily = [], hourly = [], unit = 'C' }) {
                             <div className="mt-1 w-full pt-1 border-t border-white/10 flex items-center justify-center space-x-0.5 text-[10px]">
                               <Droplets size={10} className={isRainyHour ? 'text-sky-400' : 'text-slate-400'} />
                               <span className={`font-bold ${isRainyHour ? 'text-sky-300 font-black' : 'text-slate-300'}`}>
-                                {rProb}%
+                                {rProb === null ? '—' : `${rProb}%`}
                               </span>
                             </div>
 

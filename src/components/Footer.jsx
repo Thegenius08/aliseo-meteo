@@ -48,7 +48,7 @@ export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
             build {buildId}
           </span>
           <span className="text-slate-300 text-xs">
-            Motore statistico{sourceCount ? ` su ${sourceCount} fonti attive` : ' multi-fonte'}
+            Motore statistico{sourceCount ? ` su ${sourceCount} fonti attive` : ' multi-fonte'} · elenco sotto: pool core configurato, non le sole fonti attive
           </span>
         </div>
 

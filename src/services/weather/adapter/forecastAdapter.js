@@ -14,6 +14,30 @@ function isNum(v) {
 function pick(primary, fallback) {
   return isNum(primary) ? primary : fallback;
 }
+const clampPct = (v) => (isNum(v) ? Math.min(100, Math.max(0, v)) : v);
+const nonNeg = (v) => (isNum(v) ? Math.max(0, v) : v);
+function sanitizeHour(h) {
+  if (!h || typeof h !== 'object') return h;
+  const out = { ...h };
+  for (const k of ['precipitation', 'windSpeed', 'windGusts', 'snowfall', 'rain', 'showers']) {
+    if (k in out) out[k] = nonNeg(out[k]);
+  }
+  for (const k of ['precipitationProbability', 'cloudCover', 'confidence']) {
+    if (k in out) out[k] = clampPct(out[k]);
+  }
+  return out;
+}
+function sanitizeDaily(d) {
+  if (!d || typeof d !== 'object') return d;
+  let { tempMax, tempMin } = d;
+  if (isNum(tempMax) && isNum(tempMin) && tempMax < tempMin) { const t = tempMax; tempMax = tempMin; tempMin = t; }
+  return { ...d, tempMax, tempMin,
+    precipitationSum: nonNeg(d.precipitationSum),
+    precipitationProbabilityMax: isNum(d.precipitationProbabilityMax) ? Math.round(clampPct(d.precipitationProbabilityMax)) : d.precipitationProbabilityMax,
+    windSpeedMax: nonNeg(d.windSpeedMax), snowfallSum: nonNeg(d.snowfallSum),
+    rainSum: nonNeg(d.rainSum), showersSum: nonNeg(d.showersSum),
+    cloudCover: clampPct(d.cloudCover) };
+}
 
 function round1(n) {
   return isNum(n) ? Math.round(n * 10) / 10 : n;
@@ -38,7 +62,10 @@ function mostSevereCode(hrs) {
 
 /** Oggetto `confidence` nella stessa forma usata da ConsensusGauge/Sheets. */
 export function confidenceDescriptor(score, sourceCount = 0) {
-  const s = Number.isFinite(score) ? Math.round(score) : 0;
+  const s = Number.isFinite(score) ? Math.min(100, Math.max(0, Math.round(score))) : 0;
+  if (!Number.isFinite(score) || s === 0) {
+    return { score: 0, label: 'Dato non disponibile', description: 'Accordo non calcolabile: dati insufficienti.', color: 'text-slate-400', badgeBg: 'bg-slate-500/20 border-slate-500/30 text-slate-300', level: 'unknown' };
+  }
   if (s >= 90) {
     return {
       score: s,
@@ -87,54 +114,63 @@ function buildDaily(baseDaily, hourly) {
     if (!byDate.has(key)) byDate.set(key, []);
     byDate.get(key).push(h);
   }
-
+  const legacyByDate = new Map();
+  for (const d of baseDaily || []) {
+    const key = dayKey(d?.time);
+    if (key && !legacyByDate.has(key)) legacyByDate.set(key, d);
+  }
+  const dates = [...new Set([...legacyByDate.keys(), ...byDate.keys()])].sort();
   const out = [];
-  for (const [date, hrs] of byDate) {
-    const legacy = (baseDaily || []).find((d) => dayKey(d.time) === date) || {};
+  for (const date of dates) {
+    const hrs = byDate.get(date) || [];
+    const legacy = legacyByDate.get(date) || {};
+    if (hrs.length === 0) { out.push(sanitizeDaily({ ...legacy })); continue; }
     const temps = hrs.map((h) => h.temperature).filter(isNum);
-    // Somme/max solo se almeno un'ora ha il dato: oltre orizzonte -> null.
-    const precipVals = hrs.map((h) => h.precipitation).filter(isNum);
-    const precip = precipVals.length ? precipVals.reduce((s, v) => s + v, 0) : null;
-    const snowVals = hrs.map((h) => h.snowfall).filter(isNum);
-    const snow = snowVals.length ? snowVals.reduce((s, v) => s + v, 0) : null;
-    const probVals = hrs.map((h) => h.precipitationProbability).filter(isNum);
-    const probMax = probVals.length ? Math.max(...probVals) : null;
-    const windVals = hrs.map((h) => h.windSpeed).filter(isNum);
-    const windMax = windVals.length ? Math.max(...windVals) : null;
-    const maxT = temps.length ? Math.max(...temps) : legacy.tempMax;
-    const minT = temps.length ? Math.min(...temps) : legacy.tempMin;
-    // Copertura nuvolosa media della giornata (per la classificazione canonica).
-    const cloudVals = hrs.map((h) => h.cloudCover).filter(isNum);
+    const precipVals = hrs.map((h) => h.precipitation).filter(isNum).map((v) => Math.max(0, v));
+    const snowVals = hrs.map((h) => h.snowfall).filter(isNum).map((v) => Math.max(0, v));
+    const probVals = hrs.map((h) => h.precipitationProbability).filter(isNum).map((v) => Math.min(100, Math.max(0, v)));
+    const windVals = hrs.map((h) => h.windSpeed).filter(isNum).map((v) => Math.max(0, v));
+    // Giorno parziale (<20 ore con dato): gli aggregati legacy completi vincono
+    // sulle somme ricalcolate; il ricalcolo si usa solo se legacy manca.
+    const partial = hrs.length < 20;
+    const useLegacyAgg = partial && isNum(legacy.precipitationSum);
+    const precip = useLegacyAgg ? legacy.precipitationSum
+      : (precipVals.length ? precipVals.reduce((s, v) => s + v, 0) : (isNum(legacy.precipitationSum) ? legacy.precipitationSum : null));
+    const snow = partial && isNum(legacy.snowfallSum) ? legacy.snowfallSum
+      : (snowVals.length ? snowVals.reduce((s, v) => s + v, 0) : (isNum(legacy.snowfallSum) ? legacy.snowfallSum : null));
+    const probMax = probVals.length ? Math.max(...probVals) : (isNum(legacy.precipitationProbabilityMax) ? legacy.precipitationProbabilityMax : null);
+    const windMax = windVals.length ? Math.max(...windVals) : (isNum(legacy.windSpeedMax) ? legacy.windSpeedMax : null);
+    let maxT = temps.length ? Math.max(...temps) : (isNum(legacy.tempMax) ? legacy.tempMax : null);
+    let minT = temps.length ? Math.min(...temps) : (isNum(legacy.tempMin) ? legacy.tempMin : null);
+    if (isNum(maxT) && isNum(minT) && maxT < minT) { const t = maxT; maxT = minT; minT = t; }
+    const cloudVals = hrs.map((h) => h.cloudCover).filter(isNum).map((v) => Math.min(100, Math.max(0, v)));
     const cloudAvg = cloudVals.length
       ? Math.round(cloudVals.reduce((s, v) => s + v, 0) / cloudVals.length)
-      : (isNum(legacy.cloudCover) ? legacy.cloudCover : null);
-    // Fascia oraria con precipitazione (per non dichiarare "simultaneo" ciò che
-    // avviene in momenti diversi: l'etichetta oraria resta esplicita).
+      : (isNum(legacy.cloudCover) ? Math.min(100, Math.max(0, legacy.cloudCover)) : null);
     const wetHours = hrs.filter((h) => (isNum(h.precipitation) && h.precipitation >= 0.1) || (isNum(h.snowfall) && h.snowfall >= 0.1));
     const precipitationWindow = wetHours.length
       ? { start: wetHours[0].time, end: wetHours[wetHours.length - 1].time, hours: wetHours.length }
-      : null;
-
-    out.push({
+      : (legacy.precipitationWindow ?? null);
+    out.push(sanitizeDaily({
       ...legacy,
       time: legacy.time || `${date}T00:00`,
       tempMax: round1(maxT),
       tempMin: round1(minT),
       tempMaxBound: legacy.tempMaxBound ?? round1(maxT),
       tempMinBound: legacy.tempMinBound ?? round1(minT),
-      maxTempStdDev: legacy.maxTempStdDev ?? 0,
-      minTempStdDev: legacy.minTempStdDev ?? 0,
-      precipitationSum: precip === null ? null : round1(precip),
-      precipitationProbabilityMax: probMax === null ? null : Math.round(probMax),
+      maxTempStdDev: legacy.maxTempStdDev ?? null,
+      minTempStdDev: legacy.minTempStdDev ?? null,
+      precipitationSum: precip === null ? null : round1(Math.max(0, precip)),
+      precipitationProbabilityMax: probMax === null ? null : Math.round(Math.min(100, Math.max(0, probMax))),
       cloudCover: cloudAvg,
       precipitationWindow,
-      windSpeedMax: windMax === null ? null : round1(windMax),
-      snowfallSum: snow === null ? null : round2(snow),
-      weatherCode: mostSevereCode(hrs),
+      windSpeedMax: windMax === null ? null : round1(Math.max(0, windMax)),
+      snowfallSum: snow === null ? null : round2(Math.max(0, snow)),
+      weatherCode: mostSevereCode(hrs) ?? legacy.weatherCode ?? null,
       engine: 'advanced',
-    });
+    }));
   }
-  return out;
+  return out.sort((a, b) => String(a.time).localeCompare(String(b.time)));
 }
 
 /**
@@ -157,12 +193,20 @@ export function adaptForecast(input = {}) {
     };
   }
 
-  const byTime = new Map(advanced.hourly.map((h) => [h.time, h]));
+  const queues = new Map();
+  for (const ah of advanced.hourly) {
+    if (!queues.has(ah.time)) queues.set(ah.time, []);
+    queues.get(ah.time).push(ah);
+  }
+  const takeAdvanced = (time) => {
+    const q = queues.get(time);
+    return q && q.length ? q.shift() : null;
+  };
   const baseHourly = Array.isArray(base.hourly) ? base.hourly : [];
-  const hourly = baseHourly.map((h, i) => {
-    const a = byTime.get(h.time) || advanced.hourly[i];
-    if (!a) return h;
-    return {
+  const hourly = baseHourly.map((h) => {
+    const a = takeAdvanced(h.time);
+    if (!a) return sanitizeHour(h);
+    return sanitizeHour({
       ...h,
       temperature: pick(a.temperature, h.temperature),
       apparentTemperature: pick(a.apparentTemperature, h.apparentTemperature),
@@ -184,15 +228,14 @@ export function adaptForecast(input = {}) {
       confidence: isNum(a.confidence) ? a.confidence : h.confidence,
       engine: 'advanced',
       ...(a.layers ? { advanced: { layers: a.layers } } : {}),
-    };
+    });
   });
 
-  // Eventuali ore extra prodotte dall'advanced ma non presenti nel legacy.
-  if (advanced.hourly.length > baseHourly.length) {
-    for (let i = baseHourly.length; i < advanced.hourly.length; i++) {
-      hourly.push({ ...advanced.hourly[i], engine: 'advanced' });
-    }
+  // Ore advanced senza corrispondente legacy (per time+occorrenza).
+  for (const q of queues.values()) {
+    for (const ah of q) hourly.push(sanitizeHour({ ...ah, engine: 'advanced' }));
   }
+  hourly.sort((a, b) => String(a.time).localeCompare(String(b.time)));
 
   const baseCurrent = base.current || {};
   // "Adesso" = ora valida piu' vicina al momento della richiesta (non la prima riga).
@@ -204,7 +247,7 @@ export function adaptForecast(input = {}) {
   const nowIndex = Number.isInteger(rawNowIndex)
     ? Math.min(Math.max(rawNowIndex, 0), advanced.hourly.length - 1)
     : 0;
-  const a0 = advanced.hourly[nowIndex] || byTime.get(baseCurrent.time) || advanced.hourly[0] || {};
+  const a0 = advanced.hourly[nowIndex] || {};
   // Stesso conteggio unico della UI: fonti usate, non il pool disponibile.
   const diag = advanced.diagnostics || {};
   const sourceCount = [diag.audit?.used, diag.sourcesUsed, diag.sourcesAvailable]
@@ -215,12 +258,12 @@ export function adaptForecast(input = {}) {
     temperature: pick(a0.temperature, baseCurrent.temperature),
     apparentTemperature: pick(a0.apparentTemperature, baseCurrent.apparentTemperature),
     humidity: pick(a0.relativeHumidity, baseCurrent.humidity),
-    precipitation: pick(a0.precipitation, baseCurrent.precipitation),
-    precipitationProbability: pick(a0.precipitationProbability, baseCurrent.precipitationProbability),
-    windSpeed: pick(a0.windSpeed, baseCurrent.windSpeed),
-    windGusts: pick(a0.windGusts, baseCurrent.windGusts),
+    precipitation: nonNeg(pick(a0.precipitation, baseCurrent.precipitation)),
+    precipitationProbability: clampPct(pick(a0.precipitationProbability, baseCurrent.precipitationProbability)),
+    windSpeed: nonNeg(pick(a0.windSpeed, baseCurrent.windSpeed)),
+    windGusts: nonNeg(pick(a0.windGusts, baseCurrent.windGusts)),
     windDirection: pick(a0.windDirection, baseCurrent.windDirection),
-    cloudCover: pick(a0.cloudCover, baseCurrent.cloudCover),
+    cloudCover: clampPct(pick(a0.cloudCover, baseCurrent.cloudCover)),
     visibility: pick(a0.visibility, baseCurrent.visibility),
     pressureMsl: pick(a0.pressureMsl, baseCurrent.pressureMsl),
     surfacePressure: baseCurrent.surfacePressure ?? a0.pressureMsl,

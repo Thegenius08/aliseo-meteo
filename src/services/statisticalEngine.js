@@ -425,13 +425,15 @@ export function median(arr) {
 
 // Calcolo media ponderata
 export function weightedMean(items) {
-  const valid = items.filter(it => Number.isFinite(it.value));
+  const valid = (items || []).filter(it => Number.isFinite(it?.value) && Number.isFinite(it?.weight) && it.weight > 0);
   if (valid.length === 0) return 0;
-  const totalWeight = valid.reduce((sum, it) => sum + (it.weight || 1), 0);
-  if (totalWeight === 0) return mean(valid.map(v => v.value));
-  const weightedSum = valid.reduce((sum, it) => sum + it.value * (it.weight || 1), 0);
+  const totalWeight = valid.reduce((sum, it) => sum + it.weight, 0);
+  if (!(totalWeight > 0)) return 0;
+  const weightedSum = valid.reduce((sum, it) => sum + it.value * it.weight, 0);
   return weightedSum / totalWeight;
 }
+const clampPct = (v) => Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : v;
+const nonNeg = (v) => Number.isFinite(v) ? Math.max(0, v) : v;
 
 // Calcolo deviazione standard
 export function standardDeviation(arr) {
@@ -445,19 +447,22 @@ export function standardDeviation(arr) {
 
 // Calcolo Indice di Confidenza Statistica (0 - 100%)
 export function computeConfidenceScore(tempStdDev, rainStdDev, count) {
-  if (count < 2) return { score: 70, label: 'Dati limitati', color: 'text-amber-400', level: 'medium' };
-
-  let tempPenalty = Math.min(50, Math.max(0, (tempStdDev - 0.35) * 16));
-  let rainPenalty = Math.min(30, (rainStdDev || 0) * 7);
+  const n = Number.isFinite(count) ? Math.max(0, Math.round(count)) : 0;
+  if (n === 0) return { score: 0, label: 'Dato non disponibile', description: 'Nessuna fonte con dati: accordo non calcolabile.', color: 'text-slate-400', badgeBg: 'bg-slate-500/20 border-slate-500/30 text-slate-300', level: 'unknown' };
+  if (n < 2) return { score: 70, label: 'Dati limitati', color: 'text-amber-400', level: 'medium' };
+  const tSd = Number.isFinite(tempStdDev) ? Math.max(0, tempStdDev) : 2.5;
+  const rSd = Number.isFinite(rainStdDev) ? Math.max(0, rainStdDev) : 0;
+  let tempPenalty = Math.min(50, Math.max(0, (tSd - 0.35) * 16));
+  let rainPenalty = Math.min(30, rSd * 7);
 
   let rawScore = Math.round(100 - tempPenalty - rainPenalty);
-  const score = Math.max(25, Math.min(99, rawScore));
+  const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, rawScore)) : 0;
 
   if (score >= 90) {
     return {
       score,
       label: 'Accordo Eccezionale',
-      description: `Tutte le ${count} fonti meteorologiche mondiali ed italiane convergono con precisione.`,
+      description: `Tutte le ${n} fonti meteorologiche mondiali ed italiane convergono con precisione.`,
       color: 'text-emerald-400',
       badgeBg: 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300',
       level: 'high'
@@ -466,7 +471,7 @@ export function computeConfidenceScore(tempStdDev, rainStdDev, count) {
     return {
       score,
       label: 'Accordo Elevato',
-      description: `Forte concordanza tra i ${count} modelli con variazioni termiche minime.`,
+      description: `Forte concordanza tra i ${n} modelli con variazioni termiche minime.`,
       color: 'text-sky-400',
       badgeBg: 'bg-sky-500/20 border-sky-500/30 text-sky-300',
       level: 'high-medium'
@@ -495,9 +500,9 @@ export function computeConfidenceScore(tempStdDev, rainStdDev, count) {
 // Consenso ponderato per il codice meteo WMO
 export function computeWeatherCodeConsensus(modelCodes) {
   const votes = {};
-  modelCodes.forEach(({ code, weight }) => {
-    if (Number.isFinite(code)) {
-      votes[code] = (votes[code] || 0) + (weight || 1);
+  (modelCodes || []).forEach(({ code, weight } = {}) => {
+    if (Number.isFinite(code) && Number.isFinite(weight) && weight > 0) {
+      votes[code] = (votes[code] || 0) + weight;
     }
   });
 
@@ -645,6 +650,8 @@ export function processMultiModelPayload(apiData, options = {}) {
         visibility = fin(hourly.visibility_icon_eu?.[i]) ?? null;
       }
 
+      rain = nonNeg(rain); rainProb = clampPct(rainProb); wind = nonNeg(wind); cloud = clampPct(cloud);
+      rainMm = nonNeg(rainMm); showers = nonNeg(showers); snowfall = nonNeg(snowfall);
       if (Number.isFinite(temp) && temp !== null) tempItems.push({ value: temp, weight: weightFor(key, 'temp'), modelKey: key });
       if (Number.isFinite(rain)) rainItems.push({ value: rain, weight: weightFor(key, 'precip'), modelKey: key });
       if (Number.isFinite(rainProb)) rainProbItems.push({ value: rainProb, weight: weightFor(key, 'precip'), modelKey: key });
@@ -692,10 +699,10 @@ export function processMultiModelPayload(apiData, options = {}) {
     ).length;
     const wetFrac = modelsWithData.length ? wetModels / modelsWithData.length : 0;
     const consensusRainProb = (rainProbItems.length || modelsWithData.length)
-      ? Math.round(meanProb * 0.6 + wetFrac * 100 * 0.4)
+      ? Math.round(clampPct(meanProb * 0.6 + wetFrac * 100 * 0.4))
       : null;
     const consensusWind = windItems.length ? Math.round(weightedMean(windItems) * 10) / 10 : null;
-    const consensusCloud = cloudCoverItems.length ? Math.round(weightedMean(cloudCoverItems)) : null;
+    const consensusCloud = cloudCoverItems.length ? Math.round(clampPct(weightedMean(cloudCoverItems))) : null;
     const consensusWeatherCode = computeWeatherCodeConsensus(weatherCodeItems);
     const consensusRainMm = rainMmItems.length ? Math.round(weightedMean(rainMmItems) * 10) / 10 : null;
     const consensusShowers = showerItems.length ? Math.round(weightedMean(showerItems) * 10) / 10 : null;
@@ -800,6 +807,9 @@ export function processMultiModelPayload(apiData, options = {}) {
         snowfallSum = fin(daily.snowfall_sum_icon_eu?.[d]);
       }
 
+      rainSum = nonNeg(rainSum); rainProb = clampPct(rainProb); windMax = nonNeg(windMax);
+      rainMmSum = nonNeg(rainMmSum); showerSum = nonNeg(showerSum); snowfallSum = nonNeg(snowfallSum);
+      if (Number.isFinite(maxT) && Number.isFinite(minT) && maxT < minT) { const t = maxT; maxT = minT; minT = t; }
       if (Number.isFinite(maxT) && maxT !== null) maxTempItems.push({ value: maxT, weight: weightFor(key, 'temp'), modelKey: key });
       if (Number.isFinite(minT)) minTempItems.push({ value: minT, weight: weightFor(key, 'temp'), modelKey: key });
       if (Number.isFinite(rainSum)) rainSumItems.push({ value: rainSum, weight: weightFor(key, 'precip'), modelKey: key });
@@ -823,13 +833,14 @@ export function processMultiModelPayload(apiData, options = {}) {
     const maxTempValues = maxTempItems.map(t => t.value);
     const minTempValues = minTempItems.map(t => t.value);
 
-    const consensusMaxTemp = maxTempItems.length ? Math.round(weightedMean(maxTempItems) * 10) / 10 : null;
-    const consensusMinTemp = minTempItems.length ? Math.round(weightedMean(minTempItems) * 10) / 10 : null;
+    let consensusMaxTemp = maxTempItems.length ? Math.round(weightedMean(maxTempItems) * 10) / 10 : null;
+    let consensusMinTemp = minTempItems.length ? Math.round(weightedMean(minTempItems) * 10) / 10 : null;
+    if (Number.isFinite(consensusMaxTemp) && Number.isFinite(consensusMinTemp) && consensusMaxTemp < consensusMinTemp) { const t = consensusMaxTemp; consensusMaxTemp = consensusMinTemp; consensusMinTemp = t; }
     const maxTempStdDev = Math.round(standardDeviation(maxTempValues) * 100) / 100;
     const minTempStdDev = Math.round(standardDeviation(minTempValues) * 100) / 100;
 
     const consensusRainSum = rainSumItems.length ? Math.round(weightedMean(rainSumItems) * 10) / 10 : null;
-    const consensusRainProbMax = rainProbMaxItems.length ? Math.round(weightedMean(rainProbMaxItems)) : null;
+    const consensusRainProbMax = rainProbMaxItems.length ? Math.round(clampPct(weightedMean(rainProbMaxItems))) : null;
     const consensusWindMax = windMaxItems.length ? Math.round(weightedMean(windMaxItems) * 10) / 10 : null;
     const consensusRainSumMm = rainSumMmItems.length ? Math.round(weightedMean(rainSumMmItems) * 10) / 10 : null;
     const consensusShowerSum = showerSumItems.length ? Math.round(weightedMean(showerSumItems) * 10) / 10 : null;
@@ -889,8 +900,8 @@ export function processMultiModelPayload(apiData, options = {}) {
   const currentTime = typeof current?.time === 'string' ? current.time : null;
   const currentHour = (currentTime
     ? [...hourlyConsensus].reverse().find((h) => typeof h.time === 'string' && h.time <= currentTime)
-    : null) || hourlyConsensus[0] || {};
-  const currentVisibility = currentHour.visibility ?? hourly?.visibility?.[0] ?? null;
+    : null) || {};
+  const currentVisibility = currentHour.visibility ?? null;
   const observedTemp = Number.isFinite(current?.temperature_2m) ? current.temperature_2m : null;
   const consensusTemp = Number.isFinite(currentHour.temperature) ? currentHour.temperature : observedTemp;
   const apparentOffset = Number.isFinite(current?.apparent_temperature) && observedTemp !== null
@@ -900,27 +911,27 @@ export function processMultiModelPayload(apiData, options = {}) {
     temperature: consensusTemp,
     observedTemperature: observedTemp,
     time: currentHour.time ?? currentTime,
-    apparentTemperature: Number.isFinite(consensusTemp)
-      ? consensusTemp + (apparentOffset ?? -1.2)
-      : (current?.apparent_temperature ?? null),
-    humidity: current?.relative_humidity_2m ?? hourly?.relative_humidity_2m?.[0] ?? 60,
-    precipitation: current?.precipitation ?? currentHour.precipitation,
-    precipitationProbability: currentHour.precipitationProbability,
-    cloudCover: currentHour.cloudCover ?? hourly?.cloud_cover?.[0] ?? 0,
-    weatherCode: current?.weather_code ?? currentHour.weatherCode,
-    windSpeed: current?.wind_speed_10m ?? currentHour.windSpeed,
-    windDirection: current?.wind_direction_10m ?? hourly?.wind_direction_10m?.[0] ?? 0,
-    windGusts: current?.wind_gusts_10m ?? hourly?.wind_gusts_10m?.[0] ?? (Number.isFinite(currentHour.windSpeed) ? currentHour.windSpeed * 1.4 : null),
-    surfacePressure: current?.surface_pressure ?? hourly?.surface_pressure?.[0] ?? 1013,
-    pressureMsl: current?.pressure_msl ?? hourly?.pressure_msl?.[0] ?? 1013,
+    apparentTemperature: Number.isFinite(consensusTemp) && apparentOffset !== null
+      ? consensusTemp + apparentOffset
+      : (Number.isFinite(current?.apparent_temperature) ? current.apparent_temperature : null),
+    humidity: Number.isFinite(current?.relative_humidity_2m) ? clampPct(current.relative_humidity_2m) : null,
+    precipitation: Number.isFinite(current?.precipitation) ? nonNeg(current.precipitation) : (currentHour.precipitation ?? null),
+    precipitationProbability: currentHour.precipitationProbability ?? null,
+    cloudCover: Number.isFinite(currentHour.cloudCover) ? clampPct(currentHour.cloudCover) : null,
+    weatherCode: current?.weather_code ?? currentHour.weatherCode ?? null,
+    windSpeed: Number.isFinite(current?.wind_speed_10m) ? nonNeg(current.wind_speed_10m) : (currentHour.windSpeed ?? null),
+    windDirection: Number.isFinite(current?.wind_direction_10m) ? current.wind_direction_10m : null,
+    windGusts: Number.isFinite(current?.wind_gusts_10m) ? nonNeg(current.wind_gusts_10m) : null,
+    surfacePressure: Number.isFinite(current?.surface_pressure) ? current.surface_pressure : null,
+    pressureMsl: Number.isFinite(current?.pressure_msl) ? current.pressure_msl : null,
     visibility: currentVisibility,
     cape: currentHour.cape ?? null,
     freezingLevel: currentHour.freezingLevel ?? null,
-    isDay: current?.is_day !== undefined ? current.is_day === 1 : true,
-    tempStdDev: currentHour.tempStdDev || 0.3,
-    tempMin: currentHour.tempMin,
-    tempMax: currentHour.tempMax,
-    confidence: currentHour.confidence || computeConfidenceScore(0.3, 0, 10),
+    isDay: current?.is_day !== undefined && current?.is_day !== null ? current.is_day === 1 : null,
+    tempStdDev: Number.isFinite(currentHour.tempStdDev) && currentHour.models && Object.values(currentHour.models).some((m) => Number.isFinite(m?.temperature)) ? currentHour.tempStdDev : null,
+    tempMin: currentHour.tempMin ?? null,
+    tempMax: currentHour.tempMax ?? null,
+    confidence: currentHour.confidence || computeConfidenceScore(null, null, 0),
     outliers: currentHour.outliers || [],
     models: currentHour.models || {}
   };

@@ -122,7 +122,7 @@ function pickIcon(type, kind, intensity, isDay, code) {
     return 'CloudSnow';
   }
   if (type === 'fog') return 'CloudFog';
-  if (type === 'cloudy') return 'Cloud';
+  if (type === 'cloudy' || kind === 'unknown') return 'Cloud';
   if (type === 'partly-cloudy') return isDay ? 'CloudSun' : 'CloudMoon';
   // clear / mostly-clear
   if (kind === 'mostly-clear') return isDay ? 'SunDim' : 'CloudMoon';
@@ -138,7 +138,7 @@ function canvasTypeFor({ thunder, precipType, hasPrecip, fog, cloudKind }) {
   }
   if (fog) return 'fog';
   if (cloudKind === 'partly-cloudy') return 'partly-cloudy';
-  if (cloudKind === 'mostly-cloudy' || cloudKind === 'overcast') return 'cloudy';
+  if (cloudKind === 'mostly-cloudy' || cloudKind === 'overcast' || cloudKind === 'unknown') return 'cloudy';
   return 'clear';
 }
 
@@ -152,9 +152,11 @@ function canvasTypeFor({ thunder, precipType, hasPrecip, fog, cloudKind }) {
  * @returns {object} condizione canonica
  */
 export function classifyWeatherCondition(r = {}) {
-  const code = num(r.weatherCode) ?? 0;
+  const code = num(r.weatherCode);
   const isDay = r.isDay !== false;
-  const info = getWeatherInfo(code, isDay);
+  const info = code === null
+    ? { label: 'Dato non disponibile', icon: 'Cloud', nightIcon: 'Cloud', theme: 'cloudy', nightTheme: 'cloudy', description: 'Dato non disponibile', type: 'unknown' }
+    : getWeatherInfo(code, isDay);
 
   const precipAmount = num(r.precipitation);
   const snowAmount = num(r.snowfall);
@@ -164,7 +166,10 @@ export function classifyWeatherCondition(r = {}) {
   const cape = num(r.cape);
 
   const hasPhysical =
-    precipAmount !== null || snowAmount !== null || cloud !== null || temp !== null;
+    precipAmount !== null || snowAmount !== null || cloud !== null;
+  if (code === null && !hasPhysical) {
+    return { source: 'none', type: 'unknown', kind: 'unknown', label: 'Dato non disponibile', icon: 'Cloud', intensity: null, precipType: null, precipAmount: null, precipProbability: prob, cloudCover: null, possiblePrecip: false, dataQuality: 'none', reason: 'no code, no physical data' };
+  }
 
   // --- Caso "solo codice": riproduce la classificazione WMO del provider ---
   if (!hasPhysical) {
@@ -229,7 +234,7 @@ export function classifyWeatherCondition(r = {}) {
   const fog = !hasPrecip && (code === 45 || code === 48);
 
   // Stato del cielo (solo se asciutto).
-  let cloudKind = fog ? 'fog' : (cloud !== null ? cloudKindFromCover(cloud) : (info.type === 'cloudy' ? 'overcast' : info.type === 'partly-cloudy' ? 'partly-cloudy' : 'clear'));
+  let cloudKind = fog ? 'fog' : (cloud !== null ? cloudKindFromCover(cloud) : (info.type === 'cloudy' ? 'overcast' : info.type === 'partly-cloudy' ? 'partly-cloudy' : info.type === 'unknown' ? 'unknown' : 'clear'));
   // Se il provider indica precipitazione probabile ma la stima di nuvolosità è
   // bassa/assente, non si mostra un cielo sereno con "possibili piogge":
   // si passa a nuvoloso (evita icona sole + testo piovoso).
@@ -254,7 +259,7 @@ export function classifyWeatherCondition(r = {}) {
   else if (hasPrecip && precipType === 'mixed') label = LABELS['mixed.default'];
   else if (hasPrecip) label = LABELS[`rain.${intensity}`] || LABELS['rain.moderate'];
   else if (possiblePrecip) label = `${LABELS[`${cloudKind}.default`] || info.label}, possibili piogge`;
-  else label = LABELS[`${cloudKind}.default`] || info.label;
+  else label = cloudKind === 'unknown' ? 'Dato non disponibile' : (LABELS[`${cloudKind}.default`] || info.label);
 
   const icon = pickIcon(type, cloudKind, intensity, isDay, code);
 

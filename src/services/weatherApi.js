@@ -174,6 +174,7 @@ async function fetchJson(url, options) {
  * Recupera le previsioni multi-modello (fonti core).
  */
 export async function fetchMultiModelForecast(latitude, longitude, timezone = 'auto', options = {}) {
+  const countryCode = options.country_code ?? options.countryCode ?? null;
   try {
     const models = eligibleModelIds(latitude, longitude, API_MODELS);
     const modelsParam = models.join(',');
@@ -231,7 +232,7 @@ export async function fetchMultiModelForecast(latitude, longitude, timezone = 'a
     const url = `${WEATHER_BASE_URL}?latitude=${latitude}&longitude=${longitude}&models=${modelsParam}&hourly=${hourlyParams}&daily=${dailyParams}&current=${currentParams}&timezone=${encodeURIComponent(timezone)}&forecast_days=10`;
 
     const rawData = await fetchJson(url, options.signal ? { signal: options.signal } : undefined);
-    return processMultiModelPayload(rawData);
+    return processMultiModelPayload(rawData, { location: { latitude, longitude, country_code: countryCode } });
   } catch (err) {
     console.error('Errore durante il recupero delle previsioni multi-modello:', err);
     throw err;
@@ -441,8 +442,10 @@ export async function fetchCurrentGpsLocation(silently = false) {
   }
 }
 
-const isValidLocation = (v) =>
-  !!v && typeof v.name === 'string' && typeof v.latitude === 'number' && typeof v.longitude === 'number';
+export const isValidLocation = (v) =>
+  !!v && typeof v.name === 'string'
+  && Number.isFinite(v.latitude) && v.latitude >= -90 && v.latitude <= 90
+  && Number.isFinite(v.longitude) && v.longitude >= -180 && v.longitude <= 180;
 
 const isValidLocationList = (v) => Array.isArray(v) && v.every(isValidLocation);
 

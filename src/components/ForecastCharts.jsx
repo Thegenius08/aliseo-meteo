@@ -32,7 +32,19 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
   const [activeTab, setActiveTab] = useState('temperature');
   const [showAllModels, setShowAllModels] = useState(true);
 
-  const sliceHourly = hourly.slice(0, 30);
+  // Parti dall'ora corrente (ultimo slot <= adesso wall-clock locale), non mezzanotte.
+  const nowIdx = (() => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const nowStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    let idx = 0;
+    for (let i = 0; i < hourly.length; i++) {
+      if (typeof hourly[i]?.time === 'string' && hourly[i].time <= nowStr) idx = i;
+      else if (typeof hourly[i]?.time === 'string') break;
+    }
+    return idx;
+  })();
+  const sliceHourly = hourly.slice(nowIdx, nowIdx + 30);
   const labels = sliceHourly.map(h => formatHour(h.time));
 
   // 1. Dati Temperatura Multi-Modello
@@ -42,7 +54,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
     const meta = MODEL_METADATA[key];
     const data = sliceHourly.map(h => {
       const val = h.models?.[key]?.temperature;
-      return val !== undefined ? formatTempNumber(val, unit) : null;
+      return Number.isFinite(val) ? formatTempNumber(val, unit) : null;
     });
 
     return {
@@ -54,9 +66,10 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
       pointRadius: 1.5,
       pointHoverRadius: 5,
       tension: 0.35,
+      spanGaps: true,
       hidden: !showAllModels
     };
-  });
+  }).filter((d) => d.data.some((v) => Number.isFinite(v)));
 
   const temperatureChartData = {
     labels,
@@ -73,6 +86,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
         pointBorderColor: '#FFFFFF',
         pointHoverRadius: 7,
         tension: 0.35,
+        spanGaps: true,
         order: 0
       },
       ...modelDatasets
@@ -80,8 +94,8 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
   };
 
   // 2. Dati Precipitazioni
-  const rainConsensusData = sliceHourly.map(h => h.precipitation || 0);
-  const rainProbData = sliceHourly.map(h => h.precipitationProbability || 0);
+  const rainConsensusData = sliceHourly.map(h => (Number.isFinite(h.precipitation) ? Math.max(0, h.precipitation) : null));
+  const rainProbData = sliceHourly.map(h => (Number.isFinite(h.precipitationProbability) ? Math.min(100, Math.max(0, h.precipitationProbability)) : null));
 
   const precipitationChartData = {
     labels,
@@ -106,13 +120,14 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
         borderWidth: 2.5,
         pointRadius: 3,
         tension: 0.3,
+        spanGaps: true,
         yAxisID: 'yProb'
       }
     ]
   };
 
   // 3. Dati Vento
-  const windConsensusData = sliceHourly.map(h => h.windSpeed || 0);
+  const windConsensusData = sliceHourly.map(h => (Number.isFinite(h.windSpeed) ? Math.max(0, h.windSpeed) : null));
 
   const windChartData = {
     labels,
@@ -126,7 +141,8 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
         borderWidth: 3,
         pointRadius: 3,
         pointBackgroundColor: '#34D399',
-        tension: 0.35
+        tension: 0.35,
+        spanGaps: true
       }
     ]
   };
@@ -147,7 +163,9 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
           boxWidth: 10,
           boxHeight: 10,
           usePointStyle: true,
-          pointStyle: 'circle'
+          pointStyle: 'circle',
+          // Legenda gestibile: consenso + primi modelli; il resto via toggle.
+          filter: (item) => item.datasetIndex === 0 || item.datasetIndex <= 8
         }
       },
       tooltip: {
@@ -159,7 +177,8 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
         padding: 12,
         boxPadding: 6,
         cornerRadius: 16,
-        usePointStyle: true
+        usePointStyle: true,
+        filter: (item) => Number.isFinite(item.parsed?.y)
       }
     },
     scales: {
@@ -206,11 +225,11 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-slate-300">
           <TrendingUp size={16} className="text-sky-400" />
-          <span>Traiettorie Sovrapposte dei 21 Centri Meteo</span>
+          <span>Traiettorie Sovrapposte dei {modelDatasets.length} Centri Meteo</span>
         </div>
 
         {/* Tab buttons */}
-        <div className="flex items-center space-x-1.5 bg-slate-900/80 p-1 rounded-2xl border border-white/10">
+        <div className="flex items-center space-x-1.5 bg-slate-900/80 p-1 rounded-2xl border border-white/10 overflow-x-auto custom-scrollbar max-w-full">
           <button
             onClick={() => setActiveTab('temperature')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition ${
@@ -252,7 +271,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
       {activeTab === 'temperature' && (
         <div className="flex items-center justify-between pt-1 text-xs text-slate-400">
           <div className="flex items-center space-x-2">
-            <span>Visibilità 10 Modelli:</span>
+            <span>Visibilità {modelDatasets.length} Modelli:</span>
             <button
               onClick={() => setShowAllModels(!showAllModels)}
               className={`px-3 py-1 rounded-xl border text-xs font-bold transition ${
@@ -261,7 +280,7 @@ export default function ForecastCharts({ hourly = [], unit = 'C' }) {
                   : 'bg-white/5 text-slate-400 border-white/10'
               }`}
             >
-              {showAllModels ? 'Tutti i 10 Modelli Visibili' : 'Solo Consenso'}
+              {showAllModels ? `Tutti i ${modelDatasets.length} Modelli Visibili` : 'Solo Consenso'}
             </button>
           </div>
           <span className="italic text-[11px] text-slate-400 hidden sm:inline">

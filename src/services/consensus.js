@@ -5,7 +5,7 @@
 /** Quanti modelli hanno prodotto un valore utile per questa grandezza. */
 function modelEntries(current) {
   return Object.entries(current?.models || {}).filter(
-    ([, m]) => m && m.temperature !== undefined && m.temperature !== null
+    ([, m]) => m && Number.isFinite(m.temperature)
   );
 }
 
@@ -37,7 +37,7 @@ export function computeAgreement(current) {
   }
 
   const consensusTemp = current?.temperature;
-  if (consensusTemp === undefined || consensusTemp === null) return null;
+  if (!Number.isFinite(consensusTemp)) return null;
   const close = entries.filter(
     ([, m]) => Math.abs(m.temperature - consensusTemp) <= 1.5
   ).length;
@@ -51,7 +51,7 @@ export function computeAgreement(current) {
 
 /** Dispersione termica tradotta in parole (usa lo stdDev già calcolato). */
 export function describeDispersion(stdDev) {
-  if (stdDev === undefined || stdDev === null) return null;
+  if (!Number.isFinite(stdDev)) return null;
   if (stdDev < 0.5) return { level: 'molto bassa', hint: 'i modelli dicono quasi la stessa cosa' };
   if (stdDev < 1.2) return { level: 'contenuta', hint: 'differenze minime tra i modelli' };
   if (stdDev < 2.2) return { level: 'media', hint: 'i modelli divergono su dettagli e orari' };

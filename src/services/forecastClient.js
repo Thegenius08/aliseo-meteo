@@ -85,7 +85,7 @@ export async function loadForecastData(loc) {
   const coreStartedAt = Date.now();
   try {
     forecast = await resilient(
-      (signal) => fetchMultiModelForecast(loc.latitude, loc.longitude, tz, { signal }),
+      (signal) => fetchMultiModelForecast(loc.latitude, loc.longitude, tz, { signal, country_code: loc.country_code || null }),
       { timeoutMs: 20000, retries: 1 }
     );
   } catch (err) {

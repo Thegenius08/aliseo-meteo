@@ -23,10 +23,7 @@ export function resolveSourceCount(weatherData) {
 
   const models = weatherData?.current?.models;
   if (!models) return 0;
-  return MODEL_KEYS.filter((k) => {
-    const m = models[k];
-    return m && (m.temperature !== undefined && m.temperature !== null);
-  }).length;
+  return MODEL_KEYS.filter((k) => Number.isFinite(models[k]?.temperature)).length;
 }
 
 /** Alias storico: stesso conteggio unico di resolveSourceCount. */
@@ -35,6 +32,7 @@ export function countActiveSources(weatherData) {
 }
 
 export function formatSourceCount(n) {
-  if (!n || n <= 1) return '1 fonte';
-  return `${n} fonti`;
+  const c = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+  if (c === 1) return '1 fonte';
+  return `${c} fonti`;
 }

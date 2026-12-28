@@ -85,7 +85,7 @@ const SAT_ANIM_MS = 1500;
  * Canvas Overlay per le Particelle del Vento Fluido (screen-space: invariato
  * rispetto alla versione Leaflet, non dipende dal motore mappa).
  */
-function WindCanvasOverlay({ windSpeed = 14, windDirection = 220, active = true }) {
+function WindCanvasOverlay({ windSpeed = null, windDirection = null, active = true }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -550,6 +550,13 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!isExpanded) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setIsExpanded(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isExpanded]);
+
   // Resize esplicito su expand/collapse (oltre a trackResize automatico)
   useEffect(() => {
     if (!map) return;
@@ -933,8 +940,10 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
   const showCloudLayer = activeLayer === 'all' || activeLayer === 'clouds';
 
   return (
-    <div className={`liquid-glass p-3.5 sm:p-5 md:p-7 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 sm:space-y-4 relative transition-all duration-300 ${
-      isExpanded ? 'fixed inset-4 z-50 overflow-hidden flex flex-col bg-slate-950/95 backdrop-blur-3xl' : ''
+    <div
+      {...(isExpanded ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Mappa meteorologica espansa' } : {})}
+      className={`liquid-glass p-3.5 sm:p-5 md:p-7 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] space-y-3 sm:space-y-4 relative transition-all duration-300 ${
+      isExpanded ? 'fixed inset-4 z-50 overflow-y-auto flex flex-col bg-slate-950/95 backdrop-blur-3xl' : ''
     }`}>
       {/* Header with Title and Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -994,6 +1003,9 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
           </button>
 
           <button
+            type="button"
+            aria-label={isExpanded ? 'Riduci mappa' : 'Espandi mappa'}
+            aria-pressed={isExpanded}
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition"
             title={isExpanded ? 'Riduci visuale' : 'Espandi a schermo intero'}
@@ -1150,10 +1162,10 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         )}
 
         {/* Dynamic Wind Streamlines Canvas */}
-        {(activeLayer === 'all' || activeLayer === 'wind') && (
+        {(activeLayer === 'all' || activeLayer === 'wind') && Number.isFinite(current?.windSpeed) && Number.isFinite(current?.windDirection) && (
           <WindCanvasOverlay
-            windSpeed={current?.windSpeed || 14}
-            windDirection={current?.windDirection || 220}
+            windSpeed={current.windSpeed}
+            windDirection={current.windDirection}
             active={true}
           />
         )}
@@ -1182,6 +1194,9 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
         <div className="absolute bottom-3 left-3 z-[6] flex items-center space-x-2 bg-slate-900/90 border border-white/15 backdrop-blur-xl px-3.5 py-2 rounded-2xl text-xs text-slate-100 shadow-2xl">
           {(activeLayer === 'all' || activeLayer === 'radar') && (
             <button
+              type="button"
+              aria-label={isPlaying ? 'Pausa radar' : 'Riproduci radar'}
+              aria-pressed={isPlaying}
               onClick={() => setIsPlaying(!isPlaying)}
               className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition"
               title={isPlaying ? 'Pausa radar' : 'Riproduci radar'}
@@ -1197,9 +1212,9 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
             </span>
             <span className="font-semibold">
               {activeLayer === 'wind'
-                ? `Vento: ${formatWind(current?.windSpeed)} (${getWindDirection(current?.windDirection)})`
+                ? (Number.isFinite(current?.windSpeed) ? `Vento: ${formatWind(current.windSpeed)} (${getWindDirection(current?.windDirection)})` : 'Vento: dato non disponibile')
                 : activeLayer === 'clouds'
-                ? `Copertura Nuvole: ${current?.cloudCover ?? 30}%`
+                ? (Number.isFinite(current?.cloudCover) ? `Copertura Nuvole: ${Math.round(Math.min(100, Math.max(0, current.cloudCover)))}%` : 'Copertura Nuvole: dato non disponibile')
                 : 'Mappa Dinamica Attiva'}
             </span>
           </div>

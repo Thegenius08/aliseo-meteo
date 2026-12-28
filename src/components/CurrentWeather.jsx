@@ -25,7 +25,7 @@ export default function CurrentWeather({
   const todayDaily = daily?.[0] || {};
   // Fonte di verita' unica: icona e testo dalla stessa condizione + giorno/notte.
   const display = resolveWeatherDisplay({
-    code: current?.weatherCode ?? 0,
+    code: current?.weatherCode ?? null,
     time: null,
     sunrise: todayDaily.sunrise || null,
     sunset: todayDaily.sunset || null,
@@ -69,6 +69,9 @@ export default function CurrentWeather({
 
         <div className="flex items-center space-x-1.5 sm:space-x-2">
           <button
+            type="button"
+            aria-label={isFavorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}
+            aria-pressed={!!isFavorite}
             onClick={onToggleFavorite}
             className={`p-2 sm:p-2.5 rounded-full border transition-all active:scale-90 ${
               isFavorite
@@ -81,6 +84,8 @@ export default function CurrentWeather({
           </button>
 
           <button
+            type="button"
+            aria-label="Aggiorna previsioni"
             onClick={onRefresh}
             disabled={isRefreshing}
             className="p-2 sm:p-2.5 bg-slate-900/60 hover:bg-slate-800 border border-white/20 text-slate-100 rounded-full transition-all active:scale-90 disabled:opacity-50"

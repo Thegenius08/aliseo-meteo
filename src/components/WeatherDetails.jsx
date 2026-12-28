@@ -25,18 +25,18 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
   const uvIndex = Number.isFinite(uvRaw) ? Math.round(uvRaw * 10) / 10 : null;
   const uvInfo = getUVDescription(uvIndex);
 
-  const aqiValue = airQuality?.european_aqi ?? 22;
+  const aqiValue = Number.isFinite(airQuality?.european_aqi) ? Math.round(airQuality.european_aqi) : null;
   const aqiInfo = getAQIDescription(aqiValue);
 
-  const humidityRaw = current?.humidity ?? 62;
-  const humidity = Number.isFinite(humidityRaw) ? Math.round(humidityRaw) : 62;
-  const temp = current?.temperature ?? 22;
+  const humidity = Number.isFinite(current?.humidity) ? Math.min(100, Math.max(0, Math.round(current.humidity))) : null;
+  const temp = Number.isFinite(current?.temperature) ? current.temperature : null;
   const a = 17.27;
   const b = 237.7;
-  const alpha = ((a * temp) / (b + temp)) + Math.log(humidity / 100);
-  const dewPoint = Math.round(((b * alpha) / (a - alpha)) * 10) / 10;
+  const dewPoint = humidity !== null && humidity > 0 && temp !== null
+    ? Math.round(((b * (((a * temp) / (b + temp)) + Math.log(humidity / 100))) / (a - (((a * temp) / (b + temp)) + Math.log(humidity / 100)))) * 10) / 10
+    : null;
 
-  const windDir = current?.windDirection ?? 0;
+  const windDir = Number.isFinite(current?.windDirection) ? current.windDirection : null;
   const cardinal = getWindDirection(windDir);
 
   // Etichetta e valore principale dalla pressione al livello del mare (lo
@@ -44,19 +44,21 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
   // dava "Bassa Pressione 996" con 1021 hPa al mare, cioe' alta pressione.
   const pressureMsl = Number.isFinite(current?.pressureMsl) ? current.pressureMsl : null;
   const surfacePressure = Number.isFinite(current?.surfacePressure) ? current.surfacePressure : null;
-  const displayPressure = pressureMsl ?? surfacePressure ?? 1013;
-  const pressureLabel = displayPressure >= 1013 ? 'Alta Pressione' : 'Bassa Pressione';
+  const displayPressure = pressureMsl ?? surfacePressure;
+  const pressureLabel = displayPressure === null ? 'Dato non disponibile' : displayPressure >= 1013 ? 'Alta Pressione' : 'Bassa Pressione';
 
   const sunriseStr = todayDaily.sunrise;
   const sunsetStr = todayDaily.sunset;
-  let sunProgress = 50;
+  let sunProgress = null;
   if (sunriseStr && sunsetStr) {
     const riseTime = new Date(sunriseStr).getTime();
     const setTime = new Date(sunsetStr).getTime();
     const nowTime = new Date().getTime();
-    if (nowTime <= riseTime) sunProgress = 0;
-    else if (nowTime >= setTime) sunProgress = 100;
-    else sunProgress = Math.round(((nowTime - riseTime) / (setTime - riseTime)) * 100);
+    if (Number.isFinite(riseTime) && Number.isFinite(setTime) && setTime > riseTime) {
+      if (nowTime <= riseTime) sunProgress = 0;
+      else if (nowTime >= setTime) sunProgress = 100;
+      else sunProgress = Math.round(((nowTime - riseTime) / (setTime - riseTime)) * 100);
+    }
   }
 
   return (
@@ -75,7 +77,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
 
         <div>
           <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
-            {uvIndex ?? '—'}
+            {uvIndex === null ? '—' : String(uvIndex).replace('.', ',')}
             <span className="text-sm font-bold text-slate-300 ml-1.5">/ 11+</span>
           </div>
         </div>
@@ -104,7 +106,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <span>Vento &amp; Raffiche</span>
           </div>
           <span className="text-xs font-black text-teal-300 bg-teal-500/20 px-2.5 py-0.5 rounded-full border border-teal-400/40">
-            {cardinal} ({windDir}°)
+            {windDir === null ? '—' : `${cardinal} (${Math.round(windDir)}°)`}
           </span>
         </div>
 
@@ -124,7 +126,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <span className="absolute bottom-1 text-[9px] font-black text-slate-400">S</span>
             <div
               className="w-1.5 h-8 bg-gradient-to-t from-teal-400 to-sky-300 rounded-full transition-transform duration-700 shadow-md"
-              style={{ transform: `rotate(${windDir}deg)` }}
+              style={{ transform: `rotate(${windDir ?? 0}deg)`, opacity: windDir === null ? 0.25 : 1 }}
             />
           </div>
         </div>
@@ -149,7 +151,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <div>
               <div className="text-[10px] text-slate-300 font-bold uppercase">Alba</div>
               <div className="text-sm font-black text-white text-contrast">
-                {formatHour(sunriseStr) || '06:20'}
+                {formatHour(sunriseStr) || '—'}
               </div>
             </div>
           </div>
@@ -161,7 +163,7 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <div>
               <div className="text-[10px] text-slate-300 font-bold uppercase">Tramonto</div>
               <div className="text-sm font-black text-white text-contrast">
-                {formatHour(sunsetStr) || '20:15'}
+                {formatHour(sunsetStr) || '—'}
               </div>
             </div>
           </div>
@@ -171,12 +173,12 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
           <div className="h-2 w-full bg-slate-950/80 rounded-full overflow-hidden border border-white/10 shadow-inner">
             <div
               className="h-full bg-gradient-to-r from-amber-400 via-rose-400 to-indigo-500 rounded-full shadow-md"
-              style={{ width: `${sunProgress}%` }}
+              style={{ width: `${sunProgress ?? 0}%` }}
             />
           </div>
           <div className="text-xs text-slate-200 font-bold flex justify-between">
             <span>Progressione luce diurna</span>
-            <span className="text-amber-300">{sunProgress}%</span>
+            <span className="text-amber-300">{sunProgress === null ? '—' : `${sunProgress}%`}</span>
           </div>
         </div>
       </div>
@@ -189,21 +191,21 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
             <span>Umidità Relativa</span>
           </div>
           <span className="text-xs font-black text-sky-200 bg-sky-500/20 px-2.5 py-0.5 rounded-full border border-sky-400/40">
-            {humidity >= 80 ? 'Molto umida' : humidity >= 60 ? 'Umida' : humidity >= 40 ? 'Confortevole' : 'Secca'}
+            {humidity === null ? 'Dato non disponibile' : humidity >= 80 ? 'Molto umida' : humidity >= 60 ? 'Umida' : humidity >= 40 ? 'Confortevole' : 'Secca'}
           </span>
         </div>
 
         <div>
           <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
-            {humidity}%
+            {humidity === null ? '—' : `${humidity}%`}
           </div>
           <div className="text-xs font-bold text-sky-200 mt-1 text-contrast-subtle">
-            Punto di rugiada: <strong className="text-white font-extrabold">{formatTemp(dewPoint, unit)}</strong>
+            Punto di rugiada: <strong className="text-white font-extrabold">{dewPoint === null ? '—' : formatTemp(dewPoint, unit)}</strong>
           </div>
         </div>
 
         <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
-          {humidity > 70 ? 'Aria umida con possibile formazione di foschia o brina.' : 'Condizioni di umidità ottimali e confortevoli.'}
+          {humidity === null ? 'Dato non disponibile.' : humidity > 70 ? 'Aria umida con possibile formazione di foschia o brina.' : 'Condizioni di umidità ottimali e confortevoli.'}
         </p>
       </div>
 
@@ -221,13 +223,13 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
 
         <div>
           <div className="text-4xl sm:text-5xl font-black text-white text-contrast">
-            {Math.round(displayPressure)}
+            {displayPressure === null ? '—' : Math.round(displayPressure)}
             <span className="text-sm font-bold text-slate-300 ml-1.5">hPa</span>
           </div>
         </div>
 
         <p className="text-xs text-slate-200 font-medium text-contrast-subtle">
-          {pressureMsl !== null ? <>Al livello del mare.</> : <>In superficie.</>}
+          {displayPressure === null ? <>Dato non disponibile.</> : pressureMsl !== null ? <>Al livello del mare.</> : <>In superficie.</>}
           {surfacePressure !== null && pressureMsl !== null && Math.round(surfacePressure) !== Math.round(pressureMsl)
             ? <> In superficie: <strong className="text-white font-extrabold">{Math.round(surfacePressure)} hPa</strong> (cala con la quota).</>
             : null}
@@ -248,13 +250,13 @@ export default function WeatherDetails({ current, daily = [], airQuality = null,
 
         <div>
           <div className="text-4xl sm:text-5xl font-black text-white flex items-baseline gap-2.5 text-contrast">
-            <span>{aqiValue}</span>
+            <span>{aqiValue === null ? '—' : aqiValue}</span>
             <span className="text-xs font-bold text-slate-300 font-mono">Indice Europeo</span>
           </div>
           {airQuality && (
             <div className="text-xs font-extrabold text-slate-100 mt-1 flex gap-2">
-              <span className="bg-slate-900/60 px-2 py-0.5 rounded-md border border-white/10">PM2.5: {Math.round(airQuality.pm2_5 || 0)} µg</span>
-              <span className="bg-slate-900/60 px-2 py-0.5 rounded-md border border-white/10">PM10: {Math.round(airQuality.pm10 || 0)} µg</span>
+              <span className="bg-slate-900/60 px-2 py-0.5 rounded-md border border-white/10">PM2.5: {Number.isFinite(airQuality.pm2_5) ? `${Math.round(airQuality.pm2_5)} µg/m³` : '—'}</span>
+              <span className="bg-slate-900/60 px-2 py-0.5 rounded-md border border-white/10">PM10: {Number.isFinite(airQuality.pm10) ? `${Math.round(airQuality.pm10)} µg/m³` : '—'}</span>
             </div>
           )}
         </div>

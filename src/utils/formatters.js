@@ -13,27 +13,31 @@ export const UNITS = {
   VISIBILITY_KM: 'km'
 };
 
+export function formatDecimalIt(value, digits = 1) {
+  if (!Number.isFinite(value)) return '—';
+  return value.toFixed(digits).replace('.', ',');
+}
 export function formatTemp(celsius, unit = 'C') {
-  if (celsius === null || celsius === undefined || isNaN(celsius)) return '--';
+  if (!Number.isFinite(celsius)) return '--';
   const val = unit === 'F' ? (celsius * 9) / 5 + 32 : celsius;
   return `${Math.round(val)}°${unit}`;
 }
 
 export function formatTempNumber(celsius, unit = 'C') {
-  if (celsius === null || celsius === undefined || isNaN(celsius)) return 0;
+  if (!Number.isFinite(celsius)) return null;
   const val = unit === 'F' ? (celsius * 9) / 5 + 32 : celsius;
   return Math.round(val * 10) / 10;
 }
 
 export function formatWind(kmh, unit = 'km/h') {
-  if (kmh === null || kmh === undefined || isNaN(kmh)) return '--';
+  if (!Number.isFinite(kmh)) return '--';
   switch (unit) {
     case 'm/s':
-      return `${(kmh / 3.6).toFixed(1)} m/s`;
+      return `${formatDecimalIt(kmh / 3.6)} m/s`;
     case 'mph':
-      return `${(kmh * 0.621371).toFixed(1)} mph`;
+      return `${formatDecimalIt(kmh * 0.621371)} mph`;
     case 'kn':
-      return `${(kmh * 0.539957).toFixed(1)} kn`;
+      return `${formatDecimalIt(kmh * 0.539957)} kn`;
     case 'km/h':
     default:
       return `${Math.round(kmh)} km/h`;
@@ -41,15 +45,13 @@ export function formatWind(kmh, unit = 'km/h') {
 }
 
 export function formatPrecipitation(mm, isImperial = false) {
-  if (mm === null || mm === undefined || isNaN(mm)) return '0.0 mm';
-  if (isImperial) {
-    return `${(mm * 0.0393701).toFixed(2)} in`;
-  }
-  return `${mm.toFixed(1)} mm`;
+  if (!Number.isFinite(mm)) return '—';
+  if (isImperial) return `${formatDecimalIt(mm * 0.0393701, 2)} in`;
+  return `${formatDecimalIt(mm)} mm`;
 }
 
 export function getWindDirection(deg) {
-  if (deg === null || deg === undefined) return 'N/D';
+  if (!Number.isFinite(deg)) return 'N/D';
   const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
   const index = Math.round(((deg % 360) / 22.5)) % 16;
   return directions[index];
@@ -58,6 +60,7 @@ export function getWindDirection(deg) {
 export function formatHour(isoString) {
   if (!isoString) return '';
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -67,6 +70,7 @@ export function formatDayName(isoString, index = 0) {
   if (index === 1) return 'Domani';
   
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
   const dayName = date.toLocaleDateString('it-IT', { weekday: 'short' });
   const dayNum = date.getDate();
   const monthName = date.toLocaleDateString('it-IT', { month: 'short' });
@@ -76,6 +80,7 @@ export function formatDayName(isoString, index = 0) {
 export function formatFullDate(isoString) {
   if (!isoString) return '';
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('it-IT', {
     weekday: 'long',
     day: 'numeric',
@@ -85,7 +90,7 @@ export function formatFullDate(isoString) {
 }
 
 export function getUVDescription(uvIndex) {
-  if (uvIndex === null || uvIndex === undefined) return { label: 'Non Disp.', color: 'text-slate-400', advice: 'Dato non disponibile' };
+  if (!Number.isFinite(uvIndex)) return { label: 'Non Disp.', color: 'text-slate-400', badge: 'bg-slate-500/20 text-slate-300 border-slate-500/30', advice: 'Dato non disponibile' };
   if (uvIndex <= 2) return { label: 'Basso', color: 'text-emerald-400', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30', advice: 'Nessuna protezione particolare richiesta' };
   if (uvIndex <= 5) return { label: 'Moderato', color: 'text-yellow-400', badge: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30', advice: 'Usa occhiali da sole e crema solare se esposto a lungo' };
   if (uvIndex <= 7) return { label: 'Alto', color: 'text-amber-500', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/30', advice: 'Protezione alta necessaria: cappello, occhiali e ombra a mezzogiorno' };
@@ -94,7 +99,7 @@ export function getUVDescription(uvIndex) {
 }
 
 export function getAQIDescription(aqiEuropean) {
-  if (!aqiEuropean && aqiEuropean !== 0) return { label: 'N/D', color: 'text-slate-400', advice: 'Dato non disponibile' };
+  if (!Number.isFinite(aqiEuropean)) return { label: 'N/D', color: 'text-slate-400', badge: 'bg-slate-500/20 text-slate-300 border-slate-500/30', advice: 'Dato non disponibile' };
   if (aqiEuropean <= 20) return { label: 'Ottima', color: 'text-emerald-400', badge: 'bg-emerald-500/20 text-emerald-300', advice: 'Qualità dell\'aria ideale per attività all\'aperto' };
   if (aqiEuropean <= 40) return { label: 'Buona', color: 'text-lime-400', badge: 'bg-lime-500/20 text-lime-300', advice: 'Condizioni favorevoli per tutti' };
   if (aqiEuropean <= 60) return { label: 'Moderata', color: 'text-yellow-400', badge: 'bg-yellow-500/20 text-yellow-300', advice: 'Soggetti sensibili potrebbero avvertire lievi fastidi' };

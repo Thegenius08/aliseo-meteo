@@ -105,7 +105,9 @@ export function synthesizeDerivedItalian(sources) {
       } else if (variable === 'weatherCode') {
         values[variable] = fillSeriesPick(sources, ['italia_meteo_arpae_icon_2i', 'icon_eu', 'ecmwf_ifs025'], variable, length);
       } else {
-        values[variable] = fillSeries(sources, FIELD_MIX, variable, length);
+        values[variable] = variable === 'windDirection'
+          ? fillDirectionSeries(sources, FIELD_MIX, length)
+          : fillSeries(sources, FIELD_MIX, variable, length);
       }
     }
 
@@ -133,6 +135,28 @@ export function synthesizeDerivedItalian(sources) {
   return synthesized;
 }
 
+function blendDirectionIndex(sources, specs, index) {
+  let sx = 0; let sy = 0; let total = 0;
+  for (const [id, weight] of specs) {
+    const series = sources[id]?.values?.windDirection;
+    const value = Array.isArray(series) ? series[index] : null;
+    if (Number.isFinite(value) && Number.isFinite(weight) && weight > 0) {
+      const rad = (value * Math.PI) / 180;
+      sx += Math.cos(rad) * weight; sy += Math.sin(rad) * weight; total += weight;
+    }
+  }
+  if (!total || (Math.abs(sx) < 1e-12 && Math.abs(sy) < 1e-12)) return null;
+  return ((Math.atan2(sy, sx) * 180) / Math.PI + 360) % 360;
+}
+function fillDirectionSeries(sources, mix, length) {
+  const out = new Array(length); let any = false;
+  for (let i = 0; i < length; i++) {
+    const v = blendDirectionIndex(sources, mix, i);
+    out[i] = Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null;
+    if (Number.isFinite(out[i])) any = true;
+  }
+  return any ? out : null;
+}
 function fillSeries(sources, mix, variable, length) {
   const out = new Array(length);
   let any = false;

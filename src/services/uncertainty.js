@@ -13,6 +13,7 @@ const LEVELS = {
  * @param {number} dayIndex 0 = oggi; più lontano = più incerto per natura
  */
 export function uncertaintyFor(stdDev = 0, dayIndex = 0) {
+  if (!Number.isFinite(stdDev) || !Number.isFinite(dayIndex)) return null;
   const horizonPenalty = Math.min(2, Math.floor(Math.max(0, dayIndex - 2) / 2));
   let level = 1;
   if (stdDev > 1.2 || horizonPenalty >= 1) level = 2;
