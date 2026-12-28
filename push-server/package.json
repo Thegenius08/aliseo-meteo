@@ -1,6 +1,7 @@
 {
   "name": "meteoconsensus-push-server",
   "private": true,
+  "license": "MIT",
   "version": "1.0.0",
   "type": "module",
   "description": "Mini server Web Push per le allerte Aliseo (funziona anche a web app chiusa).",

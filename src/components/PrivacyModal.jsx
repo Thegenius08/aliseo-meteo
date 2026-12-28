@@ -39,22 +39,35 @@ export default function PrivacyModal({ isOpen, onClose }) {
           <li className="flex gap-2.5">
             <MapPin size={16} className="text-sky-400 flex-shrink-0 mt-0.5" />
             <span>
-              <strong className="text-white">Posizione.</strong> Resta nel tuo browser
-              (memoria locale del dispositivo). Viene inviata ai fornitori meteo
-              (Open-Meteo per previsioni e qualità dell&apos;aria, BigDataCloud per il
-              nome della località dal GPS) perché senza coordinate non si possono
-              chiedere previsioni locali, e al backend dell&apos;app per l&apos;analisi
-              Jev (vedi sotto). Mappa e radar scaricano riquadri (tile) da
-              OpenFreeMap e RainViewer per la zona che stai guardando.
+              <strong className="text-white">Posizione e ricerche.</strong> La posizione
+              GPS è letta solo con il tuo permesso (consenso revocabile dalle
+              impostazioni del browser) e resta nel browser (memoria locale del
+              dispositivo). Per funzionare, l&apos;app invia le{' '}
+              <strong className="text-white">coordinate precise</strong> della zona
+              scelta a Open-Meteo (previsioni, qualità dell&apos;aria e ricerca
+              città: la query che digiti va al suo servizio di geocoding) e, per il
+              nome della località dal GPS, a BigDataCloud, che secondo le sue
+              condizioni può aggregare IP e coordinate per migliorare il proprio
+              servizio di geolocalizzazione IP. Mappa, radar e satellite scaricano
+              riquadri (tile) da OpenFreeMap, RainViewer ed EUMETSAT per la zona
+              che stai guardando: quei server vedono il tuo indirizzo IP, come
+              qualsiasi sito che visiti.
             </span>
           </li>
           <li className="flex gap-2.5">
             <Database size={16} className="text-teal-400 flex-shrink-0 mt-0.5" />
             <span>
               <strong className="text-white">Nessun account, nessun tracciamento.</strong> Niente
-              cookie di profilazione, niente analytics, niente pubblicità. Preferenze,
-              preferiti e zone recenti vivono solo nel tuo <em>localStorage</em> e puoi
-              cancellarli in qualsiasi momento svuotando i dati del sito.
+              cookie di profilazione, niente analytics, niente pubblicità.
+              Preferenze, preferiti, zone recenti e ultima previsione vivono solo
+              nel tuo <em>localStorage</em> e puoi cancellarli in qualsiasi momento
+              svuotando i dati del sito. Il sito pubblicato è ospitato su Vercel:
+              come ogni hosting, Vercel registra log tecnici (incluso l&apos;IP)
+              secondo le proprie condizioni e tempi di conservazione. Lato server
+              restano solo metriche aggregate di funzionamento (conteggi, latenze,
+              esiti) e contatori anti-abuso su Redis (Upstash/Vercel KV): l&apos;IP
+              vi è salvato solo come hash SHA-256 con scadenza breve (finestra del
+              rate limit, 1 minuto), mai in chiaro e mai legato alla posizione.
             </span>
           </li>
           <li className="flex gap-2.5">
@@ -63,33 +76,52 @@ export default function PrivacyModal({ isOpen, onClose }) {
               <strong className="text-white">Analisi Jev (TypeSafe AI).</strong> Per
               valutare affidabilità e rischio delle previsioni, l&apos;app invia al
               proprio backend (<em>/api/jev</em>: le funzioni del sito pubblicato o il
-              tuo push-server locale) le coordinate della zona e dati meteo già
-              aggregati (medie e spread tra modelli, mai le serie complete). Il
-              backend inoltra a TypeSafe AI solo quei dati aggregati; nella
-              micro-calibrazione è inclusa anche la posizione arrotondata a circa
-              1 km (2 decimali). Nessun account, nome o identificativo personale
-              viene inviato a TypeSafe. Se Jev non è disponibile vale il motore
-              statistico locale.
+              tuo push-server locale) dati meteo già aggregati (medie e spread tra
+              modelli, mai le serie complete). Le coordinate incluse nella
+              micro-calibrazione sono arrotondate a circa 1 km (2 decimali) sia nel
+              browser sia di nuovo lato server prima dell&apos;invio a TypeSafe AI:
+              coordinate precise non arrivano mai a TypeSafe. Nessun account, nome
+              o identificativo personale viene inviato. Se Jev non è disponibile
+              vale il motore statistico locale.
             </span>
           </li>
           <li className="flex gap-2.5">
             <Bell size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
             <span>
-              <strong className="text-white">Notifiche push.</strong> Solo se attivi le Allerte:
-              iscrizione e posizione sono salvate <em>solo</em> sul tuo push-server
-              (default in locale; sul sito pubblicato senza push-server configurato
-              il push non è attivo) per recapitarti gli avvisi anche ad app chiusa,
-              tramite il servizio push del tuo browser (Google FCM, Apple, Mozilla
-              o Microsoft). Disattivando le Allerte l&apos;iscrizione viene
-              cancellata dal server e dal browser.
+              <strong className="text-white">Notifiche push.</strong> Solo se attivi le Allerte
+              (consenso revocabile in qualsiasi momento): iscrizione push,
+              coordinate e nome della zona sono salvati sul push-server (di default
+              quello locale sul tuo dispositivo/rete; sul sito pubblicato senza
+              push-server configurato il push non è attivo) per recapitarti gli
+              avvisi anche ad app chiusa, tramite il servizio push del tuo browser
+              (Google FCM, Apple, Mozilla o Microsoft). Le iscrizioni inattive
+              vengono potate dopo 180 giorni. Disattivando le Allerte
+              l&apos;iscrizione viene cancellata dal server e dal browser.
+            </span>
+          </li>
+          <li className="flex gap-2.5">
+            <ShieldCheck size={16} className="text-emerald-400 flex-shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-white">Titolare e diritti.</strong> Titolare del
+              trattamento per questa istanza è Matteo Fumagalli (Thegenius08),
+              contattabile tramite il repository GitHub del progetto
+              (github.com/Thegenius08/aliseo-meteo). Base giuridica: il tuo
+              consenso per GPS e notifiche, e l&apos;esecuzione del servizio che
+              richiedi per le chiamate ai fornitori meteo. Puoi revocare i
+              consensi, cancellare i dati locali dal browser e chiedere accesso,
+              rettifica o cancellazione dei dati lato server (metriche aggregate
+              e iscrizioni push) tramite il repository. I fornitori citati
+              trattano i dati secondo le proprie informative.
             </span>
           </li>
         </ul>
 
         <p className="text-[11px] text-slate-400 leading-relaxed border-t border-white/10 pt-3">
-          Dati meteo © Open-Meteo.com (CC BY 4.0) dai modelli dei servizi
-          meteorologici nazionali; radar © RainViewer; base cartografica ©
-          OpenFreeMap e © OpenStreetMap contributors. Per
+          Dati meteo © Open-Meteo.com (CC BY 4.0, dati elaborati) dai modelli
+          dei servizi meteorologici nazionali; radar © RainViewer; satellite:
+          Contains modified EUMETSAT Meteosat product {new Date().getFullYear()};
+          base cartografica © OpenFreeMap/OpenMapTiles e © OpenStreetMap
+          contributors; geocoding © BigDataCloud. Per
           cancellare tutto: impostazioni del browser → dati del sito →
           elimina, e revoca i permessi di posizione/notifiche.
         </p>

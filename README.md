@@ -327,13 +327,24 @@ con il comando qui sopra. Il binario non va committato nel repository
   alle origini proprie e cache con chiave su hash SHA-256 del payload.
 - Developer Mode fail-closed (vedi sopra); header di sicurezza e CSP in
   [`vercel.json`](vercel.json); push-server locale su `127.0.0.1` di default.
-- Nessun account, analytics o pubblicità. La posizione resta nel browser e
-  viene trasmessa solo ai fornitori necessari (Open-Meteo per le previsioni,
-  BigDataCloud per il nome della località dal GPS, tile OpenFreeMap/RainViewer
-  per mappa e radar) e al backend dell'app per l'analisi Jev: a TypeSafe AI
-  arrivano dati meteo aggregati e, nella micro-calibrazione, la posizione
-  arrotondata a circa 1 km. Dettagli nel pannello "Privacy e dati" nel
-  footer dell'app.
+- Nessun account, analytics, cookie di profilazione o pubblicità. La
+  posizione GPS è letta solo con il consenso dell'utente e resta nel browser
+  (`localStorage`: preferenze, preferiti, zone recenti, ultima previsione).
+  Le coordinate precise della zona scelta vanno a Open-Meteo (previsioni,
+  qualità dell'aria e ricerca città, inclusa la query digitata) e a
+  BigDataCloud per il nome della località dal GPS (che secondo le sue
+  condizioni può aggregare IP e coordinate per migliorare la propria
+  geolocalizzazione IP); mappa/radar/satellite scaricano tile da
+  OpenFreeMap, RainViewer ed EUMETSAT. Al backend dell'app per l'analisi Jev
+  arrivano dati meteo aggregati e coordinate arrotondate a circa 1 km (2
+  decimali, ri-arrotondate anche lato server prima dell'invio a TypeSafe AI).
+  Hosting su Vercel (log tecnici/IP secondo le sue condizioni); lato server
+  solo metriche aggregate e contatori anti-abuso su Redis (Upstash/Vercel
+  KV) con IP hashato SHA-256 e scadenza breve. Iscrizioni push (coordinate +
+  nome zona) sul push-server, potate dopo 180 giorni di inattività.
+  Titolare: Matteo Fumagalli (Thegenius08), contatto tramite questo
+  repository; dettagli e diritti nel pannello "Privacy e dati" nel footer
+  dell'app.
 - Per segnalare una vulnerabilità vedi [`SECURITY.md`](SECURITY.md).
 
 ## 🙏 Crediti e fonti dati
@@ -344,10 +355,14 @@ con il comando qui sopra. Il binario non va committato nel repository
   L'uso gratuito di Open-Meteo è per scopi non commerciali: per un uso
   commerciale serve il piano apposito.
 - Radar precipitazioni: [RainViewer](https://www.rainviewer.com/).
-- Satellite (nuvole osservate Meteosat MTG): [EUMETSAT](https://www.eumetsat.int/).
-- Mappe: [OpenFreeMap](https://openfreemap.org/) ©
+- Satellite (nuvole osservate Meteosat MTG): Contains modified
+  [EUMETSAT](https://www.eumetsat.int/) Meteosat product 2026 (anno di
+  pubblicazione/distribuzione dei dati mostrati).
+- Mappe: [OpenFreeMap](https://openfreemap.org/) /
+  [OpenMapTiles](https://openmaptiles.org/) ©
   [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors,
-  rendering [MapLibre GL](https://maplibre.org/).
+  rendering [MapLibre GL](https://maplibre.org/) (BSD-3-Clause, vedi
+  [`NOTICE.md`](NOTICE.md)).
 - Geocoding inverso: [BigDataCloud](https://www.bigdatacloud.com/).
 - Motore decisionale opzionale: [TypeSafe AI](https://typesafe.ai) (Jev).
 
@@ -359,8 +374,9 @@ sulla GUI.
 
 ## 📄 Licenza
 
-Distribuito con licenza **MIT**: vedi [`LICENSE`](LICENSE). Le fonti dati
-restano soggette alle rispettive licenze e attribuzioni qui sopra.
+Distribuito con licenza **MIT**: vedi [`LICENSE`](LICENSE). Le fonti dati e
+il software di terze parti restano soggetti alle rispettive licenze e
+attribuzioni: elenco completo in [`NOTICE.md`](NOTICE.md).
 
 ---
 

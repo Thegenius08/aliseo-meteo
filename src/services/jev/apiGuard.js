@@ -434,5 +434,17 @@ export function validateJevRequestBody(data, kind) {
   if (!validateValue(payload, 0, { keys: 0 }) || !validateValue(meta, 0, { keys: 0 })) {
     return { ok: false, status: 400, reason: 'invalid_request' };
   }
+  // Privacy: arrotonda le coordinate a 2 decimali (~1 km) anche lato
+  // server, non fidarti del client: un client non ufficiale non deve poter
+  // far arrivare coordinate precise a TypeSafe. Mutazione intenzionale di
+  // data: i chiamanti (Vercel + push-server) usano payload/meta DOPO la
+  // validazione, quindi cache key e upstream vedono solo valori arrotondati.
+  const round2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : v);
+  if (Number.isFinite(meta.latitude)) meta.latitude = round2(meta.latitude);
+  if (Number.isFinite(meta.longitude)) meta.longitude = round2(meta.longitude);
+  if (payload.location && typeof payload.location === 'object') {
+    if (Number.isFinite(payload.location.lat)) payload.location.lat = round2(payload.location.lat);
+    if (Number.isFinite(payload.location.lon)) payload.location.lon = round2(payload.location.lon);
+  }
   return { ok: true };
 }

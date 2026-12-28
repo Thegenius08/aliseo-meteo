@@ -405,13 +405,16 @@ function getCurrentGpsPositionOnce(options) {
   });
 }
 
-export async function getCurrentGpsPosition(options = { timeout: 12000, enableHighAccuracy: false, maximumAge: 300000 }) {
+// maximumAge: 0 obbligatorio: le coordinate alimentano il reverse geocoding
+// BigDataCloud, la cui policy gratuita richiede la posizione corrente,
+// non una posizione in cache del browser.
+export async function getCurrentGpsPosition(options = { timeout: 12000, enableHighAccuracy: false, maximumAge: 0 }) {
   try {
     return await getCurrentGpsPositionOnce(options);
   } catch (err) {
     // Timeout al primo fix (classico su iOS): un solo retry più lungo prima di mollare
     if (err && err.code === 3) {
-      return getCurrentGpsPositionOnce({ ...options, timeout: 25000, maximumAge: 600000 });
+      return getCurrentGpsPositionOnce({ ...options, timeout: 25000, maximumAge: 0 });
     }
     throw err;
   }

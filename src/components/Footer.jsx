@@ -60,10 +60,11 @@ export default function Footer({ version, sourceCount = 0, onOpenPrivacy }) {
 
         <div className="pt-3 border-t border-white/10 w-full flex flex-col items-center gap-2">
           <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-            Dati meteo: <a className="underline underline-offset-2 hover:text-sky-300" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
+            Dati meteo: <a className="underline underline-offset-2 hover:text-sky-300" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0, dati elaborati)
             {' '}• Radar: <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer">RainViewer</a>
-            {' '}• Mappe: <a className="underline underline-offset-2 hover:text-sky-300" href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> © <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
-            {' '}• Geocoding: BigDataCloud
+            {' '}• Satellite: Contains modified <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.eumetsat.int/" target="_blank" rel="noopener noreferrer">EUMETSAT</a> Meteosat product {new Date().getFullYear()}
+            {' '}• Mappe: <a className="underline underline-offset-2 hover:text-sky-300" href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>/<a className="underline underline-offset-2 hover:text-sky-300" href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> © <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
+            {' '}• Geocoding: <a className="underline underline-offset-2 hover:text-sky-300" href="https://www.bigdatacloud.com/" target="_blank" rel="noopener noreferrer">BigDataCloud</a>
           </p>
           <div className="flex items-center gap-3">
             <button

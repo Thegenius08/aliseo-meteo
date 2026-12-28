@@ -802,7 +802,7 @@ export default function WeatherMap({ location, current, unit = 'C', hasPrecip = 
             // MTG nativo ~1-2 km: oltre MapLibre fa overzoom
             // (morbido ma onesto, mai precisione inventata: vedi legenda).
             maxzoom: 12,
-            attribution: '&copy; <a href="https://www.eumetsat.int/">EUMETSAT MTG</a>',
+            attribution: `Contains modified <a href="https://www.eumetsat.int/">EUMETSAT</a> Meteosat product ${new Date().getFullYear()}`,
           });
           map.addLayer({
             id: layerId,

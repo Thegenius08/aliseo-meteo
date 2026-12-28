@@ -112,7 +112,8 @@ export default function useGpsWatch(location, onLocation) {
       try {
         watchId = navigator.geolocation.watchPosition(onPosition, onError, {
           enableHighAccuracy: false, // cella/wifi: batteria ok, ~1 km basta al meteo
-          maximumAge: 60000,
+          // maximumAge 0: policy BigDataCloud (posizione corrente, niente cache)
+          maximumAge: 0,
           timeout: 20000,
         });
       } catch {
@@ -159,7 +160,7 @@ export default function useGpsWatch(location, onLocation) {
       if (geoState === 'unknown' && !getLocationSetup().completed) return;
       navigator.geolocation.getCurrentPosition(onPosition, onError, {
         enableHighAccuracy: false,
-        maximumAge: 120000,
+        maximumAge: 0, // vedi sopra: policy BigDataCloud
         timeout: 15000,
       });
     }

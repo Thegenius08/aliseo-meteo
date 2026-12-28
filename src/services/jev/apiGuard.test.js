@@ -107,6 +107,17 @@ describe('apiGuard validazione payload Jev', () => {
     expect(validateJevRequestBody(null, 'analyze').ok).toBe(false);
   });
 
+  it('arrotonda le coordinate a 2 decimali lato server (meta e location)', () => {
+    const data = {
+      payload: { location: { lat: 45.46427, lon: 9.18951 }, ensemble: { temperature: { p50: 20 } } },
+      meta: { ...meta, latitude: 45.46427, longitude: 9.18951, analysisType: 'calibration' },
+    };
+    expect(validateJevRequestBody(data, 'calibrate').ok).toBe(true);
+    expect(data.meta.latitude).toBe(45.46);
+    expect(data.meta.longitude).toBe(9.19);
+    expect(data.payload.location).toEqual({ lat: 45.46, lon: 9.19 });
+  });
+
   it('payload oltre il cap -> 413', () => {
     const big = { payload: { temp: { avg: 1 } }, meta, extra: 'x'.repeat(40000) };
     const result = validateJevRequestBody(big, 'analyze');

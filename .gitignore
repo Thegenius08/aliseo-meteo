@@ -36,6 +36,16 @@ Thumbs.db
 # Exe auto-push locale (non va su GitHub)
 AggiornaGitHub.exe
 
+# Materiale crittografico e pacchetti firmati: mai nel repo
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+*.ipa
+*.keystore
+*.jks
+
 # Segreti locali: mai committare .env veri (solo gli .env.example)
 .env
 .env.*

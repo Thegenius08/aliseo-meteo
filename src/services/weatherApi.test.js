@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { isSameLocation, fetchMinutely15, fetchAirQuality } from './weatherApi.js';
+import { isSameLocation, fetchMinutely15, fetchAirQuality, getCurrentGpsPosition } from './weatherApi.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,5 +54,27 @@ describe('fetchMinutely15 / fetchAirQuality: timeout ed eleggibilita', () => {
     const aqi = await fetchAirQuality(45.46, 9.19, 'Europe/Rome');
     expect(aqi.european_aqi).toBe(30);
     expect(seenSignal).toBeTruthy();
+  });
+});
+
+describe('getCurrentGpsPosition: maximumAge 0 (policy BigDataCloud)', () => {
+  it('chiede la posizione corrente, mai una in cache, anche nel retry', async () => {
+    const seen = [];
+    let calls = 0;
+    vi.stubGlobal('navigator', {
+      geolocation: {
+        getCurrentPosition: (ok, err, options) => {
+          seen.push(options);
+          calls += 1;
+          if (calls === 1) err({ code: 3 }); // timeout: scatta il retry
+          else ok({ coords: { latitude: 45.46, longitude: 9.19 } });
+        },
+      },
+    });
+    const pos = await getCurrentGpsPosition();
+    expect(pos.coords.latitude).toBe(45.46);
+    expect(seen).toHaveLength(2);
+    expect(seen.every((o) => o.maximumAge === 0)).toBe(true);
+    vi.unstubAllGlobals();
   });
 });
