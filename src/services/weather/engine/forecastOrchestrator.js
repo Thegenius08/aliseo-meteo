@@ -131,7 +131,7 @@ export async function runForecastOrchestrator(input = {}) {
       merged.sources.nowcast_minutely15 = qcNowcast.sources.nowcast_minutely15;
     }
 
-    // Sintesi delle fonti italiane derivate (3B Meteo, Aeronautica) sul modello
+    // Sintesi delle Stime Italia derivate sul modello
     // reale che copre l'Italia: cosi' contribuiscono davvero al consenso avanzato.
     const derivedIds = synthesizeDerivedItalian(merged.sources);
 
